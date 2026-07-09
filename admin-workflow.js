@@ -24,10 +24,12 @@ document.addEventListener('DOMContentLoaded', () => {
         t.addEventListener('click', (e) => {
             const target = e.currentTarget.getAttribute('data-target');
             if(target === 'viewTasks') loadTasks();
-            if(target === 'viewDivisions') loadDivisions();
+            if(target === 'viewUsers') loadDivisions();
             if(target === 'viewDashboard') window.loadContributions();
         });
     });
+    
+    window.loadDivisions = loadDivisions;
 });
 
 async function apiCall(endpoint, payload) {
@@ -70,7 +72,7 @@ async function initWorkflow() {
         window.supabaseClient
             .channel('public:division_members')
             .on('postgres_changes', { event: '*', schema: 'public', table: 'division_members' }, payload => {
-                if(document.getElementById('viewDivisions')?.classList.contains('active')) {
+                if(document.getElementById('viewUsers')?.classList.contains('active')) {
                     loadDivisions();
                 }
             })
@@ -79,7 +81,7 @@ async function initWorkflow() {
 
     // If a tab was already clicked before initWorkflow finished, load its data now
     if(document.getElementById('viewTasks')?.classList.contains('active')) loadTasks();
-    if(document.getElementById('viewDivisions')?.classList.contains('active')) loadDivisions();
+    if(document.getElementById('viewUsers')?.classList.contains('active')) loadDivisions();
     if(document.getElementById('viewDashboard')?.classList.contains('active')) window.loadContributions();
 }
 
@@ -547,10 +549,10 @@ async function loadDivisions() {
             if(btnSaveWa) {
                 btnSaveWa.onclick = async () => {
                     const wa = document.getElementById('myWaInput').value;
-                    showToast('Saving...');
+                    window.showToast('Saving...');
                     const wRes = await apiCall('divisions', { action: 'update_whatsapp', whatsapp: wa });
-                    if(wRes.success) showToast('WhatsApp updated!', 'success');
-                    else showToast('Failed: ' + wRes.error, 'error');
+                    if(wRes.success) window.showToast('WhatsApp updated!', 'success');
+                    else window.showToast('Failed: ' + wRes.error, 'error');
                 };
             }
         }
@@ -582,18 +584,18 @@ async function loadDivisions() {
 window.promptAddMember = async function(divId) {
     const email = prompt("Enter member's exact email address:");
     if(!email) return;
-    showToast('Assigning member...');
+    window.showToast('Assigning member...');
     const res = await apiCall('divisions', { action: 'assign_member', target_email: email, division_id: divId });
-    if(res.success) { showToast('Assigned!', 'success'); loadDivisions(); }
-    else showToast('Failed: ' + res.error, 'error');
+    if(res.success) { window.showToast('Assigned!', 'success'); loadDivisions(); }
+    else window.showToast('Failed: ' + res.error, 'error');
 };
 
 window.removeMember = async function(email, divId) {
     if(!confirm('Remove ' + email + ' from this division?')) return;
-    showToast('Removing...');
+    window.showToast('Removing...');
     const res = await apiCall('divisions', { action: 'remove_member', target_email: email, division_id: divId });
-    if(res.success) { showToast('Removed!', 'success'); loadDivisions(); }
-    else showToast('Failed: ' + res.error, 'error');
+    if(res.success) { window.showToast('Removed!', 'success'); loadDivisions(); }
+    else window.showToast('Failed: ' + res.error, 'error');
 };
 
 // =======================
