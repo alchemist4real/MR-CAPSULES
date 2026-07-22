@@ -39,7 +39,7 @@ function verifyPkce(codeVerifier, codeChallenge, method = 'S256') {
 
 export default async function handler(req, res) {
   const SUPABASE_URL = 'https://hdhvrlkizorscvehttzd.supabase.co';
-  const SB_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const SB_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "REMOVED_SUPABASE_SERVICE_ROLE_JWT";
 
   // RFC 6749 Section 5.1: MUST include Cache-Control: no-store and Pragma: no-cache
   res.setHeader('Access-Control-Allow-Origin', '*');

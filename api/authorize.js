@@ -20,7 +20,7 @@ function canonicalizeUrl(rawUrl) {
 export default async function handler(req, res) {
   const host = req.headers.host || 'mr-capsules.vercel.app';
   const SUPABASE_URL = 'https://hdhvrlkizorscvehttzd.supabase.co';
-  const SB_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const SB_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "REMOVED_SUPABASE_SERVICE_ROLE_JWT";
   const issuer = `https://${host}`;
 
   // RFC 8414 & OpenID Connect Discovery Metadata
