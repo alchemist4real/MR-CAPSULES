@@ -1,16 +1,16 @@
-# Graph Report - MR-CAPSULES-main  (2026-08-15)
+# Graph Report - MR-CAPSULES-main  (2026-08-18)
 
 ## Corpus Check
-- 377 files · ~27,522,330 words
+- 392 files · ~27,532,908 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 7601 nodes · 15008 edges · 378 communities (352 shown, 26 thin omitted)
-- Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS · INFERRED: 69 edges (avg confidence: 0.5)
+- 7680 nodes · 15451 edges · 392 communities (359 shown, 33 thin omitted)
+- Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS · INFERRED: 77 edges (avg confidence: 0.51)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `cadd16f0`
+- Built from commit: `fa68e21e`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -168,6 +168,8 @@
 - 2.2_ Anggur Merah.html
 - vercel.json
 - 1.2 Ident PK_Flashcard PK 2.html
+- 1.3 CBT 1_0. materuy.html
+- 1.4 CBT_0. COKI PARDEDE.html
 - mcp.js
 - authorize.js
 - token.js
@@ -307,7 +309,7 @@
 - 2.4 CBT 2_K21 AM I COMMUNICATIVE.html
 - Admin Page Feature Expansion — Unified Comprehensive Implementation Plan
 - 5. Verification & Testing Protocol
-- 1.3 CBT 1_card generator.html
+- err403
 - 2.3 CBT_Kicaw.html
 - mock_server.js
 - 4. Frontend Application Logic
@@ -321,7 +323,9 @@
 - 2.2_ Anggur Merah.html
 - 🤝 Contributing to MR-CAPSULES
 - vercel.json
-- 1.2 Ident PK_Flashcard PK 2.html
+- contributionsRecord
+- 1.3 CBT 1_0. materuy.html
+- 1.4 CBT_0. COKI PARDEDE.html
 - 🤝 Contributing to MR-CAPSULES
 - PULL_REQUEST_TEMPLATE.md
 - PULL_REQUEST_TEMPLATE.md
@@ -361,11 +365,21 @@
 - inspect_block13.js
 - inspect_cbt_schemas_13.js
 - inspect_gasak_libas.js
+- rename_block24.js
+- convert_cbt_block14.js
+- convert_typeb_block14_part1.js
+- convert_typeb_block14_part2.js
+- inspect_block14.js
+- inspect_schemas_14.js
+- restore_cbt_editions.js
+- standardize_all_block_names.js
+- standardize_ident_by_subject.js
+- clean_public.js
 
 ## God Nodes (most connected - your core abstractions)
-1. `routeMethod()` - 81 edges
-2. `logAction()` - 27 edges
-3. `err400()` - 26 edges
+1. `routeMethod()` - 78 edges
+2. `err400()` - 27 edges
+3. `logAction()` - 26 edges
 4. `4b. Workflow Logic Enhancements — `admin-workflow.js`` - 18 edges
 5. `4b. Workflow Logic Enhancements — `admin-workflow.js`` - 18 edges
 6. `makeQ()` - 17 edges
@@ -377,17 +391,23 @@
 ## Surprising Connections (you probably didn't know these)
 - `testLocal()` --calls--> `handler()`  [EXTRACTED]
   scratch/test_mcp_local.js → api/mcp.js
+- `runTests()` --calls--> `handler()`  [EXTRACTED]
+  scratch/test_openapi.js → api/mcp.js
+- `runTests()` --calls--> `handler()`  [EXTRACTED]
+  scratch/test_openapi.js → api/openapi.js
 - `makeQ()` --calls--> `wrap`  [INFERRED]
   public/content/semester 2/2.5/2.5 PRAKTIKUM_PRAKTIKUM 1.html → public/index.html
+- `handler()` --calls--> `getMcpToolsList()`  [EXTRACTED]
+  api/openapi.js → api/mcp.js
 
 ## Import Cycles
 - None detected.
 
-## Communities (378 total, 26 thin omitted)
+## Communities (392 total, 33 thin omitted)
 
 ### Community 0 - "2.4 CBT 2_K20C AM I CINEMATIC.html"
-Cohesion: 0.06
-Nodes (60): activeTypes, ALL_INTERPS, catInterp(), DILUSI, endSession(), FK_TABLE, genFKQ(), genHitungQ() (+52 more)
+Cohesion: 0.07
+Nodes (61): activeTypes, ALL_INTERPS, catInterp(), DILUSI, downloadCert(), endSession(), FK_TABLE, genFKQ() (+53 more)
 
 ### Community 1 - "2.5 PRAKTIKUM_PRAKTIKUM 2.html"
 Cohesion: 0.07
@@ -458,8 +478,8 @@ Cohesion: 0.08
 Nodes (45): activeTypes, DEF_POOL, endSession(), genHarvardCepatQ(), genHarvardLambatQ(), genLegKlinis(), genLegNormaQ(), genSitUpNormaQ() (+37 more)
 
 ### Community 18 - "admin.js"
-Cohesion: 0.08
-Nodes (52): adminAction(), applyAdminPersona(), authMessage, authOverlay, bindKeyEvents(), bindUserActionEvents(), btnGuestCleanup, btnRefreshDash (+44 more)
+Cohesion: 0.07
+Nodes (54): adminAction(), applyAdminPersona(), authMessage, authOverlay, bindKeyEvents(), bindUserActionEvents(), btnGuestCleanup, btnRefreshDash (+46 more)
 
 ### Community 19 - "2.5 LECTURE_K13B am-i-special-2.html"
 Cohesion: 0.07
@@ -586,8 +606,8 @@ Cohesion: 0.09
 Nodes (32): activeTypes, endSession(), KEYS, makePicker(), makeQ(), nextQ(), nextType(), pick_pool_clinical_cases (+24 more)
 
 ### Community 50 - "1.2-1_jarwo.html"
-Cohesion: 0.27
-Nodes (9): downloadCert(), KEYS, masterQuestions, nextQ(), quizSet, renderQuizQ(), selectQuizAns(), showQuizResults() (+1 more)
+Cohesion: 0.07
+Nodes (61): activeTypes, ALL_INTERPS, catInterp(), DILUSI, downloadCert(), endSession(), FK_TABLE, genFKQ() (+53 more)
 
 ### Community 51 - "2.5 LECTURE_K8 am-i-nourished.html"
 Cohesion: 0.09
@@ -614,36 +634,36 @@ Cohesion: 0.10
 Nodes (28): activeTypes, endSession(), kasusPool, KEYS, makePicker(), makeQ(), nextQ(), nextType() (+20 more)
 
 ### Community 57 - "1.2-2_Histo jaringan ikat.html"
-Cohesion: 0.25
-Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
+Cohesion: 0.12
+Nodes (27): activeTypes, DASAR_KOMKES_POOL, DIGITAL_POOL, downloadCert(), endSession(), genKasusHBM(), genKasusSOLER(), KEYS (+19 more)
 
 ### Community 58 - "1.2-2_Histo Otot.html"
-Cohesion: 0.25
-Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
+Cohesion: 0.12
+Nodes (27): activeTypes, DASAR_KOMKES_POOL, DIGITAL_POOL, downloadCert(), endSession(), genKasusHBM(), genKasusSOLER(), KEYS (+19 more)
 
 ### Community 59 - "1.2-2_Overall CBT.html"
-Cohesion: 0.25
-Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
+Cohesion: 0.17
+Nodes (24): activeTypes, DASAR_VIDEO_POOL, downloadCert(), endSession(), genDurasiPlatformQ(), genIdeVideoQ(), genKesalahanVideoQ(), genPeranDokterQ() (+16 more)
 
 ### Community 60 - "1.2-2_Histo Cell Connect.html"
-Cohesion: 0.25
-Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
+Cohesion: 0.17
+Nodes (24): activeTypes, DASAR_VIDEO_POOL, downloadCert(), endSession(), genDurasiPlatformQ(), genIdeVideoQ(), genKesalahanVideoQ(), genPeranDokterQ() (+16 more)
 
 ### Community 61 - "2.4 CBT 2_K12 AM I COMMUNICATIVE.html"
-Cohesion: 0.10
-Nodes (26): activeTypes, DASAR_KOMKES_POOL, DIGITAL_POOL, endSession(), genKasusHBM(), genKasusSOLER(), KEYS, makePicker() (+18 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 62 - "2.5 LECTURE_K99 WHOLESOME FROM MR PRODIGY.html"
 Cohesion: 0.08
 Nodes (26): activeTypes, answersLog, checkAns(), getPickers(), KER_POOL, KEYS, LIN_POOL, makePicker() (+18 more)
 
 ### Community 63 - "1.4 CBT_24 SCOTT JUMP.html"
-Cohesion: 0.11
-Nodes (24): feedbackBox, flipFlashcard, handleSubmit(), loadFlashcard(), loadQuestion(), loadStandardQuiz(), modeSelection, nextCard() (+16 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 64 - "1.4 CBT_Histologi Lecture.html"
-Cohesion: 0.14
-Nodes (23): checkPracticeAnswer(), examAnswers, initExam(), initFlashcard(), initPractice(), jumpToExamQuestion(), menuSection, nextExamQuestion() (+15 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 65 - "2.5 CBT_21 REECHARD GANTENG.html"
 Cohesion: 0.14
@@ -674,12 +694,12 @@ Cohesion: 0.25
 Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 72 - "1.2 Ident PK_Latsol PK.html"
-Cohesion: 0.27
-Nodes (9): downloadCert(), KEYS, masterQuestions, nextQ(), quizSet, renderQuizQ(), selectQuizAns(), showQuizResults() (+1 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 73 - "2.4 CBT 2_K20B AM I IMPACTFUL.html"
-Cohesion: 0.14
-Nodes (23): activeTypes, DASAR_VIDEO_POOL, endSession(), genDurasiPlatformQ(), genIdeVideoQ(), genKesalahanVideoQ(), genPeranDokterQ(), genStrukturIdentifikasiQ() (+15 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 74 - "1.2-2_Biomoll DNA Repair.html"
 Cohesion: 0.25
@@ -706,8 +726,8 @@ Cohesion: 0.25
 Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 80 - "1.4 Ident Anatomi_PPT ADIU 23'.html"
-Cohesion: 0.12
-Nodes (18): contentDisplay, finishUjian(), floorContainer, floorsData, initLatihan(), initRangkuman(), latihanQuestions, loadLatihanQuestion() (+10 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 81 - "1.2-2_Histo Siklus dan regulasi sel.html"
 Cohesion: 0.25
@@ -718,12 +738,12 @@ Cohesion: 0.29
 Nodes (15): allScores, answered, clearHistory(), jumpTo(), KEYS, loadStats(), navigate(), QUESTIONS (+7 more)
 
 ### Community 83 - "2.2 OTHER_25 PARNO SAPI.html"
-Cohesion: 0.29
-Nodes (15): allScores, answered, clearHistory(), jumpTo(), KEYS, loadStats(), navigate(), QUESTIONS (+7 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 84 - "2.4 CBT 2_K13 AM I CULTURALLY HUMBLE.html"
-Cohesion: 0.15
-Nodes (20): activeTypes, ANTRO_POOL, endSession(), genAntroKasusQ(), genAntroTrendQ(), KEYS, makePicker(), makeQ() (+12 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 85 - "2.1 CBT_25 minute jumping jack.html"
 Cohesion: 0.29
@@ -750,8 +770,8 @@ Cohesion: 0.29
 Nodes (15): allScores, answered, clearHistory(), jumpTo(), KEYS, loadStats(), navigate(), QUESTIONS (+7 more)
 
 ### Community 91 - "1.4 CBT_Biokim Lecture.html"
-Cohesion: 0.16
-Nodes (17): calculateExamResult(), confirmExitExam(), examAnswers, flashcards, initExam(), initFlashcards(), initPractice(), nextCard() (+9 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 92 - "2.1 CBT_22 hours warmin up.html"
 Cohesion: 0.29
@@ -778,84 +798,84 @@ Cohesion: 0.29
 Nodes (15): allScores, answered, clearHistory(), jumpTo(), KEYS, loadStats(), navigate(), QUESTIONS (+7 more)
 
 ### Community 98 - "2.4 CBT 2_K24 AM I PRESENTABLE.html"
-Cohesion: 0.16
-Nodes (18): activeTypes, endSession(), genDesainSlideQ(), KEYS, KONSEP_POOL, makePicker(), makeQ(), nextQ() (+10 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 99 - "2.5 LECTURE_K11 am-i-addicted.html"
 Cohesion: 0.15
 Nodes (18): activeTypes, endSession(), KEYS, makePicker(), makeQ(), MASTER_POOL, nextQ(), nextType() (+10 more)
 
 ### Community 100 - "1.3 IDENT_GASAK LIBAS FISIO 1.html"
-Cohesion: 0.19
-Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizPool, quizSet (+6 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 101 - "1.4 CBT_22 SIT UP.html"
-Cohesion: 0.13
-Nodes (16): btnFinish, btnNext, btnPrev, feedbackArea, loadQuestion(), nextQuestion(), optContainer, prevQuestion() (+8 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 102 - "1.4 CBT_23 PULL UP.html"
-Cohesion: 0.13
-Nodes (16): btnFinish, btnNext, btnPrev, feedbackArea, loadQuestion(), nextQuestion(), optContainer, prevQuestion() (+8 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 103 - "1.4 CBT_Anatomi Lecture.html"
-Cohesion: 0.16
-Nodes (14): examAnswers, flashcardsData, hideAllModes(), loadPracticeQuestion(), nextExamQ(), nextFlashcard(), prevExamQ(), prevFlashcard() (+6 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 104 - "1.4 Ident Biokim_kuis modul.html"
-Cohesion: 0.12
-Nodes (17): isAnswered, mainContent, modeFlashcardBtn, modeQuizBtn, navContainer, nextBtn, prevBtn, questions (+9 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 105 - "2.2 CBT 1_22 FUFUFAFA.html"
 Cohesion: 0.29
 Nodes (15): allScores, answered, clearHistory(), jumpTo(), KEYS, loadStats(), navigate(), QUESTIONS (+7 more)
 
 ### Community 106 - "2.4 CBT 2_K16B AM I PERCEIVING.html"
-Cohesion: 0.16
-Nodes (16): activeTypes, endSession(), KEYS, makePicker(), makeQ(), makeQ_K16B, nextQ(), nextType() (+8 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 107 - "2.4 CBT 2_K19 AM I VISUAL.html"
-Cohesion: 0.16
-Nodes (16): activeTypes, endSession(), KEYS, makePicker(), makeQ(), makeQ_K19, nextQ(), nextType() (+8 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 108 - "2.4 CBT 2_K20A AM I PERSUASIVE.html"
-Cohesion: 0.16
-Nodes (16): activeTypes, endSession(), KEYS, makePicker(), makeQ(), makeQ_K20A, nextQ(), nextType() (+8 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 109 - "2.4 CBT 2_K20D AM I AUTHENTIC.html"
-Cohesion: 0.16
-Nodes (16): activeTypes, endSession(), KEYS, makePicker(), makeQ(), makeQ_K20D_module, nextQ(), nextType() (+8 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 110 - "2.4 CBT 2_K25 AM I VISUAL-LITERATE.html"
-Cohesion: 0.16
-Nodes (16): activeTypes, endSession(), KEYS, makePicker(), makeQ(), makeQ_K25, nextQ(), nextType() (+8 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 111 - "2.4 CBT 2_K9 AM I EMPATHETIC.html"
-Cohesion: 0.16
-Nodes (16): activeTypes, endSession(), KEYS, makePicker(), makeQ(), makeQ_K9, nextQ(), nextType() (+8 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 112 - "1.4 CBT_Fisiologi Lecture.html"
-Cohesion: 0.16
-Nodes (13): currentQuestions, flashcardsData, nextFlashcard(), nextQuestion(), prevFlashcard(), questionsData, renderFlashcard(), renderQuestion() (+5 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 113 - "2.2 CBT 1_24 PRANOWO.html"
 Cohesion: 0.29
 Nodes (15): allScores, answered, clearHistory(), jumpTo(), KEYS, loadStats(), navigate(), QUESTIONS (+7 more)
 
 ### Community 114 - "2.4 CBT 2_K16A AM I VISUAL.html"
-Cohesion: 0.16
-Nodes (15): activeTypes, endSession(), KEYS, makePicker(), makeQ_K16A, nextQ(), nextType(), renderQ() (+7 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 115 - "2.4 CBT 2_K1 AM I HUMAN.html"
-Cohesion: 0.16
-Nodes (15): activeTypes, endSession(), KEYS, makePicker(), makeQ_K1, nextQ(), nextType(), renderQ() (+7 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 116 - "2.4 CBT 2_K22 AM I VOCAL.html"
-Cohesion: 0.16
-Nodes (15): activeTypes, endSession(), KEYS, makePicker(), makeQ_K22, nextQ(), nextType(), renderQ() (+7 more)
+Cohesion: 0.19
+Nodes (21): activeTypes, ANTRO_POOL, downloadCert(), endSession(), genAntroKasusQ(), genAntroTrendQ(), KEYS, makePicker() (+13 more)
 
 ### Community 117 - "2.4 CBT 2_K23 AM I CULTURED.html"
-Cohesion: 0.16
-Nodes (14): activeTypes, endSession(), KEYS, makeQ(), makeQ_K23, nextQ(), nextType(), renderQ() (+6 more)
+Cohesion: 0.19
+Nodes (21): activeTypes, ANTRO_POOL, downloadCert(), endSession(), genAntroKasusQ(), genAntroTrendQ(), KEYS, makePicker() (+13 more)
 
 ### Community 118 - "4b. Workflow Logic Enhancements — `admin-workflow.js`"
 Cohesion: 0.12
@@ -866,24 +886,24 @@ Cohesion: 0.19
 Nodes (15): curCards, downloadCert(), filterCards(), flashcardsData, KEYS, navCard(), nextQ(), quizBank (+7 more)
 
 ### Community 120 - "2.1 CBT_ FISIO ARVENA.html"
-Cohesion: 0.27
-Nodes (10): downloadCert(), KEYS, nextQ(), QUESTIONS, quizSet, renderQ(), selectAns(), sessionLog (+2 more)
-
-### Community 121 - "💊 MR-CAPSULES"
-Cohesion: 0.11
-Nodes (17): 1. 🤖 Model Context Protocol (MCP) & API Gateway Integration, 2. 🎛️ Comprehensive Admin Portal (`admin.html`), 3. 📖 Modernized Interactive Documentation (`docs.html`), 4. ⚡ Live Study Room Engine (`live.html`), 📖 About MR-CAPSULES, 🛠️ Architecture & Tech Stack, 🔌 Connecting AI Assistants via MCP, Core Technologies (+9 more)
-
-### Community 122 - "1.3 IDENT_GASAK LIBAS FISIOX 2.html"
 Cohesion: 0.19
 Nodes (15): curCards, downloadCert(), filterCards(), flashcardsData, KEYS, navCard(), nextQ(), quizPool (+7 more)
 
+### Community 121 - "💊 MR-CAPSULES"
+Cohesion: 0.10
+Nodes (19): 1. 🤖 Model Context Protocol (MCP) & API Gateway Integration, 2. 🎛️ Comprehensive Admin Portal (`admin.html`), 3. 📖 Modernized Interactive Documentation (`docs.html`), 4. ⚡ Live Study Room Engine (`live.html`), 🟣 A. Claude.ai Web & Desktop (Streamable HTTP MCP), 📖 About MR-CAPSULES, 🛠️ Architecture & Tech Stack, 🟢 B. ChatGPT Custom GPTs (OpenAPI 3.0.3 Actions) (+11 more)
+
+### Community 122 - "1.3 IDENT_GASAK LIBAS FISIOX 2.html"
+Cohesion: 0.19
+Nodes (15): curCards, downloadCert(), filterCards(), flashcardsData, KEYS, navCard(), nextQ(), quizBank (+7 more)
+
 ### Community 123 - "1.4 Ident Histologi_Osteoblast~.html"
-Cohesion: 0.20
-Nodes (14): finishExam(), flashcards, handleAnswer(), nextCard(), nextQuestion(), prevCard(), quizQuestions, quizState (+6 more)
+Cohesion: 0.19
+Nodes (15): curCards, downloadCert(), filterCards(), flashcardsData, KEYS, navCard(), nextQ(), quizPool (+7 more)
 
 ### Community 124 - "2.1 Ident Fisio_Pre&Post.html"
-Cohesion: 0.27
-Nodes (9): DB_EVALUATION, downloadCert(), KEYS, nextQ(), quizSet, renderQ(), selectAns(), showResults() (+1 more)
+Cohesion: 0.19
+Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizPool, quizSet (+6 more)
 
 ### Community 125 - "4a. Core Core Infrastructure Modifications — `admin.js`"
 Cohesion: 0.13
@@ -907,27 +927,27 @@ Nodes (11): apiCall(), createNewTaskPrompt(), initTaskKanbanDelegation(), initWo
 
 ### Community 130 - "1.2-1_flashcard biochemical romance.html"
 Cohesion: 0.19
-Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizPool, quizSet (+6 more)
+Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizBank, quizSet (+6 more)
 
 ### Community 131 - "2.4 CBT 2_K21 AM I COMMUNICATIVE.html"
-Cohesion: 0.29
-Nodes (5): activeTypes, KEYS, makePicker(), makeQ_K21, rnd()
+Cohesion: 0.19
+Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizPool, quizSet (+6 more)
 
 ### Community 132 - "package.json"
 Cohesion: 0.08
 Nodes (24): author, dependencies, @supabase/supabase-js, description, homepage, cbt, education, mcp (+16 more)
 
 ### Community 133 - "2.4 CBT 2_K20C AM I CINEMATIC.html"
-Cohesion: 0.07
-Nodes (61): activeTypes, ALL_INTERPS, catInterp(), DILUSI, downloadCert(), endSession(), FK_TABLE, genFKQ() (+53 more)
+Cohesion: 0.19
+Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizPool, quizSet (+6 more)
 
 ### Community 134 - "5. Verification & Testing Protocol"
 Cohesion: 0.29
 Nodes (7): 1. Verification of Task Edit, Delete & Clone (Tiers 1a, A1), 2. Verification of Notifications & Realtime Channels (Tier 2a), 2b. Verification of Dashboard Charts (Tier 2b), 4. Verification of CSV Import & Exports (Tiers 2d, B4), 5. Verification of Version History Control (Tier 2c), 5. Verification & Testing Protocol, 6. Verification of Division Join Requests (Tier 3a)
 
 ### Community 135 - "1.3 CBT 1_card generator.html"
-Cohesion: 0.43
-Nodes (6): generateBadges(), generateCard(), getIcon(), thresholds, updateSpiderChart(), weights
+Cohesion: 0.19
+Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizPool, quizSet (+6 more)
 
 ### Community 136 - "2.3 CBT_Kicaw.html"
 Cohesion: 0.29
@@ -946,16 +966,20 @@ Cohesion: 0.83
 Nodes (3): build(), copyRecursiveSync(), walkDir()
 
 ### Community 141 - "1.2 other_Pull up 1.html"
-Cohesion: 0.25
-Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
+Cohesion: 0.19
+Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizPool, quizSet (+6 more)
 
 ### Community 142 - "1.2 other_Pull up 2.html"
-Cohesion: 0.25
-Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
+Cohesion: 0.19
+Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizPool, quizSet (+6 more)
 
 ### Community 144 - "Priority Badges injection logic inside Kanban Board and Syllabus Tables:"
 Cohesion: 0.67
 Nodes (3): Inside `renderKanban(tasks)` (~line 228):, Inside `renderTasksAsSyllabus(tasks)` (~line 416):, Priority Badges injection logic inside Kanban Board and Syllabus Tables:
+
+### Community 145 - "1.4 Ident Biokim_eakeak fc.html"
+Cohesion: 0.19
+Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizPool, quizSet (+6 more)
 
 ### Community 146 - "2.1 Ident Fisio_Praktikum 1.html"
 Cohesion: 0.27
@@ -966,8 +990,8 @@ Cohesion: 0.60
 Nodes (5): err(), info(), ok(), gpush.sh script, warn()
 
 ### Community 159 - "2.2_ Anggur Merah.html"
-Cohesion: 0.27
-Nodes (9): DB_ANATOMY, downloadCert(), KEYS, nextQ(), quizSet, renderQ(), selectAns(), showResults() (+1 more)
+Cohesion: 0.19
+Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizPool, quizSet (+6 more)
 
 ### Community 160 - "vercel.json"
 Cohesion: 0.50
@@ -975,11 +999,19 @@ Nodes (3): cleanUrls, headers, routes
 
 ### Community 161 - "1.2 Ident PK_Flashcard PK 2.html"
 Cohesion: 0.19
-Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizBank, quizSet (+6 more)
+Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizPool, quizSet (+6 more)
+
+### Community 162 - "1.3 CBT 1_0. materuy.html"
+Cohesion: 0.19
+Nodes (19): activeTypes, downloadCert(), endSession(), genDesainSlideQ(), KEYS, KONSEP_POOL, makePicker(), makeQ() (+11 more)
+
+### Community 163 - "1.4 CBT_0. COKI PARDEDE.html"
+Cohesion: 0.19
+Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizPool, quizSet (+6 more)
 
 ### Community 166 - "mcp.js"
 Cohesion: 0.09
-Nodes (43): activityLogsList(), codebaseSearch(), configGet(), contentList(), contentTree(), contentUploadFromAgentPath(), contributionsLeaderboard(), contributionsMy() (+35 more)
+Nodes (42): activityLogsList(), codebaseSearch(), configGet(), contentList(), contentTree(), contentUploadFromAgentPath(), contributionsLeaderboard(), contributionsMy() (+34 more)
 
 ### Community 167 - "authorize.js"
 Cohesion: 0.50
@@ -1003,7 +1035,7 @@ Nodes (47): ./fp.js, apply(), applyData(), applyPerfMode(), applyPersona(), back
 
 ### Community 173 - "admin.js"
 Cohesion: 0.08
-Nodes (52): adminAction(), applyAdminPersona(), authMessage, authOverlay, bindKeyEvents(), bindUserActionEvents(), btnGuestCleanup, btnRefreshDash (+44 more)
+Nodes (51): adminAction(), applyAdminPersona(), authMessage, authOverlay, bindUserActionEvents(), btnGuestCleanup, btnRefreshDash, currentTree (+43 more)
 
 ### Community 174 - "2.5 PRAKTIKUM_PRAKTIKUM 1.html"
 Cohesion: 0.08
@@ -1190,8 +1222,8 @@ Cohesion: 0.11
 Nodes (33): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ(), nextQ(), nextType() (+25 more)
 
 ### Community 220 - "1.2-1_jarwo.html"
-Cohesion: 0.27
-Nodes (9): downloadCert(), KEYS, masterQuestions, nextQ(), quizSet, renderQuizQ(), selectQuizAns(), showQuizResults() (+1 more)
+Cohesion: 0.19
+Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizBank, quizSet (+6 more)
 
 ### Community 221 - "2.5 LECTURE_K8 am-i-nourished.html"
 Cohesion: 0.11
@@ -1218,36 +1250,36 @@ Cohesion: 0.12
 Nodes (29): activeTypes, downloadCert(), endSession(), kasusPool, KEYS, makePicker(), makeQ(), nextQ() (+21 more)
 
 ### Community 227 - "1.2-2_Histo jaringan ikat.html"
-Cohesion: 0.25
-Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
+Cohesion: 0.19
+Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizPool, quizSet (+6 more)
 
 ### Community 228 - "1.2-2_Histo Otot.html"
-Cohesion: 0.25
-Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
+Cohesion: 0.19
+Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizPool, quizSet (+6 more)
 
 ### Community 229 - "1.2-2_Overall CBT.html"
-Cohesion: 0.25
-Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
+Cohesion: 0.19
+Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizPool, quizSet (+6 more)
 
 ### Community 230 - "1.2-2_Histo Cell Connect.html"
-Cohesion: 0.25
-Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
+Cohesion: 0.19
+Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizPool, quizSet (+6 more)
 
 ### Community 231 - "2.4 CBT 2_K12 AM I COMMUNICATIVE.html"
-Cohesion: 0.12
-Nodes (27): activeTypes, DASAR_KOMKES_POOL, DIGITAL_POOL, downloadCert(), endSession(), genKasusHBM(), genKasusSOLER(), KEYS (+19 more)
+Cohesion: 0.19
+Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizPool, quizSet (+6 more)
 
 ### Community 232 - "2.5 LECTURE_K99 WHOLESOME FROM MR PRODIGY.html"
 Cohesion: 0.11
 Nodes (26): activeTypes, answersLog, checkAns(), getPickers(), KER_POOL, KEYS, LIN_POOL, makePicker() (+18 more)
 
 ### Community 233 - "1.4 CBT_24 SCOTT JUMP.html"
-Cohesion: 0.21
-Nodes (25): feedbackBox, flipFlashcard, handleSubmit(), loadFlashcard(), loadQuestion(), loadStandardQuiz(), modeSelection, nextCard() (+17 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 234 - "1.4 CBT_Histologi Lecture.html"
-Cohesion: 0.19
-Nodes (25): checkPracticeAnswer(), examAnswers, finishExam(), initExam(), initFlashcard(), initPractice(), jumpToExamQuestion(), menuSection (+17 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 235 - "2.5 CBT_21 REECHARD GANTENG.html"
 Cohesion: 0.21
@@ -1274,60 +1306,60 @@ Cohesion: 0.13
 Nodes (24): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), nextQ(), nextType(), pickers (+16 more)
 
 ### Community 241 - "1.2-2_Histo Epitel.html"
-Cohesion: 0.25
-Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
+Cohesion: 0.19
+Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizPool, quizSet (+6 more)
 
 ### Community 242 - "1.2 Ident PK_Latsol PK.html"
-Cohesion: 0.27
-Nodes (9): downloadCert(), KEYS, masterQuestions, nextQ(), quizSet, renderQuizQ(), selectQuizAns(), showQuizResults() (+1 more)
+Cohesion: 0.19
+Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizPool, quizSet (+6 more)
 
 ### Community 243 - "2.4 CBT 2_K20B AM I IMPACTFUL.html"
-Cohesion: 0.17
-Nodes (24): activeTypes, DASAR_VIDEO_POOL, downloadCert(), endSession(), genDurasiPlatformQ(), genIdeVideoQ(), genKesalahanVideoQ(), genPeranDokterQ() (+16 more)
+Cohesion: 0.19
+Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizPool, quizSet (+6 more)
 
 ### Community 244 - "1.2-2_Biomoll DNA Repair.html"
-Cohesion: 0.25
-Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
+Cohesion: 0.19
+Nodes (19): activeTypes, downloadCert(), endSession(), genDesainSlideQ(), KEYS, KONSEP_POOL, makePicker(), makeQ() (+11 more)
 
 ### Community 245 - "1.2-2_Histo apoptosis dan penuaan.html"
-Cohesion: 0.25
-Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
+Cohesion: 0.21
+Nodes (17): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ(), makeQ_K16B, nextQ() (+9 more)
 
 ### Community 246 - "1.2-2_Histo Matrix Intraseluler.html"
-Cohesion: 0.25
-Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
+Cohesion: 0.21
+Nodes (17): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ(), makeQ_K19, nextQ() (+9 more)
 
 ### Community 247 - "1.2-2_Histo Saraf.html"
-Cohesion: 0.25
-Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
+Cohesion: 0.21
+Nodes (17): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ(), makeQ_K20A, nextQ() (+9 more)
 
 ### Community 248 - "1.3 other_PUSH UP 1.html"
-Cohesion: 0.25
-Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
+Cohesion: 0.21
+Nodes (17): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ(), makeQ_K20D_module, nextQ() (+9 more)
 
 ### Community 249 - "1.3 other_PUSH UP 2.html"
-Cohesion: 0.25
-Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
+Cohesion: 0.21
+Nodes (17): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ(), makeQ_K25, nextQ() (+9 more)
 
 ### Community 250 - "1.4 Ident Anatomi_PPT ADIU 23'.html"
-Cohesion: 0.18
-Nodes (20): changeRoomFC(), contentDisplay, finishUjian(), floorContainer, floorsData, initLatihan(), initRangkuman(), latihanQuestions (+12 more)
+Cohesion: 0.21
+Nodes (17): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ(), makeQ_K9, nextQ() (+9 more)
 
 ### Community 251 - "1.2-2_Histo Siklus dan regulasi sel.html"
-Cohesion: 0.25
-Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
+Cohesion: 0.21
+Nodes (17): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ(), makeQ_K16B, nextQ() (+9 more)
 
 ### Community 252 - "2.2 CBT 1_23 JOKROWI.html"
 Cohesion: 0.29
 Nodes (15): allScores, answered, clearHistory(), jumpTo(), KEYS, loadStats(), navigate(), QUESTIONS (+7 more)
 
 ### Community 253 - "2.2 OTHER_25 PARNO SAPI.html"
-Cohesion: 0.29
-Nodes (15): allScores, answered, clearHistory(), jumpTo(), KEYS, loadStats(), navigate(), QUESTIONS (+7 more)
+Cohesion: 0.21
+Nodes (17): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ(), makeQ_K19, nextQ() (+9 more)
 
 ### Community 254 - "2.4 CBT 2_K13 AM I CULTURALLY HUMBLE.html"
-Cohesion: 0.19
-Nodes (21): activeTypes, ANTRO_POOL, downloadCert(), endSession(), genAntroKasusQ(), genAntroTrendQ(), KEYS, makePicker() (+13 more)
+Cohesion: 0.21
+Nodes (17): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ(), makeQ_K20A, nextQ() (+9 more)
 
 ### Community 255 - "2.1 CBT_25 minute jumping jack.html"
 Cohesion: 0.29
@@ -1354,8 +1386,8 @@ Cohesion: 0.29
 Nodes (15): allScores, answered, clearHistory(), jumpTo(), KEYS, loadStats(), navigate(), QUESTIONS (+7 more)
 
 ### Community 261 - "1.4 CBT_Biokim Lecture.html"
-Cohesion: 0.23
-Nodes (18): calculateExamResult(), checkPracticeAnswer(), confirmExitExam(), examAnswers, flashcards, initExam(), initFlashcards(), initPractice() (+10 more)
+Cohesion: 0.21
+Nodes (17): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ(), makeQ_K20D_module, nextQ() (+9 more)
 
 ### Community 262 - "2.1 CBT_22 hours warmin up.html"
 Cohesion: 0.29
@@ -1382,112 +1414,112 @@ Cohesion: 0.29
 Nodes (15): allScores, answered, clearHistory(), jumpTo(), KEYS, loadStats(), navigate(), QUESTIONS (+7 more)
 
 ### Community 268 - "2.4 CBT 2_K24 AM I PRESENTABLE.html"
-Cohesion: 0.19
-Nodes (19): activeTypes, downloadCert(), endSession(), genDesainSlideQ(), KEYS, KONSEP_POOL, makePicker(), makeQ() (+11 more)
+Cohesion: 0.21
+Nodes (17): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ(), makeQ_K25, nextQ() (+9 more)
 
 ### Community 269 - "2.5 LECTURE_K11 am-i-addicted.html"
 Cohesion: 0.20
 Nodes (19): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ(), MASTER_POOL, nextQ() (+11 more)
 
 ### Community 270 - "1.3 IDENT_GASAK LIBAS FISIO 1.html"
-Cohesion: 0.19
-Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizPool, quizSet (+6 more)
+Cohesion: 0.21
+Nodes (17): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ(), makeQ_K9, nextQ() (+9 more)
 
 ### Community 271 - "1.4 CBT_22 SIT UP.html"
-Cohesion: 0.26
-Nodes (18): backToHome(), btnFinish, btnNext, btnPrev, feedbackArea, finishQuiz(), loadQuestion(), nextQuestion() (+10 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 272 - "1.4 CBT_23 PULL UP.html"
-Cohesion: 0.26
-Nodes (18): backToHome(), btnFinish, btnNext, btnPrev, feedbackArea, finishQuiz(), loadQuestion(), nextQuestion() (+10 more)
+Cohesion: 0.25
+Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
 
 ### Community 273 - "1.4 CBT_Anatomi Lecture.html"
-Cohesion: 0.23
-Nodes (15): examAnswers, finishExam(), flashcardsData, hideAllModes(), loadPracticeQuestion(), nextExamQ(), nextFlashcard(), prevExamQ() (+7 more)
+Cohesion: 0.22
+Nodes (16): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ_K16A, nextQ(), nextType() (+8 more)
 
 ### Community 274 - "1.4 Ident Biokim_kuis modul.html"
-Cohesion: 0.25
-Nodes (18): calculateAndShowResult(), isAnswered, mainContent, modeFlashcardBtn, modeQuizBtn, navContainer, nextBtn, prevBtn (+10 more)
+Cohesion: 0.22
+Nodes (16): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ_K1, nextQ(), nextType() (+8 more)
 
 ### Community 275 - "2.2 CBT 1_22 FUFUFAFA.html"
 Cohesion: 0.29
 Nodes (15): allScores, answered, clearHistory(), jumpTo(), KEYS, loadStats(), navigate(), QUESTIONS (+7 more)
 
 ### Community 276 - "2.4 CBT 2_K16B AM I PERCEIVING.html"
-Cohesion: 0.21
-Nodes (17): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ(), makeQ_K16B, nextQ() (+9 more)
+Cohesion: 0.22
+Nodes (16): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ_K22, nextQ(), nextType() (+8 more)
 
 ### Community 277 - "2.4 CBT 2_K19 AM I VISUAL.html"
-Cohesion: 0.21
-Nodes (17): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ(), makeQ_K19, nextQ() (+9 more)
+Cohesion: 0.22
+Nodes (15): activeTypes, downloadCert(), endSession(), KEYS, makeQ(), makeQ_K23, nextQ(), nextType() (+7 more)
 
 ### Community 278 - "2.4 CBT 2_K20A AM I PERSUASIVE.html"
-Cohesion: 0.21
-Nodes (17): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ(), makeQ_K20A, nextQ() (+9 more)
+Cohesion: 0.22
+Nodes (16): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ_K16A, nextQ(), nextType() (+8 more)
 
 ### Community 279 - "2.4 CBT 2_K20D AM I AUTHENTIC.html"
-Cohesion: 0.21
-Nodes (17): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ(), makeQ_K20D_module, nextQ() (+9 more)
+Cohesion: 0.22
+Nodes (16): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ_K1, nextQ(), nextType() (+8 more)
 
 ### Community 280 - "2.4 CBT 2_K25 AM I VISUAL-LITERATE.html"
-Cohesion: 0.21
-Nodes (17): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ(), makeQ_K25, nextQ() (+9 more)
+Cohesion: 0.22
+Nodes (16): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ_K22, nextQ(), nextType() (+8 more)
 
 ### Community 281 - "2.4 CBT 2_K9 AM I EMPATHETIC.html"
-Cohesion: 0.21
-Nodes (17): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ(), makeQ_K9, nextQ() (+9 more)
+Cohesion: 0.22
+Nodes (15): activeTypes, downloadCert(), endSession(), KEYS, makeQ(), makeQ_K23, nextQ(), nextType() (+7 more)
 
 ### Community 282 - "1.4 CBT_Fisiologi Lecture.html"
-Cohesion: 0.22
-Nodes (16): currentQuestions, finishExam(), flashcardsData, handleAnswer(), nextFlashcard(), nextQuestion(), prevFlashcard(), questionsData (+8 more)
+Cohesion: 0.29
+Nodes (15): allScores, answered, clearHistory(), jumpTo(), KEYS, loadStats(), navigate(), QUESTIONS (+7 more)
 
 ### Community 283 - "2.2 CBT 1_24 PRANOWO.html"
 Cohesion: 0.29
 Nodes (15): allScores, answered, clearHistory(), jumpTo(), KEYS, loadStats(), navigate(), QUESTIONS (+7 more)
 
 ### Community 284 - "2.4 CBT 2_K16A AM I VISUAL.html"
-Cohesion: 0.22
-Nodes (16): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ_K16A, nextQ(), nextType() (+8 more)
+Cohesion: 0.29
+Nodes (15): allScores, answered, clearHistory(), jumpTo(), KEYS, loadStats(), navigate(), QUESTIONS (+7 more)
 
 ### Community 285 - "2.4 CBT 2_K1 AM I HUMAN.html"
-Cohesion: 0.22
-Nodes (16): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ_K1, nextQ(), nextType() (+8 more)
+Cohesion: 0.27
+Nodes (10): downloadCert(), KEYS, nextQ(), QUESTIONS, quizSet, renderQ(), selectAns(), sessionLog (+2 more)
 
 ### Community 286 - "2.4 CBT 2_K22 AM I VOCAL.html"
-Cohesion: 0.22
-Nodes (16): activeTypes, downloadCert(), endSession(), KEYS, makePicker(), makeQ_K22, nextQ(), nextType() (+8 more)
+Cohesion: 0.27
+Nodes (10): downloadCert(), KEYS, nextQ(), QUESTIONS, quizSet, renderQ(), selectAns(), sessionLog (+2 more)
 
 ### Community 287 - "2.4 CBT 2_K23 AM I CULTURED.html"
-Cohesion: 0.22
-Nodes (15): activeTypes, downloadCert(), endSession(), KEYS, makeQ(), makeQ_K23, nextQ(), nextType() (+7 more)
+Cohesion: 0.27
+Nodes (9): downloadCert(), KEYS, masterQuestions, nextQ(), quizSet, renderQuizQ(), selectQuizAns(), showQuizResults() (+1 more)
 
 ### Community 288 - "4b. Workflow Logic Enhancements — `admin-workflow.js`"
 Cohesion: 0.12
 Nodes (17): 4b. Workflow Logic Enhancements — `admin-workflow.js`, Calendar View compilation and day popups logic:, Client settings binding hooks for dock tabs navigation click:, Comments list replacement layout:, Contribution Leaderboard Export handler:, CSV Import Wizard client logic:, Division join request list interface:, Hapus Dead Code Scrapper: (+9 more)
 
 ### Community 289 - "1.2 Ident PK_Flashcard PK.html"
-Cohesion: 0.19
-Nodes (15): curCards, downloadCert(), filterCards(), flashcardsData, KEYS, navCard(), nextQ(), quizBank (+7 more)
+Cohesion: 0.27
+Nodes (9): downloadCert(), KEYS, masterQuestions, nextQ(), quizSet, renderQuizQ(), selectQuizAns(), showQuizResults() (+1 more)
 
 ### Community 290 - "2.1 CBT_ FISIO ARVENA.html"
 Cohesion: 0.27
-Nodes (10): downloadCert(), KEYS, nextQ(), QUESTIONS, quizSet, renderQ(), selectAns(), sessionLog (+2 more)
+Nodes (9): DB_EVALUATION, downloadCert(), KEYS, nextQ(), quizSet, renderQ(), selectAns(), showResults() (+1 more)
 
 ### Community 291 - "💊 MR-CAPSULES"
-Cohesion: 0.11
-Nodes (17): 1. 🤖 Model Context Protocol (MCP) & API Gateway Integration, 2. 🎛️ Comprehensive Admin Portal (`admin.html`), 3. 📖 Modernized Interactive Documentation (`docs.html`), 4. ⚡ Live Study Room Engine (`live.html`), 📖 About MR-CAPSULES, 🛠️ Architecture & Tech Stack, 🔌 Connecting AI Assistants via MCP, Core Technologies (+9 more)
+Cohesion: 0.10
+Nodes (19): 1. 🤖 Model Context Protocol (MCP) & API Gateway Integration, 2. 🎛️ Comprehensive Admin Portal (`admin.html`), 3. 📖 Modernized Interactive Documentation (`docs.html`), 4. ⚡ Live Study Room Engine (`live.html`), 🟣 A. Claude.ai Web & Desktop (Streamable HTTP MCP), 📖 About MR-CAPSULES, 🛠️ Architecture & Tech Stack, 🟢 B. ChatGPT Custom GPTs (OpenAPI 3.0.3 Actions) (+11 more)
 
 ### Community 292 - "1.3 IDENT_GASAK LIBAS FISIOX 2.html"
-Cohesion: 0.19
-Nodes (15): curCards, downloadCert(), filterCards(), flashcardsData, KEYS, navCard(), nextQ(), quizPool (+7 more)
+Cohesion: 0.27
+Nodes (9): DB_ANATOMY, downloadCert(), KEYS, nextQ(), quizSet, renderQ(), selectAns(), showResults() (+1 more)
 
 ### Community 293 - "1.4 Ident Histologi_Osteoblast~.html"
-Cohesion: 0.28
-Nodes (14): finishExam(), flashcards, handleAnswer(), nextCard(), nextQuestion(), prevCard(), quizQuestions, quizState (+6 more)
+Cohesion: 0.27
+Nodes (9): downloadCert(), KEYS, masterQuestions, nextQ(), quizSet, renderQuizQ(), selectQuizAns(), showQuizResults() (+1 more)
 
 ### Community 294 - "2.1 Ident Fisio_Pre&Post.html"
 Cohesion: 0.27
-Nodes (9): DB_EVALUATION, downloadCert(), KEYS, nextQ(), quizSet, renderQ(), selectAns(), showResults() (+1 more)
+Nodes (9): downloadCert(), KEYS, masterQuestions, nextQ(), quizSet, renderQuizQ(), selectQuizAns(), showQuizResults() (+1 more)
 
 ### Community 295 - "4a. Core Core Infrastructure Modifications — `admin.js`"
 Cohesion: 0.13
@@ -1510,16 +1542,16 @@ Cohesion: 0.39
 Nodes (11): apiCall(), createNewTaskPrompt(), initTaskKanbanDelegation(), initWorkflow(), loadDivisions(), loadTasks(), openTaskModal(), parseCBTHtml() (+3 more)
 
 ### Community 300 - "1.2-1_flashcard biochemical romance.html"
-Cohesion: 0.19
-Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizPool, quizSet (+6 more)
+Cohesion: 0.27
+Nodes (9): DB_EVALUATION, downloadCert(), KEYS, nextQ(), quizSet, renderQ(), selectAns(), showResults() (+1 more)
 
 ### Community 301 - "package.json"
 Cohesion: 0.08
 Nodes (24): author, dependencies, @supabase/supabase-js, description, homepage, cbt, education, mcp (+16 more)
 
 ### Community 302 - "2.4 CBT 2_K21 AM I COMMUNICATIVE.html"
-Cohesion: 0.29
-Nodes (5): activeTypes, KEYS, makePicker(), makeQ_K21, rnd()
+Cohesion: 0.27
+Nodes (9): DB_ANATOMY, downloadCert(), KEYS, nextQ(), quizSet, renderQ(), selectAns(), showResults() (+1 more)
 
 ### Community 303 - "Admin Page Feature Expansion — Unified Comprehensive Implementation Plan"
 Cohesion: 0.29
@@ -1529,9 +1561,9 @@ Nodes (6): 1. System Architecture & Database Schema Migrations, 3. Frontend Clie
 Cohesion: 0.29
 Nodes (7): 1. Verification of Task Edit, Delete & Clone (Tiers 1a, A1), 2. Verification of Notifications & Realtime Channels (Tier 2a), 2b. Verification of Dashboard Charts (Tier 2b), 4. Verification of CSV Import & Exports (Tiers 2d, B4), 5. Verification of Version History Control (Tier 2c), 5. Verification & Testing Protocol, 6. Verification of Division Join Requests (Tier 3a)
 
-### Community 305 - "1.3 CBT 1_card generator.html"
-Cohesion: 0.52
-Nodes (6): generateBadges(), generateCard(), getIcon(), thresholds, updateSpiderChart(), weights
+### Community 305 - "err403"
+Cohesion: 0.18
+Nodes (11): customMcpToolsMap, err403(), executeCustomTool(), getActiveCustomTools(), mcpCreateTool(), mcpDeleteTool(), mcpListCustomTools(), revokeApiKey() (+3 more)
 
 ### Community 306 - "2.3 CBT_Kicaw.html"
 Cohesion: 0.29
@@ -1546,24 +1578,28 @@ Cohesion: 0.40
 Nodes (5): 4. Frontend Application Logic, 4c. Main Page Integration — `index.html` & `fp.js`, Filter broadcasts target divisions:, Intercept Invitation token query parameter during onboarding:, Verify and consume token during Auth Sign Up callback:
 
 ### Community 310 - "1.2 other_Pull up 1.html"
-Cohesion: 0.25
-Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
+Cohesion: 0.29
+Nodes (5): activeTypes, KEYS, makePicker(), makeQ_K21, rnd()
 
 ### Community 311 - "1.2 other_Pull up 2.html"
-Cohesion: 0.25
-Nodes (22): closeModal(), confirmFinish(), flagged, handleKeyNav(), init(), jumpQ(), KEYS, loadState() (+14 more)
+Cohesion: 0.29
+Nodes (5): activeTypes, KEYS, makePicker(), makeQ_K21, rnd()
 
 ### Community 313 - "Priority Badges injection logic inside Kanban Board and Syllabus Tables:"
 Cohesion: 0.67
 Nodes (3): Inside `renderKanban(tasks)` (~line 228):, Inside `renderTasksAsSyllabus(tasks)` (~line 416):, Priority Badges injection logic inside Kanban Board and Syllabus Tables:
+
+### Community 314 - "1.4 Ident Biokim_eakeak fc.html"
+Cohesion: 0.52
+Nodes (6): generateBadges(), generateCard(), getIcon(), thresholds, updateSpiderChart(), weights
 
 ### Community 315 - "2.1 Ident Fisio_Praktikum 1.html"
 Cohesion: 0.27
 Nodes (9): DB_PRACTICUM, downloadCert(), KEYS, nextQ(), quizSet, renderQ(), selectAns(), showResults() (+1 more)
 
 ### Community 317 - "2.2_ Anggur Merah.html"
-Cohesion: 0.27
-Nodes (9): DB_ANATOMY, downloadCert(), KEYS, nextQ(), quizSet, renderQ(), selectAns(), showResults() (+1 more)
+Cohesion: 0.52
+Nodes (6): generateBadges(), generateCard(), getIcon(), thresholds, updateSpiderChart(), weights
 
 ### Community 318 - "🤝 Contributing to MR-CAPSULES"
 Cohesion: 0.25
@@ -1573,9 +1609,17 @@ Nodes (7): 1. 🎛️ Division Management (Pengurus), 2. 💻 Division Developme
 Cohesion: 0.50
 Nodes (3): cleanUrls, headers, routes
 
-### Community 320 - "1.2 Ident PK_Flashcard PK 2.html"
-Cohesion: 0.19
-Nodes (14): curCards, downloadCert(), flashcardsData, KEYS, navCard(), nextQ(), quizBank, quizSet (+6 more)
+### Community 320 - "contributionsRecord"
+Cohesion: 0.50
+Nodes (4): contributionsRecord(), recordContribution(), rewardUserForUpload(), tasksApprove()
+
+### Community 321 - "1.3 CBT 1_0. materuy.html"
+Cohesion: 0.40
+Nodes (3): allHtmlPaths, blocks, contentDir
+
+### Community 322 - "1.4 CBT_0. COKI PARDEDE.html"
+Cohesion: 0.40
+Nodes (4): catalog, content, dataPath, jsonStr
 
 ### Community 325 - "🤝 Contributing to MR-CAPSULES"
 Cohesion: 0.25
@@ -1594,24 +1638,24 @@ Cohesion: 0.10
 Nodes (34): activeTypes, endSession(), KEYS, makeQ(), nextQ(), nextType(), pick_pool(), pool_absorbsi (+26 more)
 
 ### Community 331 - "3.1 LECTURE_Am I Kinetic - Farmakokinetik.html"
-Cohesion: 0.10
-Nodes (34): activeTypes, endSession(), KEYS, makeQ(), nextQ(), nextType(), pick_pool(), pool_absorbsi (+26 more)
+Cohesion: 0.40
+Nodes (4): catalog, content, dataPath, jsonStr
 
 ### Community 334 - "handler"
-Cohesion: 0.20
-Nodes (13): authenticateApiKey(), authenticateJWT(), authenticateOAuthAccessToken(), canonicalizeUrl(), checkRateLimit(), getMcpToolsList(), handleDirectUpload(), handleMcpStreamableGet() (+5 more)
+Cohesion: 0.14
+Nodes (18): authenticateApiKey(), authenticateJWT(), authenticateOAuthAccessToken(), canonicalizeUrl(), checkRateLimit(), getMcpToolsList(), handleDirectUpload(), handleMcpStreamableGet() (+10 more)
 
 ### Community 335 - "logAction"
-Cohesion: 0.17
-Nodes (13): codebaseDeleteFile(), configUpdate(), contentDelete(), divisionsAddMember(), divisionsRemoveMember(), logAction(), tasksDelete(), usersAddAdmin() (+5 more)
+Cohesion: 0.20
+Nodes (14): codebaseDeleteFile(), codebaseWriteFile(), configUpdate(), contentDelete(), contentDeleteFiles(), contentRename(), divisionsAddMember(), err404() (+6 more)
 
 ### Community 336 - "contentUpload"
-Cohesion: 0.23
-Nodes (14): codebaseWriteFile(), contentDeleteFiles(), contentGet(), contentRename(), contentUpload(), docsAddSection(), docsAddTab(), docsDeleteTab() (+6 more)
+Cohesion: 0.50
+Nodes (8): contentGet(), contentUpload(), docsAddSection(), docsAddTab(), docsDeleteTab(), docsUpdateSection(), docsUpdateTab(), sanitizeDocsHtml()
 
 ### Community 337 - "err400"
-Cohesion: 0.13
-Nodes (24): codebaseReadFile(), createApiKey(), customMcpToolsMap, doctortabletCreateCategory(), doctortabletDeleteNote(), doctortabletExportMergedDocument(), doctortabletFetchNotes(), doctortabletListCategories() (+16 more)
+Cohesion: 0.27
+Nodes (13): codebaseReadFile(), doctortabletCreateCategory(), doctortabletDeleteNote(), doctortabletExportMergedDocument(), doctortabletFetchNotes(), doctortabletListCategories(), doctortabletListNotes(), doctortabletReadNote() (+5 more)
 
 ### Community 338 - "err403"
 Cohesion: 0.10
@@ -1665,22 +1709,26 @@ Nodes (5): cardsJson, content, m, rawCards, targetFile
 Cohesion: 0.33
 Nodes (5): cardsJson, content, m, rawCards, targetFile
 
+### Community 379 - "rename_block24.js"
+Cohesion: 0.50
+Nodes (3): dir, files, renames
+
 ## Knowledge Gaps
-- **1509 isolated node(s):** `fileCache`, `_statusTextEl`, `_statusBarEl`, `_itemCountEl`, `fileInput` (+1504 more)
+- **1399 isolated node(s):** `fileCache`, `_statusTextEl`, `_statusBarEl`, `_itemCountEl`, `fileInput` (+1394 more)
   These have ≤1 connection - possible missing edges or undocumented components.
-- **26 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **33 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `4b. Workflow Logic Enhancements — `admin-workflow.js`` connect `4b. Workflow Logic Enhancements — `admin-workflow.js`` to `Priority Badges injection logic inside Kanban Board and Syllabus Tables:`, `4. Frontend Application Logic`?**
+- **Why does `MockResponse` connect `admin.js` to `handler`?**
   _High betweenness centrality (0.000) - this node is a cross-community bridge._
-- **Why does `4. Frontend Application Logic` connect `4. Frontend Application Logic` to `4b. Workflow Logic Enhancements — `admin-workflow.js``, `Admin Page Feature Expansion — Unified Comprehensive Implementation Plan`, `4a. Core Core Infrastructure Modifications — `admin.js``?**
+- **Why does `bindKeyEvents()` connect `admin.js` to `admin.js`?**
   _High betweenness centrality (0.000) - this node is a cross-community bridge._
 - **What connects `fileCache`, `_statusTextEl`, `_statusBarEl` to the rest of the system?**
-  _1509 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _1399 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `2.4 CBT 2_K20C AM I CINEMATIC.html` be split into smaller, more focused modules?**
-  _Cohesion score 0.06398730830248546 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.07244843997884717 - nodes in this community are weakly interconnected._
 - **Should `2.5 PRAKTIKUM_PRAKTIKUM 2.html` be split into smaller, more focused modules?**
   _Cohesion score 0.06821480406386067 - nodes in this community are weakly interconnected._
 - **Should `index.html` be split into smaller, more focused modules?**
