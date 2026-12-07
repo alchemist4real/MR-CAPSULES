@@ -264,3 +264,19 @@ Measuring signed-in flows (catalog, CBT, admin data) needs the owner's account; 
 - Admin docs iframe no longer loads at admin start-up; it loads when the Docs tab opens (the lazy code already existed; the eager `src` defeated it).
 - Coverflow (app grid): every card had `will-change:transform,opacity`, so a 200-card catalog made 206 compositor layers (~69 MB). Cards more than 4 slots from the centre (already opacity 0) now get `.cf-far` (`visibility:hidden; will-change:auto`): 15 layers (~7 MB), pixel-identical screenshot. Slots 3–4 stay as the fade buffer so transitions look the same. `content-visibility` was not used: the cards are absolutely positioned 3D-transformed boxes, which visibility handles without containment side effects.
 - Service worker follow-up: all same-origin JS/CSS are network-first, because `?v=` numbers are not reliably bumped (this branch changed several files without bumping); only images and fonts are stale-while-revalidate.
+
+## Wave 4 measurement, 2026-12-07 (local gzip server, Lighthouse mobile)
+
+Biggest find: the two OffBit "Dot" fonts were 680 KiB TTFs each, 1.36 MiB of a 1.43 MiB page. Converted losslessly to WOFF2 (94 KiB and 72 KiB, same glyphs; TTF kept as second `src`), preloaded both on all four pages, and widened the metric fallback (`local()` Liberation Mono, Cousine, Droid Sans Mono, Roboto Mono, DejaVu Sans Mono; Courier New alone is missing on Android/Linux, so the swap shifted layout).
+
+| Page | Before (score / LCP / CLS / weight) | After |
+|---|---|---|
+| index | 62 / 8.7 s / 0.051 / 1,430 KiB | 93–95 / 2.5 s / 0 / 231 KiB |
+| docs | 51–66 / 4.7–8.4 s / 0.148 / 1,407 KiB | 99 / 2.3 s / 0 / 205 KiB |
+
+Screenshots with fonts loaded and animations off: pixel-identical to the old build on both pages.
+
+Not applied, with reason:
+- Cover images through Vercel image optimisation: covers are animated GIFs (optimisation would freeze or re-encode them), and Hobby has a monthly source-image quota. Covers are already lazy (only the 5 nearest cards load) and cached by the service worker.
+- `content-visibility` on the app grid: the coverflow cards are absolutely positioned 3D boxes; `visibility:hidden` on far cards gives the paint and layer saving without containment side effects (see above).
+- Admin views as real URLs and `/app/view?m=`: a routing refactor of admin.js/app.html with no speed gain; left for a separate change.
