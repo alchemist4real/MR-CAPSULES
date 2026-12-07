@@ -39,6 +39,54 @@ retrieved with `npx.cmd -y modern-web-guidance@latest retrieve "<id>"`.
 | landing+docs | `index.html`, `docs.html`, `tokens.css`, `index-styles.css` | Correct `autocomplete`, `name`, `type` and `id` on the sign-in, sign-up and reset forms. Pin and `defer` supabase-js. `font-display: swap` and metric-matched fallbacks for OffBit; preload the one font used above the fold. `content-visibility` on the long docs sections. | autofill-sign-in-form, autofill-sign-up-form, forms, visually-stable-font-fallbacks, optimize-preload-priority, defer-rendering-heavy-content |
 | database (lead) | Supabase migrations | `user_stats` RLS check; `activity_logs` 90-day retention with pg_cron plus a `(user_id, created_at)` index; prune OAuth clients that never got a token; rate-limit dynamic client registration in `api/authorize.js`. | (Postgres best practices) |
 
+## Wave 1 status
+
+Done in 6a9089c and fe0ed70: activity_logs indexes are live in the database. Waiting on the owner's yes, because both delete data: 90-day retention for activity_logs (1,629 rows are older), and pruning OAuth clients that never received a token (most of the 2,336 rows; they come from Claude.ai and ChatGPT re-registering on every connect).
+
+## Wave 1b: file manager and mounted repo stay in sync (owner request)
+
+Investigation, verified against the code and the live content repo:
+
+1. Reads follow the Supabase mount config (`gitrouter_app_state`), but most writes use other targets:
+   - `delete`, `delete_files`, `rename_file` and `rename_folder` in `api/admin.js` use the env repo and `heads/main`.
+   - The client hard-codes repo names (`admin.js` around the upload and new-file code).
+   - Every MCP content, cover and upload tool in `api/mcp.js` uses the env repo and `heads/main`.
+2. Uploads over about 3.3 MB hit Vercel's 4.5 MB request limit. The UI then shows a JSON parse error, and the server's 10 MB check never runs.
+3. Upload always ends with a success toast, because `adminAction` never throws and callers never check `.success`.
+4. For files over 1 MB, the editor loads an error string, and Save commits that string over the real module.
+5. New Folder appends `/.gitkeep` twice. In the live repo, `content/semester 3/3.3/.gitkeep/` is a real folder holding 10 modules.
+6. Renaming can drop the `.html` extension, so the file stays in the file manager but vanishes from the app.
+7. A stale cached sha turns re-uploads and editor saves into a hard 409, and the editor closes and loses the edits. Git Data writes have no retry when the ref moves.
+8. The client aborts every request after 30 s while the server keeps going, so a commit can land after the UI said it failed.
+9. `tree` swallows GitHub errors and reports an empty or partial list as "Repository loaded".
+10. The Files view never refetches by itself, so GitHub web uploads and MCP uploads stay invisible until a manual refresh. A refresh right after a write can drop the just-written file (read-after-write lag).
+11. Bulk delete skips selected folders. Rename and move can overwrite an existing file.
+12. Write-path GETs fall back to the fallback repo on 404, so sha and existence checks can read the wrong repo.
+13. MCP delete and rename report success without checking GitHub's responses. MCP validates paths but commits the raw, unnormalised one.
+14. The catalog drops uppercase-extension covers and `.webp`/`.jpeg` covers that the file manager shows.
+
+Fix contract (no new files under `api/`):
+
+- **Mount resolution:** `api/admin.js` and `api/mcp.js` resolve `{owner, repo, branch}` once per request from the mount config. `body.repo` counts only if it is the primary or fallback repo. Every Git Data and Contents call uses that repo and branch; write paths never fall back to another repo.
+- **`tree`:**
+  - Request: `POST /api/admin {action:'tree', ref?}`.
+  - Success response: `{success, tree, headSha, mountConfig, truncated}`.
+  - On GitHub failure: `success:false` and the error.
+  - With `ref`, it lists that exact commit.
+- **`tree_head`:** `POST /api/admin {action:'tree_head'}` returns `{success, sha}`. It's a cheap poll the Files view runs every 30 s while visible and on focus, refetching the tree only when the sha changes. This makes uploads from GitHub, MCP or another admin appear on their own.
+- **Write responses:** every write returns `{success:true, commitSha}`. The client then loads `tree` with `ref: commitSha`.
+- **Write errors:** `{success:false, error, code}` with HTTP 409 (conflict or destination exists), 413 (too large) or 404.
+- **Upload conflicts:** `upload` treats the client sha as advisory and overwrites with the current remote sha unless `overwrite:false` is sent. The editor sends `overwrite:false`; on 409 it stays open and offers reload or overwrite.
+- **Chunked upload:** `upload_init`, `upload_chunk` (at most about 3 MB of base64 per request) and `upload_commit`, reusing the chunk-session approach `api/mcp.js` already uses. The client switches to chunks above 3 MB, shows per-file results ("3/5 uploaded; failed: …"), and parses non-JSON error bodies.
+- **`download`:** handles files over 1 MB through `git/blobs/{sha}`. The editor keeps Save disabled until a load succeeds.
+- **Folders:** `create_folder` takes a folder path and the server appends `.gitkeep` once. `.gitkeep` entries are hidden in the list. Bulk delete includes folder contents.
+- **Renames:** `rename_file` keeps the extension when the new name has none, and returns 409 if the destination exists unless `overwrite:true`.
+- **Retries:** one shared Git Data commit helper retries on a moved ref (non-fast-forward).
+- **Client timeout:** scales with payload size. After a timeout, check `tree_head` before declaring failure.
+- **CDN purge:** after any write, purge jsDelivr for the written paths.
+- **Catalog:** `api/content.js` matches extensions case-insensitively and includes `.webp` and `.jpeg` covers.
+- **Not done automatically:** moving the 10 modules out of `content/semester 3/3.3/.gitkeep/` changes their paths, and with them each module's saved progress. The owner decides.
+
 ## Wave 2: multi-page navigation (after wave 1 merges into the branch)
 
 - Every page opts in to cross-document view transitions inside `prefers-reduced-motion: no-preference`, with the same shared stylesheet so the look is unchanged. Wait for critical state before the snapshot (`consistent-cross-document-transitions`).
@@ -56,6 +104,31 @@ Guides: cross-document-transitions, consistent-cross-document-transitions, direc
 - `content-visibility` on the app's flat grid mode; batch DOM writes in the coverflow animation loop.
 
 Guides: optimize-image-priority, deliver-optimized-decorative-images, performance (service worker section), defer-rendering-heavy-content, schedule-tasks-by-priority.
+
+## Baseline (production, Lighthouse mobile, 2026-12-07)
+
+| Page | Perf | FCP | LCP | TBT | CLS |
+| --- | --- | --- | --- | --- | --- |
+| `/` | 47 | 3.4 s | 3.5 s | 13,840 ms | 0.005 |
+| `/app` (signed out) | 44 | 3.5 s | 5.0 s | 6,530 ms | 0.024 |
+| `/docs` | 57 | 1.3 s | 2.6 s | 3,830 ms | 0.178 |
+| `/admin` (signed out) | 34 | 3.6 s | 5.9 s | 15,370 ms | 0.053 |
+
+The main thread, not the network, is the bottleneck:
+
+- `/`: 12 s "Other" plus 5.5 s style and layout.
+- `/admin`: 23 s style and layout.
+
+Prime suspects:
+
+- `index-styles.css`:
+  - A full-screen fixed `.noise` layer: a runtime SVG `feTurbulence` data-URI with `mix-blend-mode: multiply`, re-animated every 0.4 s.
+  - A whole-stage `flicker` opacity animation.
+  - Glitch pseudo-element animations and `.glitch-text` running at 0.2 s, infinitely.
+- `admin-styles.css`: 4,300 lines with backdrop-filter blur.
+- The hidden docs iframe loads at admin startup.
+
+Next step: profile with Chrome traces (Lighthouse `--save-assets`), A/B every fix on a scratch copy, and keep only the fixes that measurably help without changing the look. One example is a pre-rendered noise tile that looks the same in place of runtime `feTurbulence`.
 
 ## Wave 4: measure and repeat until nothing is slow
 
