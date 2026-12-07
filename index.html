@@ -8,7 +8,8 @@
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="shortcut icon" href="/favicon.ico">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="preload" href="/assets/fonts/OffBit-DotBold.ttf" as="font" type="font/ttf" crossorigin>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
 <link rel="stylesheet" href="/tokens.css?v=2.0">
 <link rel="stylesheet" href="/index-styles.css?v=2.0">
 <style>
@@ -121,8 +122,8 @@
 
       <!-- Logged Out Form -->
       <form class="auth-form" id="authForm" onsubmit="return false;">
-        <input type="email" class="auth-input" id="authEmail" placeholder="EMAIL ADDRESS" required autocomplete="email">
-        <input type="password" class="auth-input" id="authPassword" placeholder="PASSWORD" required autocomplete="current-password">
+        <input type="email" class="auth-input" id="authEmail" name="email" placeholder="EMAIL ADDRESS" required autocomplete="username" spellcheck="false">
+        <input type="password" class="auth-input" id="authPassword" name="password" placeholder="PASSWORD" required autocomplete="current-password">
         <button type="button" class="auth-btn" id="btnSignIn">LOG IN</button>
         <button type="button" class="auth-btn auth-btn-outline" id="btnSignUp">SIGN UP</button>
         <a href="https://wa.me/6281372406462?text=halo%2C%20alchemist4real%20ganteng%20%2B99999%20aura%2C%20pls%20buatin%20akun%20dong%2C%20semoga%20ujianya%20lancar%20terus%20ya%20ganteng" target="_blank" rel="noopener" class="auth-btn" id="btnWaRegister" style="text-decoration:none; display:flex; align-items:center; justify-content:center; gap:8px; background:#25D366; color:#ffffff; font-weight:700; border:none; margin-top:2px; box-shadow:0 4px 12px rgba(37, 211, 102, 0.25);">
@@ -182,7 +183,7 @@
     <div style="display:flex; flex-direction:column; gap:10px; text-align:left;">
       <div>
         <label for="forgotModalEmail" style="font-size:12px; font-family:var(--font-sans); color:var(--text-main); margin-bottom:4px; display:block; letter-spacing:0.5px;">YOUR REGISTERED / TARGET EMAIL</label>
-        <input type="email" id="forgotModalEmail" class="auth-input" placeholder="ENTER YOUR EMAIL" style="width:100%;">
+        <input type="email" id="forgotModalEmail" name="email" class="auth-input" placeholder="ENTER YOUR EMAIL" autocomplete="email" spellcheck="false" style="width:100%;">
       </div>
       
       <div style="display:flex; flex-direction:column; gap:8px; margin-top:4px;">
@@ -336,6 +337,7 @@
   if (btnSignIn) {
     btnSignIn.addEventListener('click', async () => {
       if (!supabase) return;
+      if (authPassword) authPassword.setAttribute('autocomplete', 'current-password');
       const email = authEmail.value ? authEmail.value.trim().toLowerCase() : '';
       const password = authPassword.value ? authPassword.value.trim() : '';
 
@@ -372,6 +374,7 @@
   if (btnSignUp) {
     btnSignUp.addEventListener('click', async () => {
       if (!supabase) return;
+      if (authPassword) authPassword.setAttribute('autocomplete', 'new-password');
       if (!isSignupAllowed) {
         showAuthMsg('Public registration is restricted. Opening admin contact...', false);
         openContactModal('request_access');

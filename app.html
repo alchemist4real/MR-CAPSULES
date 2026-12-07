@@ -7,7 +7,7 @@
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="shortcut icon" href="/favicon.ico">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
 <script src="/telemetry.js"></script>
 <link rel="stylesheet" href="/tokens.css?v=2.2">
 <link rel="stylesheet" href="/index-styles.css?v=2.2">
@@ -447,9 +447,21 @@ window.addEventListener('storage', (e) => {
 /* ══ PERFORMANCE ENGINE ══ */
 const perfToggleCb = document.getElementById('perfToggleCb');
 let isLowPerfMode = false;
+let perfModeExplicit = false;
 try {
-  isLowPerfMode = localStorage.getItem('mr_low_perf') === 'on';
+  const storedPerf = localStorage.getItem('mr_low_perf');
+  perfModeExplicit = storedPerf === 'on' || storedPerf === 'off';
+  isLowPerfMode = storedPerf === 'on';
 } catch(e) {}
+// Automatic perf mode for constrained devices, only when the user never chose a setting.
+if (!perfModeExplicit) {
+  try {
+    isLowPerfMode = (navigator.deviceMemory !== undefined && navigator.deviceMemory <= 2)
+      || (navigator.hardwareConcurrency !== undefined && navigator.hardwareConcurrency <= 4)
+      || !!(navigator.connection && navigator.connection.saveData)
+      || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch(e) {}
+}
 
 function applyPerfMode(val, skipRender) {
   isLowPerfMode = (val === 'on');
@@ -701,7 +713,7 @@ async function init() {
   } catch(e) {
     console.error("Fallback to /api/content:", e);
     try {
-      const res = await fetch('/api/content?t=' + Date.now());
+      const res = await fetch('/api/content');
       if (res.ok) {
         const data = await res.json();
         applyData(data);
@@ -797,13 +809,24 @@ function refreshCurrentNavLevel(freshData) {
   }
 }
 
-async function backgroundSync(force = false) {
+let lastCatalogSyncAt = 0;
+const CATALOG_SYNC_MIN_INTERVAL_MS = 5 * 60 * 1000;
+
+async function backgroundSync(force = false, fresh = false) {
+  // Throttle: at most one catalog revalidation per 5 minutes unless forced (startup / "sync now").
+  if (!force && Date.now() - lastCatalogSyncAt < CATALOG_SYNC_MIN_INTERVAL_MS) return null;
   try {
-    const res = await fetch('/api/content?t=' + Date.now(), {
-      cache: 'no-cache',
-      headers: { 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' }
-    });
+    // Conditional request: the browser revalidates with the server ETag and gets 304 when unchanged.
+    // The manual "sync now" button asks for a fresh read that skips the edge and server caches.
+    const res = fresh
+      ? await fetch('/api/content?refresh=1', { cache: 'no-store' })
+      : await fetch('/api/content', { cache: 'no-cache', priority: 'low' });
+    if (res.status === 304) {
+      lastCatalogSyncAt = Date.now();
+      return null;
+    }
     if (res.ok) {
+      lastCatalogSyncAt = Date.now();
       const freshData = await res.json();
       if (!freshData || !freshData.semesters) return null;
 
@@ -891,12 +914,21 @@ function loadCatalog(newCatalog, restoreIndex = -1) {
   buildCoverflow(restoreIndex);
 }
 
+// Yield to the main thread between chunks so large catalogs do not block input (break-up-long-tasks).
+function yieldToMain() {
+  if ('scheduler' in window && typeof window.scheduler.yield === 'function') return window.scheduler.yield();
+  return new Promise(resolve => setTimeout(resolve, 0));
+}
+const COVERFLOW_CHUNK = 60;
+let coverflowBuildToken = null;
+
 function buildCoverflow(startIndex) {
   cf.innerHTML = '';
   const N = catalog.length;
   const initialCur = (startIndex >= 0 && startIndex < N) ? startIndex : Math.floor(N / 2);
+  const items = catalog;
 
-  cards = catalog.map((item, i) => {
+  const makeCard = (item, i) => {
     const el = document.createElement('div');
     el.className = 'card type-' + item.type + (item.isAd ? ' is-ad' : '');
     
@@ -916,13 +948,15 @@ function buildCoverflow(startIndex) {
 
     if (coverUrl) {
       const initialSrc = isInitiallyNear ? coverUrl : '';
+      const isCentred = i === initialCur;
       const fallbackAttr = `if(!this.dataset.triedRaw){this.dataset.triedRaw='1';this.src='https://raw.githubusercontent.com/alchemist4real/MR-CAPSULES-CONTENT/main/'+encodeURI('${item.cover.replace(/^\/+/, '')}');}`;
       artHtml = `
         <img class="art-bg ${isInitiallyNear ? 'loaded' : 'lazy'}"
              ${initialSrc ? `src="${initialSrc}"` : ''}
              data-src="${coverUrl}"
              alt="cover"
-             loading="eager"
+             loading="${isCentred ? 'eager' : 'lazy'}"
+             ${isCentred ? 'fetchpriority="high"' : ''}
              decoding="async"
              onerror="${fallbackAttr}">
       `;
@@ -948,15 +982,26 @@ function buildCoverflow(startIndex) {
     });
     cf.appendChild(el);
     return el;
-  });
-  
-  if (catalog.length > 0) {
-    go(initialCur);
-  } else {
-    document.getElementById('nowSong').textContent = "No Content Found";
-    document.getElementById('nowArtist').textContent = "Empty directory";
-  }
-  
+  };
+
+  const token = {};
+  coverflowBuildToken = token;
+  cards = [];
+  let built = 0;
+  const buildChunk = () => {
+    if (token !== coverflowBuildToken) return; // a newer build superseded this one
+    const end = Math.min(N, built + COVERFLOW_CHUNK);
+    for (; built < end; built++) cards.push(makeCard(items[built], built));
+    if (built < N) return yieldToMain().then(buildChunk);
+    if (catalog.length > 0) {
+      go(initialCur);
+    } else {
+      document.getElementById('nowSong').textContent = "No Content Found";
+      document.getElementById('nowArtist').textContent = "Empty directory";
+    }
+  };
+  buildChunk();
+
   updateBackButton();
 }
 
@@ -1511,7 +1556,7 @@ async function openFile(path, name, index = -1) {
       });
     }
     urlsToTry.push({
-      url: `/api/content?file=${encodedPath}&t=${Date.now()}`,
+      url: `/api/content?file=${encodedPath}`,
       type: 'api-proxy'
     });
 
@@ -1770,7 +1815,9 @@ function injectModuleStorageShim(html, seed) {
 
 window.addEventListener('message', (e) => {
   const m = e.data;
-  if (!m || m.__mrcStore !== 1 || e.source !== viewerFrame.contentWindow) return;
+  // Sandboxed module iframe posts from an opaque origin ("null"); anything else must be this origin.
+  if (e.origin !== 'null' && e.origin !== window.location.origin) return;
+  if (!m || m.__mrcStore !== 1 || !viewerFrame || e.source !== viewerFrame.contentWindow) return;
   const ns = window.__mrcModuleNs;
   if (!ns) return;
   let store = {};
@@ -2098,6 +2145,25 @@ try {
       return `${h}:${m}:${s}`;
     }
 
+    // Personal uptime goes through /api/uptime?scope=user (service role on the server, JWT checked there).
+    async function fetchUserUptime(accessToken) {
+      const res = await fetch('/api/uptime?scope=user', {
+        headers: { 'Authorization': 'Bearer ' + accessToken }
+      });
+      if (!res.ok) return null;
+      const json = await res.json();
+      return json && json.success ? (parseInt(json.total_uptime, 10) || 0) : null;
+    }
+    // keepalive lets the request finish while the page is being hidden or unloaded.
+    function saveUserUptime(accessToken, totalUptime, keepalive = false) {
+      return fetch('/api/uptime?scope=user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + accessToken },
+        body: JSON.stringify({ total_uptime: Math.max(0, Math.floor(totalUptime || 0)) }),
+        keepalive: keepalive
+      }).catch(e => console.log('Local uptime save error', e));
+    }
+
     let baseUptime = 0;
     let sessionUptime = 0;
     let localUptime = 0;
@@ -2184,14 +2250,14 @@ try {
         }
 
         if(session.user) {
-          supabase.from('user_stats').select('total_uptime').eq('user_id', session.user.id).maybeSingle().then(({ data }) => {
-            if (data) {
-              baseUptime = data.total_uptime || 0;
+          fetchUserUptime(session.access_token).then((total) => {
+            if (total) {
+              baseUptime = total;
               localUptime = baseUptime + sessionUptime;
               const vl = document.getElementById('valLocal');
               if(vl) vl.textContent = fmtTime(localUptime);
             }
-          });
+          }).catch(e => console.log('User uptime read error', e));
           
           if(session.user.user_metadata) {
             if (session.user.user_metadata.uptime !== undefined) {
@@ -2252,14 +2318,14 @@ try {
              }, { onConflict: 'log_id' }).then(() => {});
           } catch(e) {}
 
-          supabase.from('user_stats').select('total_uptime').eq('user_id', session.user.id).maybeSingle().then(({ data }) => {
-            if (data) {
-              baseUptime = data.total_uptime || 0;
+          fetchUserUptime(session.access_token).then((total) => {
+            if (total) {
+              baseUptime = total;
               localUptime = baseUptime + sessionUptime;
               const vl = document.getElementById('valLocal');
               if(vl) vl.textContent = fmtTime(localUptime);
             }
-          });
+          }).catch(e => console.log('User uptime read error', e));
           if(session.user.user_metadata) {
             if (session.user.user_metadata.uptime !== undefined) {
               baseUptime = Math.max(baseUptime, parseInt(session.user.user_metadata.uptime, 10) || 0);
@@ -2859,7 +2925,7 @@ try {
         btnManualSync.disabled = true;
         btnManualSync.innerHTML = '<span class="spin-inline" style="display:inline-block;width:12px;height:12px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:s 0.8s linear infinite;"></span> SYNCING...';
         try {
-          const fresh = await backgroundSync(true);
+          const fresh = await backgroundSync(true, true);
           const totalFiles = fresh?.files?.length || 0;
           btnManualSync.innerHTML = `? SYNCED (${totalFiles})`;
           setTimeout(() => {
@@ -3021,17 +3087,17 @@ try {
         
         // Save local uptime every 60s
         if (sessionUptime % 60 === 0 && cachedUserId) {
-          supabase.from('user_stats').upsert({ user_id: cachedUserId, total_uptime: localUptime, last_updated: new Date().toISOString() })
-            .catch(e => console.log('Local uptime save error', e));
+          if (cachedUptimeToken) saveUserUptime(cachedUptimeToken, localUptime);
         }
-        
+
         // Global uptime sync using cached token
         if (!cachedUptimeToken) return;
         try {
           var res = await fetch('/api/uptime', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cachedUptimeToken },
-            body: JSON.stringify({ action: 'increment', seconds: 10 })
+            body: JSON.stringify({ action: 'increment', seconds: 10 }),
+            priority: 'low'
           });
           var data = await res.json();
           if (data.success) {
@@ -3042,7 +3108,7 @@ try {
         }
       }, 10000);
 
-      // Cache session info for beforeunload (async calls get killed by browser)
+      // Cache session info for pagehide (async calls get killed by browser)
       let cachedSessionForUnload = null;
       supabase.auth.getSession().then(({ data: { session } }) => {
         cachedSessionForUnload = session;
@@ -3051,7 +3117,13 @@ try {
         cachedSessionForUnload = session;
       });
 
-      window.addEventListener('beforeunload', () => {
+      // Final work on leave. pagehide and visibilitychange replace beforeunload/unload so bfcache stays eligible.
+      function saveUptimeOnHide() {
+        if (cachedUserId && cachedUptimeToken && sessionUptime % 60 !== 0) {
+          saveUserUptime(cachedUptimeToken, localUptime, true);
+        }
+      }
+      window.addEventListener('pagehide', () => {
         const session = cachedSessionForUnload;
         if (session && session.user) {
           // Use sendBeacon for reliable delivery during page unload
@@ -3080,11 +3152,12 @@ try {
           } catch(e) {
             try { supabase.from('activity_logs').upsert(JSON.parse(offlinePayload), { onConflict: 'log_id' }).then(() => {}); } catch(err) {}
           }
-          if (sessionUptime % 60 !== 0 && cachedUserId) {
-            supabase.from('user_stats').upsert({ user_id: cachedUserId, total_uptime: localUptime, last_updated: new Date().toISOString() })
-              .catch(e => console.log('Local uptime save error', e));
-          }
         }
+        saveUptimeOnHide();
+      });
+      // Tab switch or mobile background: persist uptime only (no logout event), keepalive so it survives.
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') saveUptimeOnHide();
       });
     }
   }

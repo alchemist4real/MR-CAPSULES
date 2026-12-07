@@ -1,6 +1,52 @@
 let supabaseClient = null;
 Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient; }, set(v) { supabaseClient = v; } });
 
+// CodeMirror is only used by the file editor, so its assets load on first use (once, cached).
+const CODEMIRROR_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/';
+const CODEMIRROR_CSS = ['codemirror.min.css', 'theme/darcula.min.css', 'addon/dialog/dialog.min.css'];
+const CODEMIRROR_JS = [
+  'codemirror.min.js', 'mode/xml/xml.min.js', 'mode/javascript/javascript.min.js', 'mode/css/css.min.js',
+  'mode/htmlmixed/htmlmixed.min.js', 'addon/search/searchcursor.min.js', 'addon/search/search.min.js',
+  'addon/dialog/dialog.min.js', 'addon/search/jump-to-line.min.js', 'addon/edit/closebrackets.min.js',
+  'addon/edit/closetag.min.js'
+];
+let codeMirrorReady = null;
+
+function loadAssetElement(el) {
+  return new Promise((resolve, reject) => {
+    el.onload = () => resolve();
+    el.onerror = () => reject(new Error('Failed to load ' + (el.src || el.href)));
+    document.head.appendChild(el);
+  });
+}
+
+function ensureCodeMirror() {
+  if (!codeMirrorReady) {
+    codeMirrorReady = (async () => {
+      await Promise.all(CODEMIRROR_CSS.map(f => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = CODEMIRROR_BASE + f;
+        return loadAssetElement(link);
+      }));
+      // Scripts load one after another so core runs before modes and addons.
+      for (const f of CODEMIRROR_JS) {
+        const script = document.createElement('script');
+        script.src = CODEMIRROR_BASE + f;
+        script.async = false;
+        await loadAssetElement(script);
+      }
+    })().catch(err => { codeMirrorReady = null; throw err; });
+  }
+  return codeMirrorReady;
+}
+
+// Gives the browser a turn to handle input between chunks of a long render.
+function yieldToMain() {
+  if (window.scheduler && typeof window.scheduler.yield === 'function') return window.scheduler.yield();
+  return new Promise(resolve => setTimeout(resolve, 0));
+}
+
     // GitHub raw content base URL (points to dedicated content repo MR-CAPSULES-CONTENT)
     const GITHUB_RAW_BASE = window.CONTENT_RAW_BASE || 'https://raw.githubusercontent.com/alchemist4real/MR-CAPSULES-CONTENT/main';
 
@@ -511,6 +557,8 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
 
       if (!logList) return;
       logList.innerHTML = '';
+      // A newer render invalidates any chunks still queued from an older one.
+      var logRenderToken = window._logRenderToken = (window._logRenderToken || 0) + 1;
 
       var filtered = window.getFilteredLogs();
 
@@ -519,7 +567,8 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
         return;
       }
 
-      filtered.forEach(function(log) {
+      var logFrag = document.createDocumentFragment();
+      var renderLogRow = function(log) {
         var item = document.createElement('div');
         item.style.cssText = 'padding:14px 20px; border-bottom:1px solid var(--border-light); display:flex; justify-content:space-between; align-items:flex-start; gap:16px; transition:background 0.2s ease;';
         item.onmouseenter = function() { item.style.background = 'rgba(255,255,255,0.02)'; };
@@ -621,8 +670,20 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
             ${timeStr}
           </div>
         `;
-        logList.appendChild(item);
-      });
+        logFrag.appendChild(item);
+      };
+
+      // Rows go in 200 at a time; each chunk is inserted once and yields before the next.
+      var LOG_CHUNK = 200;
+      var logIndex = 0;
+      var renderLogChunk = function() {
+        if (logRenderToken !== window._logRenderToken) return;
+        var end = Math.min(logIndex + LOG_CHUNK, filtered.length);
+        for (; logIndex < end; logIndex++) renderLogRow(filtered[logIndex]);
+        logList.appendChild(logFrag);
+        if (logIndex < filtered.length) yieldToMain().then(renderLogChunk);
+      };
+      renderLogChunk();
     };
 
     // User 360 Activity Timeline Modal Controller
@@ -1762,6 +1823,8 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
     window.renderBrowser = renderBrowser;
     function renderBrowser() {
       fileBrowser.innerHTML = '';
+      // A newer render invalidates any chunks still queued from an older one.
+      const fileRenderToken = window._fileRenderToken = (window._fileRenderToken || 0) + 1;
       
       // Touch-friendly Breadcrumbs with Pills
       const pathRootEl = document.getElementById('pathRoot');
@@ -1893,7 +1956,8 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
         fileBrowser.appendChild(emptyDiv);
       }
 
-      sortedItems.forEach(item => {
+      const fileFrag = document.createDocumentFragment();
+      const renderFileItem = item => {
         const div = document.createElement('div');
         const isChecked = selectedFiles.has(item.path);
         div.className = 'file-item' + (isChecked ? ' selected' : '');
@@ -2068,10 +2132,24 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
           }
         });
 
-        fileBrowser.appendChild(div);
-      });
+        fileFrag.appendChild(div);
+      };
 
-      updateBulkDeleteUI();
+      // Items go in 200 at a time; each chunk is inserted once and yields before the next.
+      const FILE_CHUNK = 200;
+      let fileIndex = 0;
+      const renderFileChunk = () => {
+        if (fileRenderToken !== window._fileRenderToken) return;
+        const end = Math.min(fileIndex + FILE_CHUNK, sortedItems.length);
+        for (; fileIndex < end; fileIndex++) renderFileItem(sortedItems[fileIndex]);
+        fileBrowser.appendChild(fileFrag);
+        if (fileIndex < sortedItems.length) {
+          yieldToMain().then(renderFileChunk);
+        } else {
+          updateBulkDeleteUI();
+        }
+      };
+      renderFileChunk();
     }
 
     function openContextModal(item) {
@@ -2776,8 +2854,16 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
       
       const iframe = document.getElementById('editorPreview');
       
+      try {
+        await ensureCodeMirror();
+      } catch (err) {
+        showToast('Editor failed to load: ' + err.message, 'error');
+        ModalManager.close(emodal);
+        return;
+      }
+
       if (!window.cmEditor) {
-        window.cmEditor = CodeMirror.fromTextArea(document.getElementById('codeEditor'), { 
+        window.cmEditor = CodeMirror.fromTextArea(document.getElementById('codeEditor'), {
           lineNumbers: true, 
           mode: "htmlmixed", 
           theme: "darcula",
@@ -3379,6 +3465,8 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
 
       if (userBrowser) userBrowser.innerHTML = '';
       if (userTableBody) userTableBody.innerHTML = '';
+      // A newer render invalidates any chunks still queued from an older one.
+      const userRenderToken = window._userRenderToken = (window._userRenderToken || 0) + 1;
 
       let adminCount = 0;
       let bannedCount = 0;
@@ -3411,7 +3499,9 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
         return;
       }
 
-      users.forEach(u => {
+      const cardFrag = document.createDocumentFragment();
+      const rowFrag = document.createDocumentFragment();
+      const renderUser = u => {
         const email = u.email || '';
         const meta = u.user_metadata || {};
         const appMeta = u.app_metadata || {};
@@ -3553,7 +3643,7 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
           `;
 
           bindUserActionEvents(card, u, email, isBanned);
-          userBrowser.appendChild(card);
+          cardFrag.appendChild(card);
         }
 
         // Render Row for Table View
@@ -3586,12 +3676,27 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
           `;
 
           bindUserActionEvents(tr, u, email, isBanned);
-          userTableBody.appendChild(tr);
+          rowFrag.appendChild(tr);
         }
-      });
+      };
 
-      updateUserViewModeUI();
-      if (window.applyUserFilters) window.applyUserFilters();
+      // Users go in 200 at a time; each chunk is inserted once and yields before the next.
+      const USER_CHUNK = 200;
+      let userIndex = 0;
+      const renderUserChunk = () => {
+        if (userRenderToken !== window._userRenderToken) return;
+        const end = Math.min(userIndex + USER_CHUNK, users.length);
+        for (; userIndex < end; userIndex++) renderUser(users[userIndex]);
+        if (userBrowser) userBrowser.appendChild(cardFrag);
+        if (userTableBody) userTableBody.appendChild(rowFrag);
+        if (userIndex < users.length) {
+          yieldToMain().then(renderUserChunk);
+        } else {
+          updateUserViewModeUI();
+          if (window.applyUserFilters) window.applyUserFilters();
+        }
+      };
+      renderUserChunk();
     }
 
     const btnRefreshDash = document.getElementById('btnRefreshDashboard');
