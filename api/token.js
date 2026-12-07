@@ -19,7 +19,7 @@ function sanitizeBase64Url(str) {
 }
 
 function verifyPkce(codeVerifier, codeChallenge, method = 'S256') {
-  if (!codeChallenge) return true; // Optional if no challenge was sent
+  if (!codeChallenge) return false;
   const cleanChallenge = sanitizeBase64Url(codeChallenge);
   const cleanVerifier = String(codeVerifier || '').trim();
   const sanitizedVerifier = sanitizeBase64Url(cleanVerifier);
@@ -38,10 +38,26 @@ function verifyPkce(codeVerifier, codeChallenge, method = 'S256') {
     } catch(e) {}
     return false;
   }
-  if (cleanMethod === 'PLAIN') {
-    return cleanVerifier === cleanChallenge || sanitizedVerifier === cleanChallenge;
-  }
+  // 'plain' is not supported: discovery advertises S256 only.
   return false;
+}
+
+async function verifyClientSecret(supabaseUrl, serviceKey, codeClientId, providedClientId, providedSecret) {
+  if (!codeClientId || !providedSecret || providedClientId !== codeClientId) return false;
+  try {
+    const r = await fetch(`${supabaseUrl}/rest/v1/oauth_clients?client_id=eq.${encodeURIComponent(codeClientId)}&select=client_secret`, {
+      headers: { 'apikey': serviceKey, 'Authorization': `Bearer ${serviceKey}` }
+    });
+    if (!r.ok) return false;
+    const rows = await r.json();
+    const stored = rows && rows[0] && rows[0].client_secret;
+    if (!stored) return false;
+    const a = Buffer.from(String(stored));
+    const b = Buffer.from(String(providedSecret));
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  } catch (e) {
+    return false;
+  }
 }
 
 export default async function handler(req, res) {
@@ -120,7 +136,7 @@ export default async function handler(req, res) {
   if (grantType === 'authorization_code') {
     const code = body.code;
     const redirectUri = body.redirect_uri;
-    const codeVerifier = body.code_verifier || body.code_challenge; // Fallback
+    const codeVerifier = body.code_verifier;
 
     if (!code) {
       return res.status(400).json({ error: 'invalid_request', error_description: 'Missing code parameter' });
@@ -165,7 +181,15 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'invalid_grant', error_description: 'Authorization code expired' });
     }
 
-    // Verify PKCE BEFORE deleting code
+    // The code must be redeemed by the client it was issued to, for the same redirect_uri (RFC 6749 §4.1.3)
+    if (authClientId && codeRecord.client_id && authClientId !== codeRecord.client_id) {
+      return res.status(400).json({ error: 'invalid_grant', error_description: 'client_id does not match authorization code' });
+    }
+    if (redirectUri && codeRecord.redirect_uri && redirectUri !== codeRecord.redirect_uri) {
+      return res.status(400).json({ error: 'invalid_grant', error_description: 'redirect_uri does not match authorization code' });
+    }
+
+    // Verify PKCE BEFORE deleting code. Without PKCE, the client must authenticate with its secret.
     if (codeRecord.code_challenge) {
       if (!codeVerifier) {
         return res.status(400).json({ error: 'invalid_grant', error_description: 'Missing code_verifier for PKCE' });
@@ -174,6 +198,11 @@ export default async function handler(req, res) {
       if (!pkceValid) {
         console.error(`[OAuth PKCE Failure] timestamp="${new Date().toISOString()}" code="${code.slice(0, 15)}..." challenge_len=${codeRecord.code_challenge?.length || 0}`);
         return res.status(400).json({ error: 'invalid_grant', error_description: 'PKCE verification failed' });
+      }
+    } else {
+      const secretOk = await verifyClientSecret(SUPABASE_URL, SB_SERVICE_KEY, codeRecord.client_id, authClientId, authClientSecret);
+      if (!secretOk) {
+        return res.status(401).json({ error: 'invalid_client', error_description: 'PKCE or valid client credentials required' });
       }
     }
 
@@ -219,7 +248,7 @@ export default async function handler(req, res) {
     if (!saveTokenRes.ok) {
       const errText = await saveTokenRes.text();
       console.error(`[OAuth Token Save Error] status=${saveTokenRes.status} body=${errText}`);
-      return res.status(500).json({ error: 'server_error', error_description: 'Failed to persist access token: ' + errText });
+      return res.status(500).json({ error: 'server_error', error_description: 'Failed to persist access token' });
     }
 
     console.log(`[OAuth Token Issued] timestamp="${new Date().toISOString()}" iss="https://${req.headers.host || 'mr-capsules.vercel.app'}" aud="${targetResource}" sub="${codeRecord.user_email}" client_id="${codeRecord.client_id}" access_token="${accessToken.slice(0, 15)}..."`);
@@ -287,6 +316,10 @@ export default async function handler(req, res) {
         }
       }
       return res.status(400).json({ error: 'invalid_grant', error_description: 'Invalid, revoked, or expired refresh token' });
+    }
+
+    if (authClientId && oldToken.client_id && authClientId !== oldToken.client_id) {
+      return res.status(400).json({ error: 'invalid_grant', error_description: 'client_id does not match refresh token' });
     }
 
     // Revoke old refresh token (Rotation enforcement)

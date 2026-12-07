@@ -45,11 +45,10 @@ export default async function handler(req, res) {
     } catch(e) {}
   };
 
-  // 2. Check if user is an admin via user_roles table
-  const username = userData.user_metadata?.username;
+  // 2. Check if user is an admin via user_roles table.
+  // Match on email only: user_metadata.username is editable by the user themself.
   const encEmail = encodeURIComponent(email);
-  const identifierQuery = username ? `or=(identifier.eq.${encEmail},identifier.eq.${encodeURIComponent(username)})` : `identifier=eq.${encEmail}`;
-  const roleRes = await fetch(`${supabaseUrl}/rest/v1/user_roles?${identifierQuery}&select=role`, {
+  const roleRes = await fetch(`${supabaseUrl}/rest/v1/user_roles?identifier=eq.${encEmail}&select=role`, {
     headers: { 'apikey': serviceKey, 'Authorization': `Bearer ${serviceKey}` }
   });
   
@@ -90,7 +89,7 @@ export default async function handler(req, res) {
   }
 
   // Destructive operations check
-  if (['delete', 'delete_files', 'rename_file', 'rename_folder', 'update_config', 'add_admin', 'remove_admin', 'ban_user', 'cleanup_guests', 'batch_create_users', 'batch_award_points'].includes(action)) {
+  if (['delete', 'delete_files', 'rename_file', 'rename_folder', 'update_config', 'update_mount_config', 'sync_mount', 'reset_user_password', 'add_admin', 'remove_admin', 'ban_user', 'cleanup_guests', 'batch_create_users', 'batch_award_points'].includes(action)) {
     if (!isAdmin) {
       return res.status(403).json({ error: 'Forbidden. Admin privileges required.' });
     }
@@ -137,7 +136,24 @@ export default async function handler(req, res) {
   }
 
   // Helper to make GitHub API calls with fallback
+  // Only the configured content repos may be targeted; a client-supplied repo string
+  // would otherwise be interpolated into the API URL (path/query injection, other repos).
+  let allowedReposCache = null;
+  const assertAllowedRepo = async (targetRepo) => {
+    if (typeof targetRepo !== 'string' || !/^[A-Za-z0-9_.-]+$/.test(targetRepo) || targetRepo === '.' || targetRepo === '..') {
+      throw Object.assign(new Error('Invalid repository'), { statusCode: 400 });
+    }
+    if (!allowedReposCache) {
+      const cfg = await getMountConfig();
+      allowedReposCache = new Set([repo, fallbackRepo, cfg.primaryRepo, cfg.fallbackRepo].filter(Boolean));
+    }
+    if (!allowedReposCache.has(targetRepo)) {
+      throw Object.assign(new Error('Repository not allowed'), { statusCode: 403 });
+    }
+  };
+
   const ghApi = async (method, endpoint, bodyObj, targetRepo = repo) => {
+    await assertAllowedRepo(targetRepo);
     let res = await fetch(`https://api.github.com/repos/${owner}/${targetRepo}${endpoint}`, {
       method,
       headers: {
@@ -236,6 +252,10 @@ export default async function handler(req, res) {
 
     if (action === 'update_mount_config') {
       const currentCfg = await getMountConfig();
+      const requestedOwner = body.config && body.config.owner;
+      if (requestedOwner && requestedOwner !== owner) {
+        return res.status(400).json({ error: 'Mount owner cannot be changed from the dashboard.' });
+      }
       const updatedCfg = {
         ...currentCfg,
         ...(body.config || {}),
@@ -1291,7 +1311,27 @@ export default async function handler(req, res) {
       const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
       if (!sbKey) return res.status(500).json({ error: 'SUPABASE_SERVICE_ROLE_KEY not configured' });
 
-      const sbRes = await fetch(`${supabaseUrl}/auth/v1/admin/users/${userId}`, {
+      // Only the SuperAdmin may reset another admin's (or the SuperAdmin's) password
+      if (!isSuperAdmin) {
+        const targetRes = await fetch(`${supabaseUrl}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
+          headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}` }
+        });
+        if (!targetRes.ok) return res.status(404).json({ error: 'User not found' });
+        const target = await targetRes.json();
+        const targetEmail = target.email || '';
+        if (targetEmail === superAdminEmail) {
+          return res.status(403).json({ error: 'Only SuperAdmin can reset this password' });
+        }
+        const tRoleRes = await fetch(`${supabaseUrl}/rest/v1/user_roles?identifier=eq.${encodeURIComponent(targetEmail)}&select=role`, {
+          headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}` }
+        });
+        const tRoles = tRoleRes.ok ? await tRoleRes.json() : [];
+        if (!tRoleRes.ok || (Array.isArray(tRoles) && tRoles.some(r => r.role === 'admin'))) {
+          return res.status(403).json({ error: 'Only SuperAdmin can reset an admin password' });
+        }
+      }
+
+      const sbRes = await fetch(`${supabaseUrl}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
         method: 'PUT',
         headers: {
           'apikey': sbKey,
@@ -1443,13 +1483,14 @@ export default async function handler(req, res) {
     }
 
     if (action === 'report_issue') {
+      const sbKey = serviceKey;
       const { task_id, issue_type, question_index, description } = req.body;
       const resData = await fetch(`${supabaseUrl}/rest/v1/review_issues`, {
         method: 'POST',
         headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           task_id,
-          reviewer_id: userId,
+          reviewer_id: userData.id,
           issue_type,
           question_index,
           description,
@@ -1461,8 +1502,10 @@ export default async function handler(req, res) {
     }
 
     if (action === 'get_issues') {
+      const sbKey = serviceKey;
       const task_id = req.body?.task_id || new URL(req.url, `https://${host}`).searchParams.get('task_id');
-      const resData = await fetch(`${supabaseUrl}/rest/v1/review_issues?task_id=eq.${task_id}&order=created_at.desc`, {
+      if (!task_id) return res.status(400).json({ error: 'Missing task_id' });
+      const resData = await fetch(`${supabaseUrl}/rest/v1/review_issues?task_id=eq.${encodeURIComponent(task_id)}&order=created_at.desc`, {
         headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}` }
       });
       const data = await resData.json();
@@ -1470,8 +1513,10 @@ export default async function handler(req, res) {
     }
 
     if (action === 'resolve_issue') {
+      const sbKey = serviceKey;
       const { issue_id } = req.body;
-      const resData = await fetch(`${supabaseUrl}/rest/v1/review_issues?id=eq.${issue_id}`, {
+      if (!issue_id) return res.status(400).json({ error: 'Missing issue_id' });
+      const resData = await fetch(`${supabaseUrl}/rest/v1/review_issues?id=eq.${encodeURIComponent(issue_id)}`, {
         method: 'PATCH',
         headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: 'fixed', resolved_at: new Date().toISOString() })
@@ -1482,6 +1527,6 @@ export default async function handler(req, res) {
 
     return res.status(400).json({ error: 'Unknown action' });
   } catch (error) {
-    return res.status(500).json({ error: error.message });
+    return res.status(error.statusCode || 500).json({ error: error.message });
   }
 }

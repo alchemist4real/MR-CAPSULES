@@ -303,7 +303,7 @@
     </div>
   </div>
 
-  <iframe id="viewerFrame" src=""></iframe>
+  <iframe id="viewerFrame" src="" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads" allow="fullscreen; autoplay"></iframe>
 </div>
 
 <script src="data.js?v=2.5"></script>
@@ -1572,6 +1572,10 @@ async function openFile(path, name, index = -1) {
     const hideLoader = () => {
       if (iframeLoader) iframeLoader.classList.add('hidden');
     };
+    // Modules run in a sandboxed (opaque-origin) frame so they cannot read the
+    // app's session. Their localStorage is shimmed and persisted per module.
+    window.__mrcModuleNs = 'mrc_modstore:' + cleanPath;
+    htmlText = injectModuleStorageShim(htmlText, loadModuleStore(window.__mrcModuleNs, htmlText));
     viewerFrame.addEventListener('load', hideLoader, { once: true });
     viewerFrame.srcdoc = htmlText;
     setTimeout(hideLoader, 300);
@@ -1699,9 +1703,14 @@ const btnIframePopout = document.getElementById('btnIframePopout');
 if (btnIframePopout) {
   btnIframePopout.addEventListener('click', () => {
     if (viewerFrame.srcdoc && viewerFrame.srcdoc.length > 50) {
-      const blob = new Blob([viewerFrame.srcdoc], { type: 'text/html;charset=utf-8' });
-      const blobUrl = URL.createObjectURL(blob);
-      window.open(blobUrl, '_blank');
+      // Wrap in a sandboxed iframe: a bare blob: URL would inherit the app origin.
+      const esc = viewerFrame.srcdoc.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+      const wrapper = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Mr. Capsules</title>' +
+        '<style>html,body{margin:0;height:100%;background:#000}iframe{border:0;width:100%;height:100%;display:block}</style></head>' +
+        '<body><iframe sandbox="' + viewerFrame.getAttribute('sandbox') + '" allow="fullscreen; autoplay" srcdoc="' + esc + '"></iframe></body></html>';
+      const blobUrl = URL.createObjectURL(new Blob([wrapper], { type: 'text/html;charset=utf-8' }));
+      window.open(blobUrl, '_blank', 'noopener');
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
     }
   });
 }
@@ -1712,6 +1721,67 @@ document.getElementById('btnIframeFullscreen').addEventListener('click', () => {
   } else {
     document.exitFullscreen();
   }
+});
+
+// ---- Sandboxed module storage bridge ----
+const MODSTORE_SENSITIVE = /^sb-|supabase|auth|token|password|secret|^mrc_modstore:/i;
+const MODSTORE_MAX_BYTES = 1024 * 1024;
+
+function loadModuleStore(ns, htmlText) {
+  try {
+    const existing = localStorage.getItem(ns);
+    if (existing) return JSON.parse(existing) || {};
+  } catch (e) { return {}; }
+  // First open since sandboxing: carry over progress the module saved on the app
+  // origin before, matching only keys whose name (or its prefix) the module uses.
+  const seed = {};
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || MODSTORE_SENSITIVE.test(k)) continue;
+      const cands = [k, k.slice(0, -1), k.slice(0, -2), k.split('.')[0]].filter(c => c && c.length >= 5);
+      if (cands.some(c => htmlText.includes(c))) seed[k] = localStorage.getItem(k);
+    }
+    if (Object.keys(seed).length) localStorage.setItem(ns, JSON.stringify(seed));
+  } catch (e) {}
+  return seed;
+}
+
+function injectModuleStorageShim(html, seed) {
+  const seedJson = JSON.stringify(seed || {}).replace(/</g, '\\u003c');
+  const shim = '<script>(function(){try{window.localStorage.getItem("__probe");return;}catch(e){}' +
+    'var d=Object.create(null),seed=' + seedJson + ';for(var k in seed)d[k]=String(seed[k]);' +
+    'function post(m){try{parent.postMessage(Object.assign({__mrcStore:1},m),"*");}catch(e){}}' +
+    'function mk(store,persist){var api={getItem:function(k){k=String(k);return k in store?store[k]:null;},' +
+    'setItem:function(k,v){k=String(k);v=String(v);store[k]=v;if(persist)post({op:"set",key:k,value:v});},' +
+    'removeItem:function(k){k=String(k);delete store[k];if(persist)post({op:"remove",key:k});},' +
+    'clear:function(){for(var k in store)delete store[k];if(persist)post({op:"clear"});},' +
+    'key:function(i){return Object.keys(store)[i]||null;}};' +
+    'Object.defineProperty(api,"length",{get:function(){return Object.keys(store).length;}});' +
+    'return new Proxy(api,{get:function(t,p){if(p in t)return t[p];return typeof p==="string"&&p in store?store[p]:undefined;},' +
+    'set:function(t,p,v){t.setItem(p,v);return true;},deleteProperty:function(t,p){t.removeItem(p);return true;}});}' +
+    'try{Object.defineProperty(window,"localStorage",{value:mk(d,true),configurable:true});}catch(e){}' +
+    'try{Object.defineProperty(window,"sessionStorage",{value:mk(Object.create(null),false),configurable:true});}catch(e){}' +
+    '})();<\/script>';
+  if (/<head[^>]*>/i.test(html)) return html.replace(/(<head[^>]*>)/i, '$1' + shim);
+  if (/<html[^>]*>/i.test(html)) return html.replace(/(<html[^>]*>)/i, '$1<head>' + shim + '</head>');
+  return shim + html;
+}
+
+window.addEventListener('message', (e) => {
+  const m = e.data;
+  if (!m || m.__mrcStore !== 1 || e.source !== viewerFrame.contentWindow) return;
+  const ns = window.__mrcModuleNs;
+  if (!ns) return;
+  let store = {};
+  try { store = JSON.parse(localStorage.getItem(ns) || '{}') || {}; } catch (err) { store = {}; }
+  if (m.op === 'set' && typeof m.key === 'string') store[m.key] = String(m.value);
+  else if (m.op === 'remove' && typeof m.key === 'string') delete store[m.key];
+  else if (m.op === 'clear') store = {};
+  else return;
+  const json = JSON.stringify(store);
+  if (json.length > MODSTORE_MAX_BYTES) return;
+  try { localStorage.setItem(ns, json); } catch (err) {}
 });
 
 // Boot
@@ -2478,7 +2548,8 @@ try {
         
         const randomId = Math.floor(Math.random() * 10000);
         const email = `guest_${Date.now()}_${randomId}@mrcapsules.com`;
-        const password = 'GuestMode!2026';
+        // Unique random password per guest (a shared password let anyone log into any guest account)
+        const password = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('') + 'Aa1!';
         
         const { data, error } = await supabase.auth.signUp({
           email,
@@ -2523,15 +2594,7 @@ try {
           });
         }
         
-        // Join the 'review' division via API
-        try {
-          await fetch('/api/divisions', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${activeSession.access_token}` },
-            body: JSON.stringify({ action: 'join_division', division_id: 'review', whatsapp: '0000' })
-          });
-        } catch(e) {}
-        
+        // Guests are read-only: they are not placed in any division.
         window.location.reload();
       });
     }
@@ -2818,8 +2881,10 @@ try {
       isTracking = true;
 
       // Presence & Broadcast
-      const sessionRoom = supabase.channel('online-users', {
-        config: { broadcast: { self: true, ack: true } }
+      // Private channel: realtime.messages RLS lets signed-in users join presence
+      // and only admins send broadcasts (reload, announcements, bans).
+      const sessionRoom = supabase.channel('mrc-online', {
+        config: { private: true, broadcast: { self: true, ack: true } }
       });
       sessionRoom.on('presence', { event: 'sync' }, () => {
         const state = sessionRoom.presenceState();
@@ -2875,7 +2940,13 @@ try {
         if(payload.payload && payload.payload.deviceId === getDeviceId()) {
           window.location.reload();
         }
-      }).subscribe(async (status) => {
+      });
+      (async () => {
+        try {
+          const { data } = await supabase.auth.getSession();
+          if (data && data.session && data.session.access_token) supabase.realtime.setAuth(data.session.access_token);
+        } catch (e) {}
+        sessionRoom.subscribe(async (status) => {
         if (status === 'SUBSCRIBED') {
            var trackEmail = '';
            var trackUser = 'User';
@@ -2892,7 +2963,8 @@ try {
            } catch(e) {}
            await sessionRoom.track({ user: trackUser, email: trackEmail, joined_at: new Date().toISOString() });
         }
-      });
+        });
+      })();
 
       btnForceReload.addEventListener('click', async () => {
         if (confirm("WARNING: This will reload MR CAPSULES on all active devices globally. Proceed?")) {
@@ -3276,9 +3348,9 @@ try {
     <div style="display:flex; flex-direction:column; gap:12px;">
       <select id="setupDivisionSelect" class="auth-input" style="width:100%; padding:8px; background:transparent; color:var(--text-main); border:1px solid var(--border-medium);">
         <option value="" disabled selected>Select Division...</option>
-        <option value="management">Management</option>
         <option value="development">Development</option>
-        <option value="review">Review</option>
+        <option value="management" disabled>Management (ditugaskan admin)</option>
+        <option value="review" disabled>Review (ditugaskan admin)</option>
       </select>
       <input type="text" id="setupWhatsappInput" class="auth-input" placeholder="WHATSAPP NUMBER (e.g. 628...)">
       <button id="btnSubmitSetupDivision" class="auth-btn" style="background:var(--text-main); color:var(--bg-main);">SAVE & CONTINUE</button>
