@@ -54,7 +54,65 @@ function copyStaticAssets(publicDir) {
   });
 }
 
-function build() {
+// Minify the top-level JS and CSS files in public/ in place. These are classic
+// scripts that share globals (admin.js functions are used by admin-workflow.js
+// and inline HTML handlers), so no `format` is set: esbuild's transform mode
+// keeps top-level names. Minification is best-effort and must never fail the
+// build: a missing esbuild or a file that fails to transform keeps the copy as is.
+const MINIFY_SKIP_FILES = new Set(['sw.js', 'data.js']);
+
+async function minifyPublicAssets(publicDir) {
+  try {
+    await minifyPublicAssetsUnchecked(publicDir);
+  } catch (err) {
+    console.warn('Minification skipped after an unexpected error:', err.message);
+  }
+}
+
+async function minifyPublicAssetsUnchecked(publicDir) {
+  let esbuild;
+  try {
+    esbuild = await import('esbuild');
+  } catch (err) {
+    console.warn('Skipping minification: esbuild is not available.', err.message.split('\n')[0]);
+    return;
+  }
+
+  let bytesBefore = 0;
+  let bytesAfter = 0;
+  let minifiedCount = 0;
+
+  const entries = fs.readdirSync(publicDir, { withFileTypes: true });
+  for (const entry of entries) {
+    const file = entry.name;
+    const ext = path.extname(file);
+    if (!entry.isFile() || (ext !== '.js' && ext !== '.css')) continue;
+    if (/\.min\.(js|css)$/.test(file) || MINIFY_SKIP_FILES.has(file)) continue;
+
+    const filePath = path.join(publicDir, file);
+    const source = fs.readFileSync(filePath, 'utf8');
+    try {
+      const result = await esbuild.transform(source, {
+        minify: true,
+        loader: ext === '.css' ? 'css' : 'js',
+        target: 'es2020',
+        legalComments: 'none'
+      });
+      fs.writeFileSync(filePath, result.code);
+      bytesBefore += Buffer.byteLength(source);
+      bytesAfter += Buffer.byteLength(result.code);
+      minifiedCount++;
+    } catch (err) {
+      console.warn(`Keeping unminified ${file}: ${err.message.split('\n')[0]}`);
+    }
+  }
+
+  const saved = bytesBefore - bytesAfter;
+  const pct = bytesBefore ? ((saved / bytesBefore) * 100).toFixed(1) : '0.0';
+  console.log(`Minified ${minifiedCount} JS/CSS files in public/: ${bytesBefore} -> ${bytesAfter} bytes (saved ${saved} bytes, ${pct}%).`);
+}
+
+async function build() {
   console.log('Building Mr. Capsules catalog and public static files...');
   try {
     const publicDir = path.join(process.cwd(), 'public');
@@ -88,6 +146,7 @@ function build() {
         console.log('Preserving existing committed data.js catalog for production build.');
         fs.copyFileSync(existingDataJs, path.join(publicDir, 'data.js'));
         copyStaticAssets(publicDir);
+        await minifyPublicAssets(publicDir);
         console.log('Build complete (decoupled mode).');
         return;
       }
@@ -229,6 +288,8 @@ function build() {
       );
       fs.writeFileSync(publicAppHtml, appHtmlContent);
     }
+
+    await minifyPublicAssets(publicDir);
 
     console.log(`Successfully generated catalog (${flatFiles.length} files) and copied all static assets to public/`);
   } catch (err) {
