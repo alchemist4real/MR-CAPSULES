@@ -123,7 +123,7 @@ export default async function handler(req, res) {
     });
     let roleData = [];
     if (roleRes.ok) roleData = await roleRes.json();
-    const isSuperAdmin = userData.email === (process.env.SUPERADMIN_EMAIL || 'muqorroben@gmail.com');
+    const isSuperAdmin = !!process.env.SUPERADMIN_EMAIL && userData.email === process.env.SUPERADMIN_EMAIL;
     const hasAdminRole = roleData && roleData.length > 0 && roleData[0].role === 'admin';
     const isAdmin = isSuperAdmin || hasAdminRole;
 
