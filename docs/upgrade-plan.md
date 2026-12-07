@@ -280,3 +280,7 @@ Not applied, with reason:
 - Cover images through Vercel image optimisation: covers are animated GIFs (optimisation would freeze or re-encode them), and Hobby has a monthly source-image quota. Covers are already lazy (only the 5 nearest cards load) and cached by the service worker.
 - `content-visibility` on the app grid: the coverflow cards are absolutely positioned 3D boxes; `visibility:hidden` on far cards gives the paint and layer saving without containment side effects (see above).
 - Admin views as real URLs and `/app/view?m=`: a routing refactor of admin.js/app.html with no speed gain; left for a separate change.
+
+Second pass: the Supabase library was render-blocking in the landing page's `<head>` (~1.5 s). It is now preloaded in `<head>` and executed just before the inline auth script that uses it (nothing earlier references it). index: 93–95 -> 99, FCP 2.1 s -> 0.9 s, LCP 2.0 s, CLS 0; auth client still initialises; pixel-identical. app.html keeps it in `<head>` on purpose: its session gate runs before the page shows.
+
+Remaining Lighthouse notes, judged not slow: unused JS inside supabase.js (library, not ours); docs DOM size 1,450 elements (static guide text); short cache TTL on same-origin CSS/JS (deliberate: revalidated every load so deploys show at once; the service worker covers repeat visits); logo.svg without width/height attributes (sized in CSS, CLS 0).
