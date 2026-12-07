@@ -37,7 +37,11 @@ export default async function handler(req, res) {
   // Raw file proxy endpoint (resilient fallback for iframe display)
   const reqFile = req.query.file || req.query.path;
   if (reqFile) {
-    const cleanPath = reqFile.replace(/^\/+/, '').replace(/\.\./g, '');
+    const cleanPath = String(reqFile).replace(/^\/+/, '').replace(/\.\./g, '');
+    // Public proxy: only serve module HTML under content/, never arbitrary repo files
+    if (!/^content\/.+\.html$/i.test(cleanPath)) {
+      return res.status(400).send('Invalid module path');
+    }
     const encPath = cleanPath.split('/').map(s => encodeURIComponent(s)).join('/');
     
     // 1. Try primary repo raw with cache busting
@@ -53,6 +57,10 @@ export default async function handler(req, res) {
     if (rawRes.ok) {
       const htmlText = await rawRes.text();
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      // If this URL is opened directly, run the module in an opaque origin so it
+      // cannot touch the app's session storage on this domain.
+      res.setHeader('Content-Security-Policy', 'sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=120');
       return res.status(200).send(htmlText);
     }

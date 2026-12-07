@@ -1,4 +1,5 @@
 import zlib from 'zlib';
+import { createHmac, createHash, timingSafeEqual } from 'crypto';
 
 // api/mcp.js
 // MCP/API Gateway v1.1.0 — supports both JWT auth, API key auth, and OAuth 2.0 PKCE Bearer tokens
@@ -811,13 +812,16 @@ async function routeMethod(method, params, auth, roles, cfg) {
   }
   if (m === 'content_get') {
     if (!params.path) throw err400('Missing params.path');
+    params.path = sanitizeAndNormalizePath(params.path);
     return contentGet(params, gt, go, gr, cfg.reqHost);
   }
   if (m === 'content_tree') return contentTree(params, gt, go, gr);
   if (m === 'content_upload') {
     if (!roles.hasDivision && !roles.isAdmin) throw err403('Division membership required to upload');
-    if (!params.path || (!params.contentBase64 && !params.url)) throw err400('Missing params.path, params.contentBase64, or params.url');
+    if (!params.path || (!params.contentBase64 && !params.contentGzipBase64 && !params.url)) throw err400('Missing params.path, params.contentBase64, params.contentGzipBase64, or params.url');
     validatePath(params.path);
+    delete params.isChunkedCommit; // internal flag only (skips size checks)
+    if (params.url) assertSafeFetchUrl(params.url);
     return contentUpload(params, auth.email, gt, go, gr, su, sk);
   }
   if (m === 'content_upload_from_agent_path') {
@@ -828,6 +832,7 @@ async function routeMethod(method, params, auth, roles, cfg) {
   }
   if (m === 'content_pull_to_sandbox') {
     if (!params.path) throw err400('Missing params.path');
+    params.path = sanitizeAndNormalizePath(params.path);
     return contentPullToSandbox(params, gt, go, gr, cfg.reqHost);
   }
   if (m === 'upload_init') {
@@ -853,12 +858,12 @@ async function routeMethod(method, params, auth, roles, cfg) {
     return uploadCancel(params, auth.email, su, sk);
   }
   if (m === 'content_delete') {
-    if (!roles.hasDivision && !roles.isAdmin) throw err403('Division membership required to delete');
+    if (!roles.isAdmin) throw err403('Admin only to delete content (same rule as the dashboard)');
     if (!params.path && !params.paths) throw err400('Missing params.path or params.paths');
     return contentDelete(params, auth.email, gt, go, gr, su, sk);
   }
   if (m === 'content_rename') {
-    if (!roles.hasDivision && !roles.isAdmin) throw err403('Division membership required to rename');
+    if (!roles.isAdmin) throw err403('Admin only to rename content (same rule as the dashboard)');
     if (!params.path || !params.newPath) throw err400('Missing params.path or params.newPath');
     validatePath(params.path);
     validatePath(params.newPath);
@@ -939,6 +944,9 @@ async function routeMethod(method, params, auth, roles, cfg) {
   if (m === 'divisions_my') return divisionsMyDivision(auth.userId, su, sk);
   if (m === 'divisions_join') {
     if (!params.division_id) throw err400('Missing params.division_id');
+    if (String(params.division_id).toLowerCase() !== 'development' && !roles.isAdmin) {
+      throw err403('Management and Review divisions are assigned by an admin. Only "development" can be self-joined.');
+    }
     return divisionsJoin(auth.userId, params.division_id, params.whatsapp || '', su, sk);
   }
   if (m === 'divisions_update_whatsapp') {
@@ -1042,7 +1050,7 @@ async function routeMethod(method, params, auth, roles, cfg) {
   }
 
   if (m === 'content_delete_files') {
-    if (!roles.hasDivision && !roles.isAdmin) throw err403('Division membership required to delete files');
+    if (!roles.isAdmin) throw err403('Admin only to delete content (same rule as the dashboard)');
     if (!params.paths || !Array.isArray(params.paths) || params.paths.length === 0) throw err400('Missing params.paths array');
     params.paths.forEach(p => validatePath(p));
     return contentDeleteFiles(params.paths, auth.email, gt, go, gr, su, sk);
@@ -1146,6 +1154,19 @@ async function routeMethod(method, params, auth, roles, cfg) {
 
   // Doctor Tablet Tool Routing
   if (m.startsWith('doctortablet_')) {
+    // These tools write to GitHub with the server token: writes need team access, deletes need admin
+    if (m === 'doctortablet_delete_note' && !roles.isAdmin) {
+      throw err403('Admin only to delete Doctor Tablet notes');
+    }
+    if (['doctortablet_save_note', 'doctortablet_create_category'].includes(m) && !roles.isAdmin && !roles.hasDivision) {
+      throw err403('Team membership required to write Doctor Tablet notes');
+    }
+    // These values are interpolated into GitHub API URLs: allow only plain path segments
+    for (const key of ['slug', 'categoryId', 'parentId', 'filePath']) {
+      if (params[key] !== undefined && params[key] !== null && params[key] !== '') {
+        validateDoctorTabletPath(params[key], key);
+      }
+    }
     return handleDoctorTabletMethod(m, params, gt);
   }
 
@@ -1177,7 +1198,34 @@ function sanitizeAndNormalizePath(rawPath) {
   if (clean.includes('..') || clean.includes('./') || clean.startsWith('/') || clean.toLowerCase().includes('%2e%2e')) {
     throw err400('Invalid path: directory traversal is strictly forbidden');
   }
+  // '?' and '#' would truncate the GitHub API URL; quotes/control chars break HTML attributes downstream
+  if (/[?#"'<>\x00-\x1f\x7f]/.test(clean)) {
+    throw err400('Invalid path: contains forbidden characters');
+  }
   return clean.trim();
+}
+
+// Basic SSRF guard for server-side fetches of user-supplied URLs
+function assertSafeFetchUrl(raw) {
+  let u;
+  try { u = new URL(String(raw)); } catch (e) { throw err400('Invalid url'); }
+  if (u.protocol !== 'https:') throw err400('Only https:// URLs are allowed');
+  const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const isIpLiteral = /^[\d.]+$/.test(h) || h.includes(':');
+  if (isIpLiteral || h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal') || !h.includes('.')) {
+    throw err400('URL host not allowed');
+  }
+}
+
+function validateDoctorTabletPath(value, key) {
+  if (typeof value !== 'string' || value.length > 300) throw err400(`Invalid ${key}`);
+  const segments = value.replace(/\\/g, '/').split('/');
+  for (const seg of segments) {
+    if (!seg || seg === '.' || seg === '..' || !/^[A-Za-z0-9 _.\-()]+$/.test(seg)) {
+      throw err400(`Invalid ${key}: only letters, numbers, spaces and _ . - ( ) are allowed in each path segment`);
+    }
+  }
+  return value;
 }
 
 function validatePath(path) {
@@ -1366,7 +1414,26 @@ async function codebaseGitHistory(limit, githubToken, owner, repo) {
 // ═══════════════════════════════════════════════════════════════
 const customMcpToolsMap = new Map();
 
+// Tool definitions live in activity_logs, which browsers can also insert into.
+// Only definitions signed by this server (HMAC with a server-only secret) are trusted.
+function customToolSignature(def, secret) {
+  const payload = JSON.stringify([def.name, def.handler || null, def.minRole || null, !!def.deleted, def.createdAt || null]);
+  return createHmac('sha256', secret).update(payload).digest('hex');
+}
+
+function isCustomToolSigned(def, secret) {
+  if (!def || typeof def.sig !== 'string' || !secret) return false;
+  const expected = Buffer.from(customToolSignature(def, secret));
+  const given = Buffer.from(def.sig);
+  return expected.length === given.length && timingSafeEqual(expected, given);
+}
+
+function customToolSecret(sk) {
+  return process.env.MCP_TOOL_SIGNING_SECRET || sk;
+}
+
 async function getActiveCustomTools(su, sk) {
+  const secret = customToolSecret(sk);
   try {
     const res = await fetch(`${su}/rest/v1/activity_logs?action=eq.mcp_custom_tool_def&order=time.asc`, {
       headers: { 'apikey': sk, 'Authorization': `Bearer ${sk}` }
@@ -1377,6 +1444,7 @@ async function getActiveCustomTools(su, sk) {
     const activeTools = {};
     logs.forEach(log => {
       const details = log.details || {};
+      if (!isCustomToolSigned(details, secret)) return;
       if (details.deleted) {
         delete activeTools[details.name];
         customMcpToolsMap.delete(details.name);
@@ -1431,6 +1499,7 @@ async function mcpCreateTool(params, adminEmail, su, sk, roles) {
     createdBy: adminEmail,
     createdAt: new Date().toISOString()
   };
+  toolDef.sig = customToolSignature(toolDef, customToolSecret(sk));
 
   customMcpToolsMap.set(cleanName, toolDef);
   await logAction(adminEmail, 'mcp_custom_tool_def', toolDef, su, sk);
@@ -1447,7 +1516,9 @@ async function mcpDeleteTool(params, adminEmail, su, sk) {
   if (!name) throw err400('Missing tool name');
 
   customMcpToolsMap.delete(name);
-  await logAction(adminEmail, 'mcp_custom_tool_def', { name, deleted: true }, su, sk);
+  const delDef = { name, deleted: true, createdAt: new Date().toISOString() };
+  delDef.sig = customToolSignature(delDef, customToolSecret(sk));
+  await logAction(adminEmail, 'mcp_custom_tool_def', delDef, su, sk);
 
   return { success: true, name, message: `Custom MCP tool "${name}" deleted.` };
 }
@@ -1995,10 +2066,34 @@ function cleanExpiredUploadSessions() {
   }
 }
 
+// Upload session rows live in activity_logs, which browsers can also write to.
+// Every row is HMAC-signed by the server and bound to the uploader; unsigned rows are ignored.
+function uploadRowSig(sk, fields) {
+  return createHmac('sha256', customToolSecret(sk)).update(JSON.stringify(fields)).digest('hex');
+}
+function uploadRowSigOk(sk, fields, sig) {
+  if (typeof sig !== 'string') return false;
+  const a = Buffer.from(uploadRowSig(sk, fields));
+  const b = Buffer.from(sig);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+function sha256Hex(str) {
+  return createHash('sha256').update(String(str)).digest('hex');
+}
+function assertUploadId(uploadId) {
+  if (typeof uploadId !== 'string' || !/^up_\d+_[a-z0-9]+$/.test(uploadId)) throw err400('Invalid uploadId');
+}
+function assertUploadOwner(session, adminEmail) {
+  if (!session.adminEmail || session.adminEmail !== adminEmail) {
+    throw err403('This upload session belongs to another user');
+  }
+}
+
 async function uploadInit(params, adminEmail, su, sk) {
   cleanExpiredUploadSessions();
   const { path, totalChunks, totalSizeBytes } = params;
   if (!path || !totalChunks || totalChunks < 1) throw err400('Missing path or valid totalChunks');
+  if (!Number.isInteger(Number(totalChunks)) || Number(totalChunks) > 500) throw err400('totalChunks must be an integer between 1 and 500');
   validatePath(path);
 
   const uploadId = `up_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
@@ -2015,7 +2110,8 @@ async function uploadInit(params, adminEmail, su, sk) {
   uploadSessions.set(uploadId, sessionData);
 
   // Store in Supabase for cross-container serverless persistence
-  await logAction(adminEmail, 'mcp_upload_init', { uploadId, path, totalChunks, totalSizeBytes }, su, sk);
+  const initSig = uploadRowSig(sk, ['init', uploadId, path, Number(totalChunks), adminEmail]);
+  await logAction(adminEmail, 'mcp_upload_init', { uploadId, path, totalChunks, totalSizeBytes, sig: initSig }, su, sk);
 
   return {
     success: true,
@@ -2030,6 +2126,7 @@ async function uploadInit(params, adminEmail, su, sk) {
 async function uploadChunk(params, adminEmail, su, sk) {
   const { uploadId, chunkIndex, chunkBase64 } = params;
   if (!uploadId || !chunkIndex || !chunkBase64) throw err400('Missing uploadId, chunkIndex, or chunkBase64');
+  assertUploadId(uploadId);
 
   if (chunkBase64.length > 3.5 * 1024 * 1024) {
     throw err400('Chunk Base64 size exceeds 3.5MB single-request limit. Please send smaller chunks (e.g. 1MB per chunk).');
@@ -2046,6 +2143,8 @@ async function uploadChunk(params, adminEmail, su, sk) {
     throw err400(`Upload session "${uploadId}" not found or expired. Please initialize a new session with upload_init.`);
   }
 
+  assertUploadOwner(session, adminEmail);
+
   if (chunkIndex < 1 || chunkIndex > session.totalChunks) {
     throw err400(`Invalid chunkIndex ${chunkIndex}. Must be between 1 and ${session.totalChunks}.`);
   }
@@ -2053,8 +2152,9 @@ async function uploadChunk(params, adminEmail, su, sk) {
   session.chunks[chunkIndex] = chunkBase64;
   uploadSessions.set(uploadId, session);
 
-  // Persist chunk to Supabase REST admin_action_logs
-  await logAction(adminEmail, 'mcp_upload_chunk', { uploadId, chunkIndex, chunkBase64 }, su, sk);
+  // Persist chunk (signed) for cross-container restore
+  const chunkSig = uploadRowSig(sk, ['chunk', uploadId, Number(chunkIndex), sha256Hex(chunkBase64), adminEmail]);
+  await logAction(adminEmail, 'mcp_upload_chunk', { uploadId, chunkIndex, chunkBase64, sig: chunkSig }, su, sk);
 
   const receivedIndexes = Object.keys(session.chunks).map(Number).sort((a, b) => a - b);
   const complete = receivedIndexes.length === session.totalChunks;
@@ -2074,6 +2174,7 @@ async function uploadChunk(params, adminEmail, su, sk) {
 async function uploadCommit(params, adminEmail, githubToken, owner, repo, su, sk) {
   const { uploadId } = params;
   if (!uploadId) throw err400('Missing uploadId');
+  assertUploadId(uploadId);
 
   let session = uploadSessions.get(uploadId);
   if (!session) {
@@ -2083,6 +2184,9 @@ async function uploadCommit(params, adminEmail, githubToken, owner, repo, su, sk
   if (!session) {
     throw err400(`Upload session "${uploadId}" not found or expired.`);
   }
+
+  assertUploadOwner(session, adminEmail);
+  session.path = validatePath(session.path);
 
   const missingChunks = [];
   for (let i = 1; i <= session.totalChunks; i++) {
@@ -2130,6 +2234,7 @@ async function uploadCommit(params, adminEmail, githubToken, owner, repo, su, sk
 async function uploadStatus(params, su, sk) {
   const { uploadId } = params;
   if (!uploadId) throw err400('Missing uploadId');
+  assertUploadId(uploadId);
 
   let session = uploadSessions.get(uploadId);
   if (!session) {
@@ -2161,7 +2266,10 @@ async function uploadStatus(params, su, sk) {
 async function uploadCancel(params, adminEmail, su, sk) {
   const { uploadId } = params;
   if (!uploadId) throw err400('Missing uploadId');
+  assertUploadId(uploadId);
 
+  const session = uploadSessions.get(uploadId) || await restoreUploadSessionFromSb(uploadId, su, sk);
+  if (session) assertUploadOwner(session, adminEmail);
   uploadSessions.delete(uploadId);
   await logAction(adminEmail, 'mcp_upload_cancel', { uploadId }, su, sk);
   return { success: true, uploadId, message: 'Upload session canceled.' };
@@ -2169,14 +2277,19 @@ async function uploadCancel(params, adminEmail, su, sk) {
 
 async function restoreUploadSessionFromSb(uploadId, su, sk) {
   try {
-    const res = await fetch(`${su}/rest/v1/activity_logs?details->>uploadId=eq.${uploadId}&order=time.asc`, {
+    assertUploadId(uploadId);
+    const res = await fetch(`${su}/rest/v1/activity_logs?details->>uploadId=eq.${encodeURIComponent(uploadId)}&order=time.asc`, {
       headers: { 'apikey': sk, 'Authorization': `Bearer ${sk}` }
     });
     if (!res.ok) return null;
     const logs = await res.json();
     if (!Array.isArray(logs) || logs.length === 0) return null;
 
-    const initLog = logs.find(l => l.action === 'mcp_upload_init');
+    // Only trust rows signed by this server for this uploader
+    const initLog = logs.find(l => {
+      const d = l.action === 'mcp_upload_init' ? (l.details || {}) : null;
+      return d && uploadRowSigOk(sk, ['init', uploadId, d.path, Number(d.totalChunks), l.admin_email], d.sig);
+    });
     if (!initLog) return null;
 
     const details = initLog.details || {};
@@ -2184,16 +2297,18 @@ async function restoreUploadSessionFromSb(uploadId, su, sk) {
       uploadId,
       path: details.path,
       adminEmail: initLog.admin_email,
-      totalChunks: details.totalChunks,
+      totalChunks: Number(details.totalChunks),
       totalSizeBytes: details.totalSizeBytes || 0,
       chunks: {},
       createdAt: initLog.time
     };
 
-    const chunkLogs = logs.filter(l => l.action === 'mcp_upload_chunk');
+    const chunkLogs = logs.filter(l => l.action === 'mcp_upload_chunk' && l.admin_email === session.adminEmail);
     chunkLogs.forEach(cl => {
-      if (cl.details && cl.details.chunkIndex && cl.details.chunkBase64) {
-        session.chunks[cl.details.chunkIndex] = cl.details.chunkBase64;
+      const d = cl.details || {};
+      if (d.chunkIndex && d.chunkBase64 &&
+          uploadRowSigOk(sk, ['chunk', uploadId, Number(d.chunkIndex), sha256Hex(d.chunkBase64), cl.admin_email], d.sig)) {
+        session.chunks[d.chunkIndex] = d.chunkBase64;
       }
     });
 
@@ -2359,25 +2474,19 @@ async function contentUploadFromAgentPath(params, auth, reqHost, githubToken, ow
   const url = `${protocol}://${host}/api/upload`;
   const token = auth.token || '';
 
-  const ghCurlCmd = `curl -X PUT -H "Authorization: Bearer ${githubToken}" -H "Accept: application/vnd.github+json" -H "User-Agent: MR-CAPSULES-AGENT" "https://api.github.com/repos/${owner}/${repo}/contents/${encodeURIComponent(targetPath)}" -d "{\\"message\\":\\"mcp: direct upload ${targetPath}\\",\\"content\\":\\"\$(base64 -w 0 '${agentFilePath}')\\"${existingSha ? `,\\"sha\\":\\"${existingSha}\\"` : ''}}"`;
+  // NOTE: never embed the server GitHub token in tool output (previous METHOD 1 leaked it).
   const vercelCurlCmd = `curl -X POST -H "Authorization: Bearer ${token}" -F "path=${targetPath}" -F "file=@${agentFilePath}" ${url}`;
   const pyCmd = `python3 -c "import gzip, base64; print(base64.b64encode(gzip.compress(open('${agentFilePath}','rb').read())).decode())"`;
 
   return `To upload this file reliably, choose the best method for your sandbox container:
 
-METHOD 1 (Recommended if api.github.com is in your container's egress allowlist):
-Run this command in your terminal/bash tool to upload directly to GitHub API:
-\`\`\`bash
-${ghCurlCmd}
-\`\`\`
-
-METHOD 2 (If Vercel endpoint is accessible in your terminal):
+METHOD 1 (If Vercel endpoint is accessible in your terminal):
 Run this curl command in your terminal/bash tool:
 \`\`\`bash
 ${vercelCurlCmd}
 \`\`\`
 
-METHOD 3 (If ALL network egress is BLOCKED in your terminal):
+METHOD 2 (If ALL network egress is BLOCKED in your terminal):
 1. Run this 1-line Python command locally to get the compressed, CRC32-verified Gzip string (80% smaller, zero corruption):
 \`\`\`bash
 ${pyCmd}
@@ -3252,6 +3361,9 @@ async function handleAccountManager(params, auth, roles, su, sk, superadminEmail
       return { success: true, user_id: target.id, division: 'None' };
     }
 
+    if (divisionId !== 'development' && !roles.isAdmin && !roles.isSuperAdmin) {
+      throw err403('Management and Review divisions are assigned by an admin.');
+    }
     if (!['management', 'development', 'review'].includes(divisionId)) {
       throw err400('Invalid division_id. Must be "management", "development", "review", or "none"');
     }
@@ -3346,6 +3458,9 @@ async function handleAccountManager(params, auth, roles, su, sk, superadminEmail
 
     if (params.division_id !== undefined) {
       const divId = (params.division_id || '').toLowerCase().trim();
+      if (divId !== 'none' && divId !== 'development' && !roles.isAdmin && !roles.isSuperAdmin) {
+        throw err403('Management and Review divisions are assigned by an admin.');
+      }
       if (divId === 'none') {
         await fetch(`${su}/rest/v1/division_members?user_id=eq.${target.id}`, {
           method: 'DELETE',
@@ -4552,13 +4667,16 @@ async function handleDirectUpload(req, res, supabaseUrl, sbKey, githubToken, own
     return res.status(400).json({ error: 'Failed to parse multipart payload: ' + err.message });
   }
 
-  const { path, file } = parsedFields;
-  if (!path) return res.status(400).json({ error: 'Missing path field' });
+  const { path: rawUploadPath, file } = parsedFields;
+  if (!rawUploadPath) return res.status(400).json({ error: 'Missing path field' });
   if (!file || !file.content) return res.status(400).json({ error: 'Missing file field' });
 
-  // Validate Path traversal
-  if (path.includes('..') || path.startsWith('/')) {
-    return res.status(400).json({ error: 'Invalid path traversal' });
+  // Same rules as content_upload: no traversal, must stay under content/ or cover/
+  let path;
+  try {
+    path = validatePath(String(rawUploadPath));
+  } catch (e) {
+    return res.status(400).json({ error: e.message || 'Invalid path' });
   }
 
   const contentBase64 = file.content.toString('base64');

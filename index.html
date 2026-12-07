@@ -449,7 +449,8 @@
       try {
         const randomId = Math.floor(Math.random() * 10000);
         const email = `guest_${Date.now()}_${randomId}@mrcapsules.com`;
-        const password = 'GuestMode!2026';
+        // Unique random password per guest (a shared password let anyone log into any guest account)
+        const password = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('') + 'Aa1!';
 
         const { data, error } = await supabase.auth.signUp({
           email,
@@ -492,14 +493,7 @@
           });
         }
 
-        try {
-          await fetch('/api/divisions', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${activeSession.access_token}` },
-            body: JSON.stringify({ action: 'join_division', division_id: 'review', whatsapp: '0000' })
-          });
-        } catch(e) {}
-
+        // Guests are read-only: they are not placed in any division.
         try {
           localStorage.setItem('mr_guest_views', '0');
           localStorage.setItem('mr_guest_expiry', Date.now() + 15 * 60 * 1000);

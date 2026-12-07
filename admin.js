@@ -79,6 +79,21 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
     let isGridMode = true;
     let selectedFiles = new Set();
 
+    // Content previews run in sandboxed (opaque-origin) iframes; give them an
+    // in-memory storage shim so modules that use localStorage still render.
+    function sandboxPreviewHtml(html) {
+      const shim = '<script>(function(){try{window.localStorage.getItem("__probe");return;}catch(e){}' +
+        'function mk(){var s=Object.create(null),a={getItem:function(k){k=String(k);return k in s?s[k]:null;},setItem:function(k,v){s[String(k)]=String(v);},' +
+        'removeItem:function(k){delete s[String(k)];},clear:function(){for(var k in s)delete s[k];},key:function(i){return Object.keys(s)[i]||null;}};' +
+        'Object.defineProperty(a,"length",{get:function(){return Object.keys(s).length;}});return a;}' +
+        'try{Object.defineProperty(window,"localStorage",{value:mk(),configurable:true});}catch(e){}' +
+        'try{Object.defineProperty(window,"sessionStorage",{value:mk(),configurable:true});}catch(e){}})();<\/script>';
+      html = String(html || '');
+      if (/<head[^>]*>/i.test(html)) return html.replace(/(<head[^>]*>)/i, '$1' + shim);
+      if (/<html[^>]*>/i.test(html)) return html.replace(/(<html[^>]*>)/i, '$1<head>' + shim + '</head>');
+      return shim + html;
+    }
+
     function sanitize(str) {
       if (!str) return '';
       const div = document.createElement('div');
@@ -467,6 +482,7 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
       showToast(`${logs.length} baris log berhasil diekspor ke CSV`, 'success');
     };
 
+    var safeNum = function(v) { var n = Number(v); return isFinite(n) ? n : 0; };
     window.renderHybridLogs = function() {
       var logList = document.getElementById('activityLogList');
       var snippetEl = document.getElementById('dashLatestActivitySnippet');
@@ -478,7 +494,7 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
         if (raw.length > 0) {
           var first = raw[0];
           var firstTimeStr = new Date(first.time).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
-          var eventLabel = first.type === 'cbt:exam_submitted' ? `CBT Ujian Selesai (${first.payload?.score_pct || 0}%)` :
+          var eventLabel = first.type === 'cbt:exam_submitted' ? `CBT Ujian Selesai (${safeNum(first.payload?.score_pct)}%)` :
                            (first.type === 'cbt:exam_started' ? 'Memulai CBT Ujian' :
                            (first.type === 'module:view' ? `Membaca Modul ${sanitize(first.payload?.title || '')}` :
                            (first.type === 'admin_action' ? `Admin Aksi: ${sanitize(first.action || '')}` :
@@ -518,18 +534,18 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
         // Rich Event Rendering
         if (log.type === 'cbt:exam_submitted') {
           var p = log.payload || {};
-          var pct = p.score_pct || 0;
+          var pct = safeNum(p.score_pct);
           var isPassed = pct >= 75;
           var badgeBg = isPassed ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)';
           var badgeCol = isPassed ? '#22c55e' : 'var(--danger)';
           badgeHtml = `<span class="badge" style="background:${badgeBg}; color:${badgeCol}; border:1px solid ${badgeCol}; font-size:10px; font-weight:700;">CBT SELESAI (${pct}%)</span>`;
           mainTitle = `<span style="font-weight:700; color:var(--text-main); font-size:14px;">${sanitize(log.user)}</span> <span style="font-size:13px; color:var(--text-muted);">menyelesaikan ujian <b>${sanitize(p.module_id || 'Modul CBT')}</b></span>`;
-          var incText = (p.incorrect_questions && p.incorrect_questions.length > 0) ? `<span style="color:var(--danger); margin-left:8px;">Salah No: ${p.incorrect_questions.slice(0, 10).join(', ')}${p.incorrect_questions.length > 10 ? '...' : ''}</span>` : '';
-          metaHtml = `<div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">Skor: <b>${p.score || 0}/${p.total_questions || 0}</b> (${pct}%) &bull; Durasi: ${Math.round((p.duration_seconds || 0)/60)} menit ${incText}</div>`;
+          var incText = (p.incorrect_questions && p.incorrect_questions.length > 0) ? `<span style="color:var(--danger); margin-left:8px;">Salah No: ${sanitize(p.incorrect_questions.slice(0, 10).map(safeNum).join(', '))}${p.incorrect_questions.length > 10 ? '...' : ''}</span>` : '';
+          metaHtml = `<div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">Skor: <b>${safeNum(p.score)}/${safeNum(p.total_questions)}</b> (${pct}%) &bull; Durasi: ${Math.round(safeNum(p.duration_seconds)/60)} menit ${incText}</div>`;
         } else if (log.type === 'cbt:exam_started') {
           var p = log.payload || {};
           badgeHtml = '<span class="badge" style="background:rgba(6,182,212,0.15); color:var(--c3); border:1px solid rgba(6,182,212,0.3); font-size:10px;">CBT STARTED</span>';
-          mainTitle = `<span style="font-weight:700; color:var(--text-main); font-size:14px;">${sanitize(log.user)}</span> <span style="font-size:13px; color:var(--text-muted);">memulai ujian CBT: <b>${sanitize(p.module_id || 'Modul')}</b> (${p.total_questions || 0} soal)</span>`;
+          mainTitle = `<span style="font-weight:700; color:var(--text-main); font-size:14px;">${sanitize(log.user)}</span> <span style="font-size:13px; color:var(--text-muted);">memulai ujian CBT: <b>${sanitize(p.module_id || 'Modul')}</b> (${safeNum(p.total_questions)} soal)</span>`;
           metaHtml = log.email ? `<div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">${sanitize(log.email)}</div>` : '';
         } else if (log.type === 'module:view') {
           var p = log.payload || {};
@@ -539,7 +555,7 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
         } else if (log.type === 'module:dwell') {
           var p = log.payload || {};
           badgeHtml = '<span class="badge" style="background:rgba(20,184,166,0.15); color:#2dd4bf; border:1px solid rgba(20,184,166,0.3); font-size:10px;">STUDY DWELL</span>';
-          mainTitle = `<span style="font-weight:700; color:var(--text-main); font-size:14px;">${sanitize(log.user)}</span> <span style="font-size:13px; color:var(--text-muted);">aktif belajar modul (${p.active_minutes || 1} menit)</span>`;
+          mainTitle = `<span style="font-weight:700; color:var(--text-main); font-size:14px;">${sanitize(log.user)}</span> <span style="font-size:13px; color:var(--text-muted);">aktif belajar modul (${safeNum(p.active_minutes) || 1} menit)</span>`;
           metaHtml = `<div style="font-size:12px; color:var(--text-muted); margin-top:2px;">Path: ${sanitize(p.path || '')}</div>`;
         } else if (log.type === 'admin_action') {
           badgeHtml = '<span class="badge" style="background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.3); font-size:10px; font-weight:700;">ADMIN AUDIT</span>';
@@ -553,7 +569,7 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
         } else if (log.type === 'search:query') {
           var p = log.payload || {};
           badgeHtml = '<span class="badge" style="background:rgba(234,179,8,0.15); color:#eab308; border:1px solid rgba(234,179,8,0.3); font-size:10px;">PENCARIAN</span>';
-          mainTitle = `<span style="font-weight:700; color:var(--text-main); font-size:14px;">${sanitize(log.user)}</span> <span style="font-size:13px; color:var(--text-muted);">mencari: <b>"${sanitize(p.query || '')}"</b> (${p.results_count || 0} hasil)</span>`;
+          mainTitle = `<span style="font-weight:700; color:var(--text-main); font-size:14px;">${sanitize(log.user)}</span> <span style="font-size:13px; color:var(--text-muted);">mencari: <b>"${sanitize(p.query || '')}"</b> (${safeNum(p.results_count)} hasil)</span>`;
           metaHtml = log.email ? `<div style="font-size:12px; color:var(--text-muted); margin-top:2px;">${sanitize(log.email)}</div>` : '';
         } else if (log.type === 'auth:logout') {
           badgeHtml = '<span class="badge" style="background:rgba(148,163,184,0.15); color:#94a3b8; border:1px solid rgba(148,163,184,0.3); font-size:10px;">LOGOUT</span>';
@@ -573,7 +589,7 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
           metaHtml = (log.email ? `<div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">${sanitize(log.email)}</div>` : '') +
                      (log.devStr ? `<div style="font-size:11.5px; color:var(--text-muted); opacity:0.85; margin-top:2px;">${sanitize(log.devStr)}</div>` : '');
         } else if (log.type === 'online') {
-          var countBadge = (log.count > 1) ? `<span style="font-size:10px; font-weight:700; background:rgba(34,197,94,0.18); color:#22c55e; padding:1px 6px; border-radius:10px; border:1px solid rgba(34,197,94,0.3); margin-left:6px;">${log.count}x Online</span>` : '';
+          var countBadge = (log.count > 1) ? `<span style="font-size:10px; font-weight:700; background:rgba(34,197,94,0.18); color:#22c55e; padding:1px 6px; border-radius:10px; border:1px solid rgba(34,197,94,0.3); margin-left:6px;">${Number(log.count) || 0}x Online</span>` : '';
           badgeHtml = `<span class="badge" style="background:rgba(34,197,94,0.15); color:#22c55e; border:1px solid rgba(34,197,94,0.3); font-size:10px;">LIVE ONLINE 🟢</span>${countBadge}`;
           mainTitle = `<span style="font-weight:700; color:var(--text-main); font-size:14px;">${sanitize(log.user)}</span> <span style="font-size:13px; color:var(--text-muted);">sedang aktif</span>`;
           metaHtml = (log.email ? `<div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">${sanitize(log.email)}</div>` : '') +
@@ -657,9 +673,9 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
           combinedStream.push({ ...ev, time: new Date(ev.created_at).getTime() });
           if (ev.event_type === 'cbt:exam_submitted') {
             totalExams++;
-            totalScoreSum += (ev.payload?.score_pct || 0);
+            totalScoreSum += (Number(ev.payload?.score_pct) || 0);
           } else if (ev.event_type === 'module:dwell') {
-            dwellMinutes += (ev.payload?.active_minutes || 1);
+            dwellMinutes += (Number(ev.payload?.active_minutes) || 1);
           }
         });
 
@@ -717,10 +733,10 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
 
           if (ev.event_type === 'cbt:exam_submitted') {
             const p = ev.payload || {};
-            const pct = p.score_pct || 0;
+            const pct = Number(p.score_pct) || 0;
             badge = `<span class="badge" style="background:${pct >= 75 ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)'}; color:${pct >= 75 ? '#22c55e' : 'var(--danger)'}; border:1px solid ${pct >= 75 ? '#22c55e' : 'var(--danger)'}; font-size:10px;">CBT SELESAI (${pct}%)</span>`;
-            text = `Menyelesaikan modul <b>${sanitize(p.module_id || 'CBT')}</b> - Skor: ${p.score || 0}/${p.total_questions || 0}`;
-            sub = `Durasi pengerjaan: ${Math.round((p.duration_seconds || 0)/60)} menit &bull; Geo: ${ev.geo_city || 'Indonesia'}`;
+            text = `Menyelesaikan modul <b>${sanitize(p.module_id || 'CBT')}</b> - Skor: ${Number(p.score) || 0}/${Number(p.total_questions) || 0}`;
+            sub = `Durasi pengerjaan: ${Math.round((Number(p.duration_seconds) || 0)/60)} menit &bull; Geo: ${sanitize(ev.geo_city || 'Indonesia')}`;
           } else if (ev.event_type === 'auth:signup') {
             badge = '<span class="badge" style="background:rgba(6,182,212,0.15); color:var(--c3); border:1px solid rgba(6,182,212,0.3); font-size:10px;">REGISTRASI AKUN</span>';
             text = `Akun berhasil didaftarkan ${ev.payload?.isGuest ? '(Mode Guest)' : '(Mahasiswa)'}`;
@@ -733,23 +749,23 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
             const p = ev.payload || {};
             badge = '<span class="badge" style="background:rgba(168,85,247,0.15); color:#a855f7; border:1px solid rgba(168,85,247,0.3); font-size:10px;">PERANGKAT AKTIF</span>';
             text = `Perangkat: ${sanitize(p.device_name || 'Browser')}`;
-            sub = `Lokasi: ${sanitize(p.city ? p.city + ', ' : '')}${sanitize(p.country || 'Indonesia')} ${p.ip_hash ? '#' + p.ip_hash.slice(0, 8) : ''}`;
+            sub = `Lokasi: ${sanitize(p.city ? p.city + ', ' : '')}${sanitize(p.country || 'Indonesia')} ${p.ip_hash ? '#' + sanitize(String(p.ip_hash).slice(0, 8)) : ''}`;
           } else if (ev.event_type === 'cbt:exam_started') {
             badge = '<span class="badge" style="background:rgba(6,182,212,0.15); color:var(--c3); border:1px solid rgba(6,182,212,0.3); font-size:10px;">CBT START</span>';
             text = `Memulai pengerjaan modul <b>${sanitize(ev.payload?.module_id || 'Modul')}</b>`;
-            sub = `Jumlah soal: ${ev.payload?.total_questions || 0} butir`;
+            sub = `Jumlah soal: ${Number(ev.payload?.total_questions) || 0} butir`;
           } else if (ev.event_type === 'module:view') {
             badge = '<span class="badge" style="background:rgba(168,85,247,0.15); color:#c084fc; border:1px solid rgba(168,85,247,0.3); font-size:10px;">BACA MODUL</span>';
             text = `Membuka modul <b>${sanitize(ev.payload?.title || ev.payload?.path || '')}</b>`;
             sub = `Lokasi: ${sanitize(ev.payload?.path || '')}`;
           } else if (ev.event_type === 'module:dwell') {
             badge = '<span class="badge" style="background:rgba(20,184,166,0.15); color:#2dd4bf; border:1px solid rgba(20,184,166,0.3); font-size:10px;">DWELL TIME</span>';
-            text = `Durasi belajar aktif: <b>${ev.payload?.active_minutes || 1} menit</b>`;
+            text = `Durasi belajar aktif: <b>${Number(ev.payload?.active_minutes) || 1} menit</b>`;
             sub = `Modul: ${sanitize(ev.payload?.path || '')}`;
           } else {
             badge = `<span class="badge" style="font-size:10px;">${sanitize(ev.event_type.toUpperCase())}</span>`;
             text = `Aktivitas: ${sanitize(ev.event_type)}`;
-            sub = ev.payload ? JSON.stringify(ev.payload) : '';
+            sub = ev.payload ? sanitize(JSON.stringify(ev.payload).slice(0, 300)) : '';
           }
 
           row.innerHTML = `
@@ -764,7 +780,7 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
         });
 
       } catch(err) {
-        if (listEl) listEl.innerHTML = `<div style="padding:48px 24px; text-align:center; color:var(--danger);">Gagal memuat timeline: ${err.message}</div>`;
+        if (listEl) listEl.innerHTML = `<div style="padding:48px 24px; text-align:center; color:var(--danger);">Gagal memuat timeline: ${sanitize(err.message)}</div>`;
       }
     };
 
@@ -1341,8 +1357,10 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
           
           try {
             if (supabaseClient) {
-              window.sessionRoom = supabaseClient.channel('online-users', {
-                config: { broadcast: { self: true, ack: true } }
+              // Private channel (see realtime.messages policies); admin JWT needed to broadcast.
+              if (session && session.access_token) supabaseClient.realtime.setAuth(session.access_token);
+              window.sessionRoom = supabaseClient.channel('mrc-online', {
+                config: { private: true, broadcast: { self: true, ack: true } }
               });
               window.sessionRoom.on('presence', { event: 'sync' }, () => {
                 const state = window.sessionRoom.presenceState();
@@ -2675,9 +2693,13 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
         if (item.name.endsWith('.html')) {
           try {
             const text = await fetchFileSecureText(item.path);
-            const blob = new Blob([text], { type: 'text/html;charset=utf-8' });
-            const blobUrl = window.URL.createObjectURL(blob);
-            window.open(blobUrl, '_blank');
+            // Wrap in a sandboxed iframe: a bare blob: URL would run with the admin origin.
+            const esc = sandboxPreviewHtml(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+            const wrapper = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%;display:block}</style></head>' +
+              '<body><iframe sandbox="allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox" srcdoc="' + esc + '"></iframe></body></html>';
+            const blobUrl = window.URL.createObjectURL(new Blob([wrapper], { type: 'text/html;charset=utf-8' }));
+            window.open(blobUrl, '_blank', 'noopener');
+            setTimeout(() => window.URL.revokeObjectURL(blobUrl), 60000);
           } catch(e) {
             window.open(rawUrl, '_blank');
           }
@@ -2720,9 +2742,9 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
                 text = `<base href="${baseHref}">\n` + text;
               }
             }
-            frame.srcdoc = text;
+            frame.srcdoc = sandboxPreviewHtml(text);
           } catch(e) {
-            frame.srcdoc = `<!DOCTYPE html><html><body style="padding:24px;color:#f85149;font-family:sans-serif;background:#161b2e;"><h3>Failed to load preview</h3><p>${e.message}</p></body></html>`;
+            frame.srcdoc = `<!DOCTYPE html><html><body style="padding:24px;color:#f85149;font-family:sans-serif;background:#161b2e;"><h3>Failed to load preview</h3><p>${sanitize(e.message)}</p></body></html>`;
           }
         } else {
           openEditor(item);
@@ -2770,7 +2792,7 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
           clearTimeout(editorLiveUpdateTimeout);
           editorLiveUpdateTimeout = setTimeout(() => {
              if (window.currentEditorItem && window.currentEditorItem.name.endsWith('.html')) {
-                iframe.srcdoc = window.cmEditor.getValue();
+                iframe.srcdoc = sandboxPreviewHtml(window.cmEditor.getValue());
              }
           }, 800);
         });
@@ -2813,7 +2835,7 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
         const text = await fetchFileSecureText(item.path);
         window.cmEditor.setValue(text);
         if (item.name.endsWith('.html')) {
-           iframe.srcdoc = text;
+           iframe.srcdoc = sandboxPreviewHtml(text);
         } else {
            iframe.srcdoc = `<html><body style="font-family:'Courier New', Courier, monospace; padding:20px;">Preview not available for this file type.</body></html>`;
         }
