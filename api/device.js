@@ -53,10 +53,13 @@ async function handleTelemetryIngest(req, res, supabaseUrl, serviceKey) {
       }
     }
 
-    const userId = authUser ? authUser.id : (body.user_id || null);
-    const userEmail = authUser ? authUser.email : (body.user_email || null);
-    const isGuest = body.is_guest === true || (!authUser && (!userEmail || userEmail.startsWith('guest_') || userEmail.includes('@mrcapsules.com')));
-    const userRole = authUser?.user_metadata?.role || (isGuest ? 'guest' : 'user');
+    // Identity comes ONLY from a verified token. Body-supplied user_id/user_email
+    // are ignored so unauthenticated callers cannot write events as another user.
+    const userId = authUser ? authUser.id : null;
+    const userEmail = authUser ? authUser.email : null;
+    const authEmailLc = String(userEmail || '').toLowerCase();
+    const isGuest = !authUser || authEmailLc.startsWith('guest_') || authEmailLc.endsWith('@mrcapsules.com') || authUser?.user_metadata?.is_guest === true;
+    const userRole = isGuest ? 'guest' : 'user';
 
     // 2. Extract Device & Network Telemetry
     const rawIp = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || '127.0.0.1';
@@ -66,21 +69,27 @@ async function handleTelemetryIngest(req, res, supabaseUrl, serviceKey) {
     const userAgent = req.headers['user-agent'] || 'Unknown';
 
     // 3. Normalize Events Array
-    const rawEvents = Array.isArray(body.events) ? body.events : [body];
+    const rawEvents = (Array.isArray(body.events) ? body.events : [body]).slice(0, 100);
     const validEvents = [];
+    const clip = (v, n) => (v === undefined || v === null) ? null : String(v).slice(0, n);
 
     for (const ev of rawEvents) {
       if (!ev || (!ev.event_type && !ev.type)) continue;
 
-      const eventType = String(ev.event_type || ev.type).trim();
-      const severity = ['info', 'warning', 'security', 'error'].includes(ev.severity) ? ev.severity : 'info';
-      const payload = typeof ev.payload === 'object' && ev.payload !== null ? ev.payload : (ev.details || {});
-      const sessionId = ev.session_id || body.session_id || null;
-      const deviceId = ev.device_id || body.device_id || null;
+      const eventType = String(ev.event_type || ev.type).trim().slice(0, 64);
+      let severity = ['info', 'warning', 'security', 'error'].includes(ev.severity) ? ev.severity : 'info';
+      // Unauthenticated callers cannot raise security-level alerts.
+      if (!authUser && severity === 'security') severity = 'warning';
+      let payload = typeof ev.payload === 'object' && ev.payload !== null ? ev.payload : (typeof ev.details === 'object' && ev.details !== null ? ev.details : {});
+      try { if (JSON.stringify(payload).length > 8000) payload = { truncated: true }; } catch (e) { payload = {}; }
+      const sessionId = clip(ev.session_id || body.session_id, 128);
+      const deviceId = clip(ev.device_id || body.device_id, 128);
 
-      const evUserId = authUser ? authUser.id : (ev.user_id || userId);
-      const evUserEmail = authUser ? authUser.email : (ev.user_email || userEmail);
-      const evIsGuest = isGuest || ev.is_guest === true;
+      const evUserId = userId;
+      const evUserEmail = userEmail;
+      const evIsGuest = isGuest;
+      const ts = ev.timestamp ? new Date(ev.timestamp) : null;
+      const createdAt = (ts && !isNaN(ts.getTime()) && Math.abs(Date.now() - ts.getTime()) < 7 * 864e5) ? ts.toISOString() : new Date().toISOString();
 
       validEvents.push({
         user_id: evUserId,
@@ -96,7 +105,7 @@ async function handleTelemetryIngest(req, res, supabaseUrl, serviceKey) {
         geo_city: geoCity,
         geo_country: geoCountry,
         user_agent: userAgent,
-        created_at: ev.timestamp ? new Date(ev.timestamp).toISOString() : new Date().toISOString()
+        created_at: createdAt
       });
     }
 
@@ -119,13 +128,13 @@ async function handleTelemetryIngest(req, res, supabaseUrl, serviceKey) {
     if (!insertRes.ok) {
       const errText = await insertRes.text();
       console.error('[Telemetry Ingest] Supabase insert error:', errText);
-      return res.status(500).json({ error: 'Failed to persist telemetry batch', details: errText });
+      return res.status(500).json({ error: 'Failed to persist telemetry batch' });
     }
 
     return res.status(200).json({ success: true, count: validEvents.length });
   } catch (err) {
     console.error('[Telemetry Ingest Error]:', err);
-    return res.status(500).json({ error: 'Internal server error: ' + err.message });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 }
 
@@ -140,7 +149,10 @@ export default async function handler(req, res) {
 
   const supabaseUrl = process.env.SUPABASE_URL || 'https://hdhvrlkizorscvehttzd.supabase.co';
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhkaHZybGtpem9yc2N2ZWh0dHpkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyNjMwNzIsImV4cCI6MjA5MjgzOTA3Mn0.m6L3oEVAfyp2TjYmBCfDRo_30rdsWLEsGVZzRZIy3MU';
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhkaHZybGtpem9yc2N2ZWh0dHpkIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3NzI2MzA3MiwiZXhwIjoyMDkyODM5MDcyfQ.1fW24fXFAZx98dtLelrWmw8ROvkRcap8ObsMkWpy-6E';
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!serviceKey) {
+    return res.status(500).json({ error: 'Server config error' });
+  }
 
   // Check if this is a Telemetry request
   const host = req.headers.host || 'mr-capsules.vercel.app';
