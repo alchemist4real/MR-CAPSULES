@@ -7,9 +7,8 @@
  *    cached page for the path is served, else the cached "/". Only ok,
  *    non-redirected, basic responses are stored, keyed by path (no query
  *    string). /admin is never stored.
- *  - Same-origin static files: versioned (?v=) JS/CSS, images and fonts are
- *    stale-while-revalidate; unversioned JS/CSS are network-first (4 s) so
- *    they always match the fresh HTML.
+ *  - Same-origin static files: images and fonts are stale-while-revalidate;
+ *    JS/CSS are network-first (4 s) so they always match the fresh HTML.
  *  - Versioned CDN libraries (jsdelivr /npm/ with a version, cdnjs): cache-first.
  *  - Module content (jsdelivr /gh/ and raw.githubusercontent.com .../content/):
  *    network-first with a 6 s timeout, falling back to cache. Keyed without the
@@ -83,9 +82,9 @@ function classify(req, url) {
     if (PASS_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) return null;
     if (req.mode === 'navigate') return 'navigate';
     if (STATIC_RE.test(url.pathname) && url.pathname !== '/sw.js') {
-      // Unversioned JS/CSS must match the fresh HTML, so they go network-first;
-      // versioned ones (?v=...) and images/fonts can be served from cache.
-      if (/\.(css|js|mjs)$/i.test(url.pathname) && !url.search) return 'fresh';
+      // JS/CSS must match the fresh HTML (the ?v= numbers are not always
+      // bumped), so they go network-first; images and fonts can come from cache.
+      if (/\.(css|js|mjs)$/i.test(url.pathname)) return 'fresh';
       return 'static';
     }
     return null;

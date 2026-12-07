@@ -1262,6 +1262,9 @@ function apply(anim, tiltZ = 0){
     el.style.zIndex       = s.zi;
     el.style.pointerEvents= Math.abs(off)<=2?'auto':'none';
     el.classList.toggle('card-active', off===0);
+    // Cards beyond the fade-out slots are fully transparent: stop painting them
+    // and drop their compositor layers (big catalogs had one layer per card).
+    el.classList.toggle('cf-far', Math.abs(off) > 4);
 
     // Dynamic Proximity Hydration: load image as soon as card approaches visible center (|off| <= 2)
     if (Math.abs(off) <= 2) {
