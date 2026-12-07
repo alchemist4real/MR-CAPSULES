@@ -25,21 +25,14 @@ export default async function handler(req, res) {
 
   function isOriginAllowed(origin) {
     if (!origin) return true;
-    const lower = origin.toLowerCase();
+    let h;
+    try { h = new URL(origin).hostname.toLowerCase(); } catch (e) { return false; }
+    const isOrSub = (d) => h === d || h.endsWith('.' + d);
     return (
-      lower.endsWith('claude.ai') ||
-      lower.endsWith('anthropic.com') ||
-      lower.endsWith('openai.com') ||
-      lower.endsWith('chatgpt.com') ||
-      lower.endsWith('oaistatic.com') ||
-      lower.endsWith('oaiusercontent.com') ||
-      lower.endsWith('antigravity.google') ||
-      lower.includes('google.com') ||
-      lower.includes('gemini.google.com') ||
-      lower.includes('antigravity') ||
-      lower.endsWith('vercel.app') ||
-      lower.includes('localhost') ||
-      lower.includes('127.0.0.1')
+      ['claude.ai', 'anthropic.com', 'openai.com', 'chatgpt.com', 'oaistatic.com',
+       'oaiusercontent.com', 'antigravity.google', 'google.com', 'localhost'].some(isOrSub) ||
+      h === 'mr-capsules.vercel.app' ||
+      h === '127.0.0.1'
     );
   }
 
@@ -160,8 +153,7 @@ export default async function handler(req, res) {
         host === 'google.com' ||
         host.endsWith('.google.com') ||
         host === 'gemini.google.com' ||
-        host === 'mr-capsules.vercel.app' ||
-        host.endsWith('.vercel.app')
+        host === 'mr-capsules.vercel.app'
       ) {
         return true;
       }
@@ -319,7 +311,10 @@ export default async function handler(req, res) {
           }
         } catch(e) {}
       }
-      if (!userId) userId = '5e1efdb8-cf7c-4e27-946e-43a4e035cdf4';
+      if (!userId) {
+        // Never bind a code to a fallback identity
+        return res.status(500).send('Could not resolve user account. Please try again.');
+      }
 
       // Save code in Supabase oauth_codes with canonical resource
       const saveRes = await fetch(`${SUPABASE_URL}/rest/v1/oauth_codes`, {

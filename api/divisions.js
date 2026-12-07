@@ -33,6 +33,16 @@ export default async function handler(req, res) {
       if (!division_id || !['management', 'development', 'review'].includes(division_id)) {
          return res.status(400).json({ error: 'Invalid division_id' });
       }
+      // Guests never join a division. Management and Review carry elevated powers
+      // (task management, approvals, points) and must be assigned by an admin.
+      const selfEmail = String(userData.email || '').toLowerCase();
+      const isGuest = /^guest_/.test(selfEmail) || selfEmail.endsWith('@mrcapsules.com') || userData.user_metadata?.is_guest === true;
+      if (isGuest) {
+        return res.status(403).json({ error: 'Guest accounts cannot join a division.' });
+      }
+      if (division_id !== 'development') {
+        return res.status(403).json({ error: 'Divisi Management dan Review ditugaskan oleh admin. Silakan pilih Development atau hubungi admin.' });
+      }
       // Clear existing divisions to prevent multiple rows per user
       await fetch(`${supabaseUrl}/rest/v1/division_members?user_id=eq.${userId}`, {
         method: 'DELETE',
