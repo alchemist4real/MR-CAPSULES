@@ -34,26 +34,20 @@ function walkDir(dir, fileList = []) {
   return fileList;
 }
 
+// Everything in public/ is served to the world, so copy only what the site
+// itself needs (an allowlist), never docs, SQL, dev scripts or package files.
+const PUBLIC_DIRS = new Set(['assets']);
+const PUBLIC_EXTENSIONS = new Set(['.html', '.css', '.js', '.png', '.svg', '.ico', '.webp', '.jpg', '.jpeg', '.woff2', '.ttf']);
+const PRIVATE_FILES = new Set(['build.js', 'dev_server.js', 'mock_server.js']);
+
 function copyStaticAssets(publicDir) {
-  const rootFiles = fs.readdirSync(process.cwd());
-  rootFiles.forEach(file => {
-    if (
-      file === 'node_modules' ||
-      file.startsWith('.git') ||
-      file.startsWith('.env') ||
-      file === '.vercel' ||
-      file === 'api' ||
-      file === 'public' ||
-      file === 'graphify-out' ||
-      file === '.agents' ||
-      file === 'scratch' ||
-      file === 'content' ||
-      file === 'cover' ||
-      file === 'supabase' ||
-      file === 'build.js'
-    ) {
-      return;
-    }
+  const rootFiles = fs.readdirSync(process.cwd(), { withFileTypes: true });
+  rootFiles.forEach(entry => {
+    const file = entry.name;
+    const isPublic = entry.isDirectory()
+      ? PUBLIC_DIRS.has(file)
+      : PUBLIC_EXTENSIONS.has(path.extname(file).toLowerCase()) && !PRIVATE_FILES.has(file);
+    if (!isPublic) return;
     const srcPath = path.join(process.cwd(), file);
     const destPath = path.join(publicDir, file);
     copyRecursiveSync(srcPath, destPath);
