@@ -57,8 +57,9 @@ export default async function handler(req, res) {
     roleData = await roleRes.json();
   }
 
-  const superAdminEmail = process.env.SUPERADMIN_EMAIL || 'muqorroben@gmail.com';
-  const isSuperAdmin = email === superAdminEmail;
+  // Set SUPERADMIN_EMAIL in the deployment environment; no personal default lives in code.
+  const superAdminEmail = process.env.SUPERADMIN_EMAIL || '';
+  const isSuperAdmin = !!superAdminEmail && email === superAdminEmail;
   const hasAdminRole = roleData && roleData.length > 0 && roleData[0].role === 'admin';
   
   // Check division

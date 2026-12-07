@@ -148,7 +148,20 @@ Built by four haiku builders, each checked by a sonnet reviewer, then checked on
   - the review-panel save overwriting newer remote versions;
   - the docs tools hard-coding `main`.
 - Chunk storage: chunks are temporary GitHub blobs, not base64 rows in `activity_logs`, so the server stays stateless and the logs table does not grow. Abandoned chunk blobs are unreferenced and GitHub garbage-collects them.
-- `api/admin.js` and `api/mcp.js` could not be executed in the cloud session, because a local privacy hook refuses commands that read them (they hard-code a personal superadmin default). They were reviewed by reading. The PR preview deploy and CodeQL parse them. Moving that default to the `SUPERADMIN_EMAIL` env var (not set in Vercel today) waits for the owner.
+- The superadmin address no longer has a default in code. `api/admin.js`, `api/mcp.js`, `api/contributions.js`, `api/divisions.js` and `api/tasks.js` read only `SUPERADMIN_EMAIL`, and when it is unset nobody is superadmin; admins in `user_roles` are unaffected. **Before merging: set `SUPERADMIN_EMAIL` in Vercel for Production and Preview.**
+- A fake GitHub, Supabase and jsDelivr exercised the `api/admin.js` file actions end to end, and all 24 checks passed:
+  - tree and tree_head agreement;
+  - pinned read-after-write;
+  - conflict and exists codes;
+  - a single `.gitkeep`;
+  - extension-keeping rename;
+  - moved-ref retry;
+  - a 5 MB chunked upload and a byte-exact download;
+  - the 413 chunk limit;
+  - folder bulk delete;
+  - fallback-repo writes;
+  - the repo whitelist;
+  - traversal rejection.
 - Needs a signed-in test on the preview:
   - upload above 2 MB;
   - an editor conflict;

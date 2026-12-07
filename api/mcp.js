@@ -54,7 +54,8 @@ export default async function handler(req, res) {
   const GH_CODEBASE_REPO = 'MR-CAPSULES';
   const GH_CONTENT_REPO = process.env.GITHUB_CONTENT_REPO || 'MR-CAPSULES-CONTENT';
   const GH_REPO = GH_CONTENT_REPO; // Default for content, upload, and cover tools
-  const SUPERADMIN_EMAIL = process.env.SUPERADMIN_EMAIL || 'muqorroben@gmail.com';
+  // Set SUPERADMIN_EMAIL in the deployment environment; no personal default lives in code.
+  const SUPERADMIN_EMAIL = process.env.SUPERADMIN_EMAIL || '';
   const MAX_KEYS_PER_USER = 5;
 
   const initUrlObj = new URL(req.url, `https://${req.headers.host || 'mr-capsules.vercel.app'}`);
@@ -641,7 +642,7 @@ async function authenticateOAuthAccessToken(token, supabaseUrl, sbKey, reqHost =
 // ═══════════════════════════════════════════════════════════════
 
 async function resolveRoles(userId, email, supabaseUrl, sbKey, superAdminEmail) {
-  const isSuperAdmin = email === superAdminEmail;
+  const isSuperAdmin = !!superAdminEmail && email === superAdminEmail;
 
   const encEmail = encodeURIComponent(email || '');
   const roleRes = await sbFetch(`${supabaseUrl}/rest/v1/user_roles?identifier=eq.${encEmail}&select=role`, {
