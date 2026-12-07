@@ -252,3 +252,13 @@ Measuring signed-in flows (catalog, CBT, admin data) needs the owner's account; 
 ## Not applicable (with reason)
 
 - On-device AI, passkeys, WebMCP, canvas/WebGL, carousel restyling and motion restyling: these would add features or change the look. Out of scope for this upgrade.
+
+## Wave 2/3 status, 2026-12-07
+
+- 7c0e307: cross-document view transitions (reduced-motion safe), speculation-rules prefetch on all 4 pages (API, OAuth and logout excluded), clean URLs.
+- 58f5641: build.js minifies public JS/CSS with esbuild (top-level names kept; sw.js and data.js skipped; best-effort). 588,547 -> 407,759 bytes (-31%).
+- Service worker (`sw.js`, cache `mrc-v1`): network-first HTML (4 s, navigation preload, /admin never stored); unversioned same-origin JS/CSS network-first; versioned JS/CSS, images and fonts stale-while-revalidate; versioned CDN libraries cache-first; module content network-first (6 s); covers cache-first with an 80-entry cap. API, OAuth, logout, Supabase and Range requests pass straight through. `sw.js` is served `no-cache`. Verified with Playwright: page controlled after reload and renders offline; /api stays network-only.
+  - Kill switch: ship a sw.js that deletes all caches and calls `registration.unregister()`.
+  - Bump VERSION to a name that does not start with the old one (activate deletes caches by prefix).
+  - Untested locally: cover cap, content timeout (need signed-in data on a preview).
+- Admin docs iframe no longer loads at admin start-up; it loads when the Docs tab opens (the lazy code already existed; the eager `src` defeated it).
