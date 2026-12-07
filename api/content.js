@@ -1,9 +1,27 @@
+import crypto from 'crypto';
+
+// Per warm instance: last built catalog, reused while the GitHub tree SHAs are unchanged.
+const CATALOG_TTL_MS = 60 * 1000;
+let catalogCache = null;
+
+function etagFor(value) {
+  return `"${crypto.createHash('sha256').update(String(value)).digest('hex').slice(0, 40)}"`;
+}
+
+function ifNoneMatchHas(header, etag) {
+  if (!header) return false;
+  return String(header).split(',').some(t => {
+    const v = t.trim();
+    return v === '*' || v === etag || v === `W/${etag}`;
+  });
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
 
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, If-None-Match');
 
   const token = process.env.GITHUB_TOKEN;
   let owner = process.env.GITHUB_CONTENT_OWNER || process.env.GITHUB_OWNER || 'alchemist4real';
@@ -45,23 +63,26 @@ export default async function handler(req, res) {
     const encPath = cleanPath.split('/').map(s => encodeURIComponent(s)).join('/');
     
     // 1. Try primary repo raw with cache busting
-    let rawRes = await fetch(`https://raw.githubusercontent.com/${owner}/${contentRepo}/${branch}/${encPath}?t=${Date.now()}`, {
+    let rawRes = await fetch(`https://raw.githubusercontent.com/${owner}/${contentRepo}/${branch}/${encPath}`, {
       headers: { ...(token ? { 'Authorization': `Bearer ${token}` } : {}), 'User-Agent': 'Vercel-Proxy', 'Cache-Control': 'no-cache' }
     });
     // 2. Try fallback repo raw
     if (!rawRes.ok && contentRepo !== fallbackRepo) {
-      rawRes = await fetch(`https://raw.githubusercontent.com/${owner}/${fallbackRepo}/${branch}/${encPath}?t=${Date.now()}`, {
+      rawRes = await fetch(`https://raw.githubusercontent.com/${owner}/${fallbackRepo}/${branch}/${encPath}`, {
         headers: { ...(token ? { 'Authorization': `Bearer ${token}` } : {}), 'User-Agent': 'Vercel-Proxy', 'Cache-Control': 'no-cache' }
       });
     }
     if (rawRes.ok) {
       const htmlText = await rawRes.text();
+      const moduleEtag = etagFor(htmlText);
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       // If this URL is opened directly, run the module in an opaque origin so it
       // cannot touch the app's session storage on this domain.
       res.setHeader('Content-Security-Policy', 'sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads');
       res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=120');
+      res.setHeader('ETag', moduleEtag);
+      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=86400');
+      if (ifNoneMatchHas(req.headers['if-none-match'], moduleEtag)) return res.status(304).end();
       return res.status(200).send(htmlText);
     }
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
@@ -69,8 +90,28 @@ export default async function handler(req, res) {
   }
 
   try {
-    // Fetch latest commit SHA to guarantee 100% tree freshness without GitHub edge caching
-    const getRepoCommitSha = async (repoName) => {
+    const isRefreshReq = !!(req.query.t || req.query.refresh || req.headers['cache-control']?.includes('no-cache'));
+    const cfgKey = [owner, contentRepo, fallbackRepo, branch, activeMount].join('|');
+    const useFallbackTree = activeMount === 'ALL' && contentRepo !== fallbackRepo;
+    const sendCatalog = (entry) => {
+      res.setHeader('ETag', entry.etag);
+      if (isRefreshReq) {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      } else {
+        res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=86400');
+      }
+      if (ifNoneMatchHas(req.headers['if-none-match'], entry.etag)) return res.status(304).end();
+      return res.status(200).json(entry.result);
+    };
+
+    // Warm instance: a catalog built within the last 60 s is served with no GitHub calls at all
+    const nowMs = Date.now();
+    if (!isRefreshReq && catalogCache && catalogCache.cfgKey === cfgKey && nowMs - catalogCache.at < CATALOG_TTL_MS) {
+      return sendCatalog(catalogCache);
+    }
+
+    // Fetch latest commit + tree SHA (cheap calls) so an unchanged tree skips the recursive walk
+    const getRepoHead = async (repoName) => {
       try {
         const cRes = await fetch(`https://api.github.com/repos/${owner}/${repoName}/commits/${branch}?per_page=1&t=${Date.now()}`, {
           headers: {
@@ -83,13 +124,23 @@ export default async function handler(req, res) {
         });
         if (cRes.ok) {
           const cData = await cRes.json();
-          if (cData.sha) return cData.sha;
+          if (cData.sha) return { sha: cData.sha, treeSha: cData.commit?.tree?.sha || null };
         }
       } catch(e) {}
-      return branch;
+      return { sha: branch, treeSha: null };
     };
 
-    const targetSha = await getRepoCommitSha(contentRepo);
+    const primaryHead = await getRepoHead(contentRepo);
+    const fallbackHead = useFallbackTree ? await getRepoHead(fallbackRepo) : null;
+    const treeKey = (primaryHead.treeSha && (!useFallbackTree || fallbackHead.treeSha))
+      ? `${primaryHead.treeSha}|${useFallbackTree ? fallbackHead.treeSha : ''}`
+      : null;
+    if (!isRefreshReq && treeKey && catalogCache && catalogCache.cfgKey === cfgKey && catalogCache.treeKey === treeKey) {
+      catalogCache.at = nowMs;
+      return sendCatalog(catalogCache);
+    }
+
+    const targetSha = primaryHead.sha;
     let ghRes = await fetch(`https://api.github.com/repos/${owner}/${contentRepo}/git/trees/${targetSha}?recursive=1`, {
       method: 'GET',
       headers: {
@@ -108,9 +159,9 @@ export default async function handler(req, res) {
     }
 
     // If activeMount is ALL, also merge tree from fallbackRepo
-    if (activeMount === 'ALL' && contentRepo !== fallbackRepo) {
+    if (useFallbackTree) {
       try {
-        const fbSha = await getRepoCommitSha(fallbackRepo);
+        const fbSha = fallbackHead.sha;
         const fbRes = await fetch(`https://api.github.com/repos/${owner}/${fallbackRepo}/git/trees/${fbSha}?recursive=1`, {
           method: 'GET',
           headers: {
@@ -134,7 +185,7 @@ export default async function handler(req, res) {
       } catch(e) {}
     } else if (!ghRes.ok && contentRepo !== fallbackRepo) {
       console.warn(`[Content API] Content repo ${contentRepo} returned ${ghRes.status}. Falling back to ${fallbackRepo}...`);
-      const fbSha = await getRepoCommitSha(fallbackRepo);
+      const fbSha = (await getRepoHead(fallbackRepo)).sha;
       ghRes = await fetch(`https://api.github.com/repos/${owner}/${fallbackRepo}/git/trees/${fbSha}?recursive=1`, {
         method: 'GET',
         headers: {
@@ -269,14 +320,16 @@ export default async function handler(req, res) {
       contentCdn: process.env.CONTENT_CDN || `https://cdn.jsdelivr.net/gh/${owner}/${contentRepo}@main`
     };
 
-    // Cache for 10 seconds or bypass if refresh requested
-    const isRefreshReq = req.query.t || req.query.refresh || req.headers['cache-control']?.includes('no-cache');
-    if (isRefreshReq) {
-      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    } else {
-      res.setHeader('Cache-Control', 'public, s-maxage=10, stale-while-revalidate=30');
-    }
-    return res.status(200).json(result);
+    // Remember this catalog per tree SHA; ETag is derived from the tree SHAs (or the body if SHAs were unavailable)
+    const entry = {
+      cfgKey,
+      treeKey,
+      at: nowMs,
+      result,
+      etag: treeKey ? etagFor(`${cfgKey}|${treeKey}`) : etagFor(JSON.stringify(result))
+    };
+    catalogCache = treeKey ? entry : null;
+    return sendCatalog(entry);
   } catch (error) {
     return res.status(500).json({ message: error.message });
   }

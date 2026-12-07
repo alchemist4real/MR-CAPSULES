@@ -1,14 +1,77 @@
 /**
  * Mr. Capsules Client Telemetry SDK
  * Captures learning analytics, CBT quiz scores, and user activity with zero UI performance impact.
+ *
+ * Delivery: events are queued and sent as one batched request through fetchLater()
+ * (Modern Web Guidance: batch-analytics-events, full-session-analytics). A minimal polyfill
+ * is installed where fetchLater() is missing. Time is counted as foreground time only
+ * (calculate-total-foreground-time); initial visibility comes from the visibility-state
+ * performance entries (detect-initial-visibility-state). No unload or beforeunload listeners,
+ * so the page stays eligible for the back/forward cache.
  */
 (function(window) {
   'use strict';
 
   var _queue = [];
-  var _flushTimer = null;
+  var _pending = null; // { controller, result, count } for the scheduled beacon
   var _sessionId = 'sess_' + Math.random().toString(36).substring(2, 10) + '_' + Date.now();
   var _endpoint = '/api/telemetry';
+  var _inited = false;
+  var BATCH_MS = 4000; // debounce window for batching
+  var MAX_BATCH = 100; // server accepts at most 100 events per request
+  var MAX_QUEUE = 200; // hard cap on events held in memory
+
+  // Foreground-time fallback for browsers without visibility-state performance entries
+  var _visibleSince = (typeof document !== 'undefined' && document.visibilityState === 'visible') ? 0 : null;
+  var _fgFallbackMs = 0;
+  var _firstHiddenMs = (typeof document !== 'undefined' && document.visibilityState === 'hidden') ? 0 : null;
+  var _initiallyHiddenFallback = (typeof document !== 'undefined' && document.visibilityState === 'hidden');
+
+  // fetchLater() polyfill (Modern Web Guidance). Native where available (Chrome/Edge 135+).
+  if (typeof window.fetchLater !== 'function') {
+    window.fetchLater = function fetchLater(url, init) {
+      init = init || {};
+      var timeoutHandle;
+      var activated = false;
+
+      function sendNow() {
+        if (!(init.signal && init.signal.aborted)) {
+          var canKeepalive = typeof Request !== 'undefined' && ('keepalive' in Request.prototype);
+          if (canKeepalive || init.method !== 'POST' || init.headers) {
+            fetch(url, Object.assign({}, init, { keepalive: true })).catch(function() {});
+            activated = true;
+          } else {
+            activated = navigator.sendBeacon(url, init.body);
+          }
+        }
+        destroy();
+      }
+
+      function destroy() {
+        document.removeEventListener('visibilitychange', sendNow);
+        clearTimeout(timeoutHandle);
+      }
+
+      if (document.visibilityState === 'hidden') {
+        Promise.resolve().then(sendNow);
+      } else {
+        document.addEventListener('visibilitychange', sendNow);
+        if (typeof init.activateAfter === 'number' && init.activateAfter >= 0) {
+          timeoutHandle = setTimeout(sendNow, init.activateAfter);
+        }
+      }
+
+      if (init.signal) {
+        init.signal.addEventListener('abort', destroy);
+      }
+
+      return {
+        get activated() {
+          return activated;
+        }
+      };
+    };
+  }
 
   function getDeviceId() {
     try {
@@ -42,7 +105,7 @@
   function getUserInfo() {
     var info = { user_id: null, user_email: null, is_guest: false };
     try {
-      var guestActive = localStorage.getItem('capsule_guest_active') === 'true' || 
+      var guestActive = localStorage.getItem('capsule_guest_active') === 'true' ||
                         sessionStorage.getItem('capsule_guest_active') === 'true';
       if (guestActive) {
         info.is_guest = true;
@@ -66,24 +129,127 @@
     return info;
   }
 
+  function getVisibilityEntries() {
+    try {
+      if (typeof performance !== 'undefined' && typeof performance.getEntriesByType === 'function') {
+        return performance.getEntriesByType('visibility-state') || [];
+      }
+    } catch (e) {}
+    return [];
+  }
+
+  // Foreground time only: sum of the 'visible' spans on the visibility-state timeline.
+  function getForegroundMs() {
+    var entries = getVisibilityEntries();
+    var total = 0;
+    var i;
+    if (entries.length === 0) {
+      total = _fgFallbackMs;
+      if (_visibleSince !== null) total += performance.now() - _visibleSince;
+      return Math.round(total);
+    }
+    for (i = 0; i < entries.length; i++) {
+      if (entries[i].name === 'visible') {
+        var end = (i + 1 < entries.length) ? entries[i + 1].startTime : performance.now();
+        total += end - entries[i].startTime;
+      }
+    }
+    return Math.round(total);
+  }
+
+  // Initial visibility state, read from the performance timeline (not document.visibilityState).
+  function getVisibilityInfo() {
+    var entries = getVisibilityEntries();
+    if (entries.length > 0) {
+      var firstHidden = null;
+      for (var i = 0; i < entries.length; i++) {
+        if (entries[i].name === 'hidden') {
+          firstHidden = entries[i].startTime;
+          break;
+        }
+      }
+      return {
+        initially_backgrounded: entries[0].name === 'hidden',
+        time_backgrounded_ms: firstHidden === null ? null : Math.round(firstHidden)
+      };
+    }
+    return {
+      initially_backgrounded: _initiallyHiddenFallback,
+      time_backgrounded_ms: _firstHiddenMs
+    };
+  }
+
+  function onVisibilityChange() {
+    var now = performance.now();
+    if (document.visibilityState === 'hidden') {
+      if (_visibleSince !== null) {
+        _fgFallbackMs += now - _visibleSince;
+        _visibleSince = null;
+      }
+      if (_firstHiddenMs === null) _firstHiddenMs = Math.round(now);
+      var fg = getForegroundMs();
+      if (fg > 0) {
+        var vi = getVisibilityInfo();
+        CapsuleTracker.track('session:foreground', {
+          foreground_ms: fg,
+          wall_ms: Math.round(now),
+          initially_backgrounded: vi.initially_backgrounded,
+          time_backgrounded_ms: vi.time_backgrounded_ms
+        });
+      }
+      CapsuleTracker.flush();
+    } else if (_visibleSince === null) {
+      _visibleSince = now;
+    }
+  }
+
+  // Schedules one batched beacon with the current queue. Replaces any beacon that has not
+  // activated yet, so the newest queue is sent once. Events are removed only after the
+  // browser reports that the beacon with them has activated.
+  function scheduleBeacon(delayMs) {
+    if (_pending) {
+      if (_pending.result && _pending.result.activated) {
+        _queue.splice(0, _pending.count);
+      } else if (_pending.controller) {
+        _pending.controller.abort();
+      }
+      _pending = null;
+    }
+    if (_queue.length === 0) return;
+
+    var batch = _queue.slice(0, MAX_BATCH);
+    var headers = { 'Content-Type': 'application/json' };
+    var token = getAuthToken();
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+
+    var controller = new AbortController();
+    try {
+      var result = window.fetchLater(_endpoint, {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify({ events: batch }),
+        signal: controller.signal,
+        activateAfter: delayMs
+      });
+      _pending = { controller: controller, result: result, count: batch.length };
+    } catch (e) {
+      // Quota exceeded or API unavailable: events stay queued for the next attempt.
+    }
+  }
+
   var CapsuleTracker = {
     init: function(opts) {
       if (opts && opts.endpoint) _endpoint = opts.endpoint;
-      
-      // Auto-flush on page unload / background
+      if (_inited) return;
+      _inited = true;
+
+      // Hidden page = end of foreground session: flush now and record foreground time.
       if (typeof document !== 'undefined') {
-        document.addEventListener('visibilitychange', function() {
-          if (document.visibilityState === 'hidden') {
-            CapsuleTracker.flush(true);
-          }
-        });
+        document.addEventListener('visibilitychange', onVisibilityChange);
       }
       if (typeof window !== 'undefined') {
         window.addEventListener('pagehide', function() {
-          CapsuleTracker.flush(true);
-        });
-        window.addEventListener('beforeunload', function() {
-          CapsuleTracker.flush(true);
+          CapsuleTracker.flush();
         });
       }
     },
@@ -104,61 +270,18 @@
       };
 
       _queue.push(ev);
+      if (_queue.length > MAX_QUEUE) _queue.splice(0, _queue.length - MAX_QUEUE);
 
-      // Instant flush for critical/error events, else batch debounce 4s
-      if (severity === 'security' || severity === 'error') {
-        CapsuleTracker.flush(false);
+      // Critical events and full batches go out now; everything else is debounced.
+      if (severity === 'security' || severity === 'error' || _queue.length >= MAX_BATCH) {
+        scheduleBeacon(0);
       } else {
-        if (!_flushTimer) {
-          _flushTimer = setTimeout(function() {
-            _flushTimer = null;
-            CapsuleTracker.flush(false);
-          }, 4000);
-        }
+        scheduleBeacon(BATCH_MS);
       }
     },
 
-    flush: function(isBeacon) {
-      if (_flushTimer) {
-        clearTimeout(_flushTimer);
-        _flushTimer = null;
-      }
-      if (_queue.length === 0) return;
-
-      var batch = _queue.slice();
-      _queue = [];
-
-      var token = getAuthToken();
-      var postData = JSON.stringify({ events: batch });
-
-      // If page is unloading and sendBeacon is supported, prefer sendBeacon
-      if (isBeacon && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
-        var blob = new Blob([postData], { type: 'application/json' });
-        var sent = navigator.sendBeacon(_endpoint, blob);
-        if (sent) return;
-      }
-
-      // Standard fetch with keepalive fallback
-      var headers = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = 'Bearer ' + token;
-
-      try {
-        fetch(_endpoint, {
-          method: 'POST',
-          headers: headers,
-          body: postData,
-          keepalive: true
-        }).catch(function(err) {
-          // Put back un-sent events if failed
-          if (_queue.length < 50) {
-            _queue = batch.concat(_queue);
-          }
-        });
-      } catch (e) {
-        if (_queue.length < 50) {
-          _queue = batch.concat(_queue);
-        }
-      }
+    flush: function() {
+      scheduleBeacon(0);
     },
 
     // High-yield convenience methods for medical learning analytics
@@ -191,7 +314,8 @@
     trackModuleDwell: function(modulePath, activeMinutes) {
       CapsuleTracker.track('module:dwell', {
         path: modulePath,
-        active_minutes: activeMinutes || 1
+        active_minutes: activeMinutes || 1,
+        foreground_ms: getForegroundMs()
       });
     },
 
@@ -206,4 +330,5 @@
 
   CapsuleTracker.init();
   window.CapsuleTracker = CapsuleTracker;
+  window.Telemetry = CapsuleTracker;
 })(typeof window !== 'undefined' ? window : this);

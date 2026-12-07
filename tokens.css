@@ -15,6 +15,22 @@
   font-display: swap;
 }
 
+/* Metric-matched fallback while OffBit loads (no layout shift on swap).
+   OffBit metrics (measured from the TTF): unitsPerEm 1000, ascent 750,
+   descent 250, lineGap 100, x-height 500, average glyph width 573.
+   Fallback is the system Courier New: average width 1229/2048 = 0.600em,
+   so size-adjust 95% gives 0.570em (within 1% of OffBit). Overrides keep
+   the same vertical box as OffBit (overrides are metric / size-adjust). Where the local font is missing the
+   browser uses plain monospace, which is the previous behaviour. */
+@font-face {
+  font-family: 'OffBit-Metric-Fallback';
+  src: local('Courier New'), local('CourierNew'), local('Courier');
+  size-adjust: 95%;
+  ascent-override: 78.95%;
+  descent-override: 26.32%;
+  line-gap-override: 10.53%;
+}
+
 /* ═══════════════════════════════════════════════════════════════════
    COLOR PALETTE — exactly 4 colors per mode. Nothing else in this
    stylesheet uses a raw color value: every other color below is a
@@ -66,11 +82,11 @@
   --card-border-hover: var(--c4);
 
   /* ── Strict 2-Font System ── */
-  --font-sans:      'OffBit-DotBold', monospace;
-  --font-mono:      'OffBit-Dot', monospace;
-  --font-primary:   'OffBit-DotBold', monospace;
-  --font-secondary: 'OffBit-Dot', monospace;
-  --font-display:   'OffBit-DotBold', monospace;
+  --font-sans:      'OffBit-DotBold', 'OffBit-Metric-Fallback', monospace;
+  --font-mono:      'OffBit-Dot', 'OffBit-Metric-Fallback', monospace;
+  --font-primary:   'OffBit-DotBold', 'OffBit-Metric-Fallback', monospace;
+  --font-secondary: 'OffBit-Dot', 'OffBit-Metric-Fallback', monospace;
+  --font-display:   'OffBit-DotBold', 'OffBit-Metric-Fallback', monospace;
 
   --border-main: 1.5px solid var(--c3);
   --radius-card: 8px;
