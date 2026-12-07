@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Mr. Capsules</title>
+<script>
+/* Same rule as the app's automatic performance mode: a saved choice wins, otherwise low-end devices. */
+(function(){try{var s=localStorage.getItem('mr_low_perf'),n=navigator,l=s==='on'||(s!=='off'&&((n.deviceMemory!==undefined&&n.deviceMemory<=2)||(n.hardwareConcurrency!==undefined&&n.hardwareConcurrency<=2)||!!(n.connection&&n.connection.saveData)));if(l)document.documentElement.classList.add('perf-lite');}catch(e){}})();
+</script>
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="shortcut icon" href="/favicon.ico">
@@ -457,7 +461,7 @@ try {
 if (!perfModeExplicit) {
   try {
     isLowPerfMode = (navigator.deviceMemory !== undefined && navigator.deviceMemory <= 2)
-      || (navigator.hardwareConcurrency !== undefined && navigator.hardwareConcurrency <= 4)
+      || (navigator.hardwareConcurrency !== undefined && navigator.hardwareConcurrency <= 2)
       || !!(navigator.connection && navigator.connection.saveData)
       || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   } catch(e) {}
@@ -465,6 +469,7 @@ if (!perfModeExplicit) {
 
 function applyPerfMode(val, skipRender) {
   isLowPerfMode = (val === 'on');
+  document.documentElement.classList.toggle('perf-lite', isLowPerfMode);
   if (perfToggleCb) perfToggleCb.checked = isLowPerfMode;
   if (!skipRender && catalog.length > 0) {
     loadCatalog(catalog, cur); // re-render CURRENT catalog to apply covers

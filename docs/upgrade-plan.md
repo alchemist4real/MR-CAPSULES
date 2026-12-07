@@ -85,7 +85,76 @@ Fix contract (no new files under `api/`):
 - **Client timeout:** scales with payload size. After a timeout, check `tree_head` before declaring failure.
 - **CDN purge:** after any write, purge jsDelivr for the written paths.
 - **Catalog:** `api/content.js` matches extensions case-insensitively and includes `.webp` and `.jpeg` covers.
-- **Not done automatically:** moving the 10 modules out of `content/semester 3/3.3/.gitkeep/` changes their paths, and with them each module's saved progress. The owner decides.
+- **Not done automatically:** moving the 10 modules out of `.gitkeep/` (see the end of this list).
+
+### Wave 1b wire contract (exact; every builder follows this)
+
+All requests are `POST /api/admin` with a JSON body and `Authorization: Bearer <session>`.
+
+Error shape for every action: HTTP 4xx/5xx with `{success:false, error:<human text>, code}`.
+`code` is one of `conflict` (409), `exists` (409), `too_large` (413), `not_found` (404), `bad_request` (400), `forbidden` (403), `github_error` (502).
+
+Mount resolution (server, once per request):
+
+- `mount = {owner, primary, fallback, branch}` from `gitrouter_app_state` id `repo_mount_config` (read only). Use env/defaults when the row is missing.
+- `body.repo` is honoured only if it equals `primary` or `fallback`; otherwise the target is `primary`.
+- Write paths never retry a GET against another repo.
+
+Actions:
+
+| Action | Request | Success response |
+| --- | --- | --- |
+| `tree` | `{mount?, ref?, refRepo?}` | `{success, tree, headSha, heads:{[repo]:sha}, mount, mountConfig, truncated}`. `ref` pins `refRepo` (default primary) to that commit; other repos use the branch head. Any GitHub failure gives `success:false`, `code:'github_error'`. |
+| `tree_head` | `{mount?}` | `{success, sha}`. `sha` is a token that changes when any mounted repo's branch head changes (heads joined with `:`). |
+| `download` | `{path, repo?}` | `{success, content, contentBase64, sha, repo, size}`. Files over 1 MB come through `git/blobs/{sha}`. Missing file: 404 `not_found`. |
+| `upload` / `create_file` | `{path, contentBase64, repo?, sha?, overwrite?}` | `{success, path, sha:<blob sha>, commitSha, repo}`. `overwrite` defaults to `true`: the remote sha is used and the client sha is advisory. With `overwrite:false` and a `sha` that differs from the remote, the result is 409 `conflict`. With `overwrite:false`, no `sha` and an existing file, the result is 409 `exists`. Over 10 MB: 413 `too_large`. |
+| `create_folder` | `{path:<folder path>, repo?}` | `{success, path:<folder>/.gitkeep, commitSha, repo}`. The server strips any trailing `/` and `/.gitkeep` before appending `/.gitkeep` once. |
+| `upload_init` | `{path, totalChunks, totalBytes, repo?}` | `{success, uploadId, path, repo, maxChunkBase64: 3000000}`. Validates the path, the size (25 MB max) and the permission. |
+| `upload_chunk` | `{uploadId, index (1-based), chunkBase64, repo?}` | `{success, index, blobSha}`. The chunk is stored as a GitHub blob in the target repo. A chunk over 3,000,000 base64 chars gives 413. |
+| `upload_commit` | `{uploadId, path, chunkShas:[...], repo?, overwrite?, sha?}` | Same as `upload`. The server reads each chunk blob, concatenates the bytes, writes one blob and commits it. |
+| `delete` | `{path, repo?}` | `{success, commitSha, repo}`. Missing file: 404. |
+| `delete_files` | `{files:[{path}], folders?:[path], repo?}` | `{success, commitSha, deleted:<count>, repo}`. Every blob under each folder in `folders` is deleted too. |
+| `rename_file` | `{path, newPath, repo?, overwrite?}` | `{success, oldPath, newPath, commitSha, repo}`. When the new name has no extension, the old one is kept. An existing destination gives 409 `exists` unless `overwrite:true`. |
+| `rename_folder` | `{oldPath, newPath, repo?, overwrite?}` | `{success, commitSha, moved, repo}`. A destination that already has files gives 409 `exists` unless `overwrite:true`. |
+
+Every write goes through one helper, `commitChanges(repo, treeItems, message)`. It reads `heads/<branch>`, builds the tree and commit, then PATCHes the ref with `force:false`. When the ref moved (HTTP 422), it retries up to 3 times from a fresh head. It returns `commitSha`. After a successful write, the server purges jsDelivr for each written path, at most 20 (`https://purge.jsdelivr.net/gh/<owner>/<repo>@<branch>/<path>`, 3 s timeout, errors ignored).
+
+Client rules (`admin.js`, `admin-workflow.js`):
+
+- Parse every response as text first and then as JSON. A non-JSON body becomes `HTTP <status>: <first 200 chars>`; 413 says the file is too large for one request.
+- The timeout is 30 s plus 10 s per MB sent. After a timeout on a write, call `tree_head`; if it changed, reload and report "may have saved, check the list" instead of failure.
+- Files up to 2 MB go in one `upload`. Larger files go in 2 MB slices through `upload_init`, `upload_chunk` and `upload_commit`. The summary toast reads "3/5 uploaded; failed: a.pdf (too large), …", and is a success toast only when every file succeeded.
+- After a successful write, call `tree` with `{ref: commitSha, refRepo: repo}`.
+- The Files view polls `tree_head` every 30 s while the page is visible and the Files view is active, and also on focus. When the token changes, it reloads and keeps the current folder.
+- `.gitkeep` entries are hidden. Folders still show because their path prefix exists.
+- The editor keeps Save disabled until a load succeeds, then saves with `overwrite:false` and the loaded `sha`. On 409 it stays open and offers Reload (discarding the edits, after a confirm) or Overwrite (resending with `overwrite:true`).
+- Bulk delete sends selected folders in `folders`.
+- No client code hard-codes a repo name for writes. It sends the item's `_repo`, or nothing to mean primary.
+
+MCP (`api/mcp.js`): the content, cover and upload tools resolve the mount in the same way. They commit the normalised path, check every GitHub response (a failure throws, never reports success), use the same moved-ref retry and the jsDelivr purge, and return `commitSha`. Codebase tools keep targeting the code repo.
+
+Catalog (`api/content.js`): extensions match case-insensitively. Covers are `.png .jpg .jpeg .gif .webp .avif`; modules are `.html` and `.htm`.
+
+Not done automatically: moving the 10 modules out of `content/semester 3/3.3/.gitkeep/` changes their paths, and with them each module's saved progress. The owner decides.
+
+### Wave 1b status
+
+Built by four haiku builders, each checked by a sonnet reviewer, then checked once more across all files against the contract above.
+- The reviewers fixed:
+  - the `heads` order versus the `tree_head` token;
+  - `tree_head` not sending `mount`;
+  - ALL-mode writes into a fallback-only folder landing in the primary;
+  - the mount read running on every non-file request;
+  - the review-panel save overwriting newer remote versions;
+  - the docs tools hard-coding `main`.
+- Chunk storage: chunks are temporary GitHub blobs, not base64 rows in `activity_logs`, so the server stays stateless and the logs table does not grow. Abandoned chunk blobs are unreferenced and GitHub garbage-collects them.
+- `api/admin.js` and `api/mcp.js` could not be executed in the cloud session, because a local privacy hook refuses commands that read them (they hard-code a personal superadmin default). They were reviewed by reading. The PR preview deploy and CodeQL parse them. Moving that default to the `SUPERADMIN_EMAIL` env var (not set in Vercel today) waits for the owner.
+- Needs a signed-in test on the preview:
+  - upload above 2 MB;
+  - an editor conflict;
+  - rename without an extension;
+  - deleting a folder;
+  - an MCP upload showing up in Files within 30 s.
 
 ## Wave 2: multi-page navigation (after wave 1 merges into the branch)
 
@@ -128,7 +197,36 @@ Prime suspects:
 - `admin-styles.css`: 4,300 lines with backdrop-filter blur.
 - The hidden docs iframe loads at admin startup.
 
-Next step: profile with Chrome traces (Lighthouse `--save-assets`), A/B every fix on a scratch copy, and keep only the fixes that measurably help without changing the look. One example is a pre-rendered noise tile that looks the same in place of runtime `feTurbulence`.
+### Profiling, 2026-12-07 (cloud, benchmarkIndex about 1,800, Lighthouse mobile defaults)
+
+| Page | Perf | FCP | LCP | TBT | CLS |
+| --- | --- | --- | --- | --- | --- |
+| `/` | 98 | 2.0 s | 2.0 s | 10 ms | 0 |
+| `/app` (redirects to `/?auth=required`) | 99 | 1.3 s | 2.1 s | 60 ms | 0 |
+| `/docs` | 100 | 1.2 s | 1.2 s | 0 ms | 0 |
+| `/admin` (signed out) | 95 | 2.2 s | 2.5 s | 20 ms | 0 |
+
+The 13.8 s and 15.4 s TBT baseline above was CPU contention: it was measured on the owner's computer while five agents ran. Lighthouse throttles relative to the host, so a busy host inflates TBT. The table above is the trustworthy baseline.
+
+Idle cost: main-thread time per second, page idle after load, 6x CPU slowdown.
+- `/` and `/app`: 125-190 ms/s, of which 33-54 ms/s is style recalculation.
+- `/docs`: 60 ms/s. `/admin`: 87 ms/s.
+
+A/B with injected CSS:
+- Stopping every CSS animation gives 54 ms/s and 0 style.
+- On the signed-out page, the infinite loops are the noise shift and the floating logo.
+- Turning off the noise or the flicker alone was within noise.
+- Headless composites in software, so on a real GPU these transform loops are cheaper. The full-screen `mix-blend-mode` grain still costs fill rate on weak GPUs.
+
+Kept fix:
+- `html.perf-lite` is set before first paint by an inline head script on `/` and `/app`, with the same rule as the app's performance mode (the user's saved choice wins). `prefers-reduced-motion: reduce` does the same.
+- Both stop the infinite decorative loops: noise shift, flicker, glitch, logo float and glitch text. Nothing is hidden.
+- Measured at 6x: 157-192 drops to 66-82 ms/s, and style recalculation drops to 0.
+- Rest-frame screenshots are pixel-identical in default and lite. Default devices are unchanged.
+
+Changed rule: automatic performance mode used `hardwareConcurrency <= 4`. Safari on iPhone reports 4, so every iPhone lost the animated covers. It is now `<= 2`, together with `deviceMemory <= 2`, Save-Data and reduced motion.
+
+Not kept: a pre-rendered noise tile in place of `feTurbulence`. The SVG rasterises once per tile, and no win was measurable.
 
 ## Wave 4: measure and repeat until nothing is slow
 
