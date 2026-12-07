@@ -2,6 +2,8 @@ import crypto from 'crypto';
 
 // Per warm instance: last built catalog, reused while the GitHub tree SHAs are unchanged.
 const CATALOG_TTL_MS = 60 * 1000;
+// Bump when the catalog output shape or matching rules change, so ETags issued for the old output no longer match.
+const CATALOG_VERSION = 2;
 let catalogCache = null;
 
 function etagFor(value) {
@@ -57,7 +59,7 @@ export default async function handler(req, res) {
   if (reqFile) {
     const cleanPath = String(reqFile).replace(/^\/+/, '').replace(/\.\./g, '');
     // Public proxy: only serve module HTML under content/, never arbitrary repo files
-    if (!/^content\/.+\.html$/i.test(cleanPath)) {
+    if (!/^content\/.+\.html?$/i.test(cleanPath)) {
       return res.status(400).send('Invalid module path');
     }
     const encPath = cleanPath.split('/').map(s => encodeURIComponent(s)).join('/');
@@ -211,7 +213,7 @@ export default async function handler(req, res) {
     const contentFiles = data.tree.filter(item => 
       item.type === 'blob' && 
       item.path.startsWith('content/') && 
-      item.path.endsWith('.html')
+      /\.html?$/i.test(item.path)
     );
 
     const semMap = {};
@@ -231,12 +233,12 @@ export default async function handler(req, res) {
       }
 
       let category = 'Other';
-      let name = fileName.replace('.html', '').trim();
+      let name = fileName.replace(/\.html?$/i, '').trim();
       
       if (fileName.includes('_')) {
         const fileParts = fileName.split('_');
         category = fileParts[0].trim();
-        name = fileParts.slice(1).join('_').replace('.html', '').trim();
+        name = fileParts.slice(1).join('_').replace(/\.html?$/i, '').trim();
       }
 
       flatFiles.push({
@@ -308,7 +310,7 @@ export default async function handler(req, res) {
     const coversFiles = (treeData || []).filter(item => 
       item.type === 'blob' && 
       item.path.startsWith('cover/') && 
-      (item.path.endsWith('.png') || item.path.endsWith('.jpg') || item.path.endsWith('.jpeg') || item.path.endsWith('.gif')) &&
+      /\.(png|jpe?g|gif|webp|avif)$/i.test(item.path) &&
       (!item.size || item.size <= maxCoverBytes)
     );
     const covers = coversFiles.map(c => c.path);
@@ -326,7 +328,7 @@ export default async function handler(req, res) {
       treeKey,
       at: nowMs,
       result,
-      etag: treeKey ? etagFor(`${cfgKey}|${treeKey}`) : etagFor(JSON.stringify(result))
+      etag: treeKey ? etagFor(`v${CATALOG_VERSION}|${cfgKey}|${treeKey}`) : etagFor(`v${CATALOG_VERSION}|${JSON.stringify(result)}`)
     };
     catalogCache = treeKey ? entry : null;
     return sendCatalog(entry);
