@@ -1,0 +1,459 @@
+/* ══ IFRAME LOGIC ══ */
+const iframeViewer = document.getElementById('iframeViewer');
+const viewerFrame = document.getElementById('viewerFrame');
+const iframeTitle = document.getElementById('iframeTitle');
+
+let currentViewerIndex = -1;
+let activeModuleAbortController = null;
+
+function setIframeProgress(percent, statusText) {
+  const bar = document.getElementById('loaderProgressBar');
+  const txt = document.getElementById('loaderStatusText');
+  const pct = document.getElementById('loaderPercentText');
+  if (bar) bar.style.width = percent + '%';
+  if (txt && statusText) txt.textContent = statusText;
+  if (pct) pct.textContent = Math.round(percent) + '%';
+}
+
+async function openFile(path, name, index = -1) {
+  if (window.CapsuleTracker) {
+    window.CapsuleTracker.trackModuleView(path, name);
+  }
+  if (isCurrentUserGuest) {
+    let views = parseInt(localStorage.getItem('mr_guest_views') || '0', 10);
+    if (views >= 3) {
+      openGuestLimitModal('GUEST PREVIEW QUOTA REACHED (3/3)', 'You have used all 3 module previews allowed in Guest Mode. Register for a free student account to enjoy unlimited access to all 1,600+ questions.');
+      return;
+    }
+  }
+
+  if (activeModuleAbortController) {
+    activeModuleAbortController.abort();
+  }
+  activeModuleAbortController = new AbortController();
+  const signal = activeModuleAbortController.signal;
+
+  iframeTitle.textContent = name.toUpperCase();
+  iframeViewer.classList.add('active');
+  currentViewerIndex = index;
+  updateNextFileButton();
+
+  // Show themed retro module loader
+  const iframeLoader = document.getElementById('iframeLoader');
+  if (iframeLoader) iframeLoader.classList.remove('hidden');
+  const modTitle = document.getElementById('loaderModuleName');
+  if (modTitle) modTitle.textContent = name.toUpperCase();
+  setIframeProgress(22, 'CONNECTING TO CONTENT ROUTE...');
+
+  // Reset frame with matching Creamy Avocado & French Blue fallback
+  viewerFrame.src = 'about:blank';
+  viewerFrame.srcdoc = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body {
+      background: #DCF4A2;
+      color: #0055A4;
+      font-family: monospace, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      margin: 0;
+      gap: 16px;
+      user-select: none;
+    }
+    .box {
+      background: #C7E885;
+      border: 1.5px solid #0055A4;
+      border-radius: 8px;
+      padding: 24px 32px;
+      text-align: center;
+      box-shadow: 4px 4px 0px #0055A4;
+      max-width: 420px;
+      width: 85%;
+    }
+    .badge {
+      display: inline-block;
+      border: 1.5px solid #0055A4;
+      border-radius: 99px;
+      padding: 3px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      margin-bottom: 12px;
+    }
+    .title {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      margin-bottom: 14px;
+    }
+    .bar {
+      height: 14px;
+      border: 1.5px solid #0055A4;
+      border-radius: 3px;
+      padding: 2px;
+      background: #DCF4A2;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+    .fill {
+      height: 100%;
+      background: repeating-linear-gradient(90deg, #0055A4, #0055A4 6px, transparent 6px, transparent 10px);
+      animation: fillAnim 1.4s ease-in-out infinite;
+    }
+    @keyframes fillAnim {
+      0% { width: 15%; }
+      50% { width: 75%; }
+      100% { width: 95%; }
+    }
+    .sub {
+      font-size: 11px;
+      opacity: 0.85;
+      letter-spacing: 0.5px;
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="badge">MR. CAPSULES // VIEWER</div>
+    <div class="title">MEMUAT MODUL PEMBELAJARAN...</div>
+    <div class="bar"><div class="fill"></div></div>
+    <div class="sub">STREAMING DATA DARI CDN EDGE...</div>
+  </div>
+</body>
+</html>`;
+
+  try {
+    const cleanPath = path.replace(/^\/+/, '');
+    const encodedPath = encodePathSegments(cleanPath);
+    const primaryRepo = (window.appData && window.appData.mountedRepo) || 'MR-CAPSULES-CONTENT';
+    const fallbackRepo = 'MR-CAPSULES';
+    const owner = 'alchemist4real';
+
+    const cacheBuster = `?t=${Date.now()}`;
+    const urlsToTry = [];
+    if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+      urlsToTry.push({ url: `/${encodedPath}${cacheBuster}`, type: 'local' });
+    }
+    urlsToTry.push({
+      url: `https://cdn.jsdelivr.net/gh/${owner}/${primaryRepo}@main/${encodedPath}${cacheBuster}`,
+      type: 'jsdelivr'
+    });
+    urlsToTry.push({
+      url: `https://raw.githubusercontent.com/${owner}/${primaryRepo}/main/${encodedPath}${cacheBuster}`,
+      type: 'raw-primary'
+    });
+    if (primaryRepo !== fallbackRepo) {
+      urlsToTry.push({
+        url: `https://raw.githubusercontent.com/${owner}/${fallbackRepo}/main/${encodedPath}${cacheBuster}`,
+        type: 'raw-fallback'
+      });
+    }
+    urlsToTry.push({
+      url: `/api/content?file=${encodedPath}`,
+      type: 'api-proxy'
+    });
+
+    let htmlText = null;
+    let successfulUrl = null;
+    let lastErr = null;
+
+    setIframeProgress(48, 'FETCHING ASSET DARI GLOBAL CDN...');
+
+    for (const target of urlsToTry) {
+      try {
+        const fetchPromise = fetch(target.url, {
+          signal,
+          cache: 'no-cache',
+          headers: { 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' }
+        });
+        const timeoutMs = target.type === 'jsdelivr' ? 4000 : 7000;
+        const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout')), timeoutMs));
+        const res = await Promise.race([fetchPromise, timeoutPromise]);
+        if (res.ok) {
+          const text = await res.text();
+          if (text && text.trim().length > 10) {
+            htmlText = text;
+            successfulUrl = target.url;
+            break;
+          }
+        }
+      } catch (e) {
+        if (e.name === 'AbortError') return;
+        lastErr = e;
+      }
+    }
+
+    if (!htmlText) {
+      throw new Error(`Gagal memuat modul: ${lastErr ? lastErr.message : 'File tidak ditemukan di CDN maupun GitHub'}`);
+    }
+
+    setIframeProgress(86, 'DECRYPTING & RENDERING VIEW...');
+
+    // Determine base URL directory for resolving relative images and styles inside iframe
+    let baseHref = '';
+    if (successfulUrl) {
+      const cleanUrl = successfulUrl.split('?')[0];
+      const lastSlashIndex = cleanUrl.lastIndexOf('/');
+      baseHref = lastSlashIndex >= 0 ? cleanUrl.substring(0, lastSlashIndex + 1) : '';
+    }
+
+    if (baseHref && !htmlText.includes('<base ') && !htmlText.includes('<base>')) {
+      if (/<head[^>]*>/i.test(htmlText)) {
+        htmlText = htmlText.replace(/(<head[^>]*>)/i, `$1\n  <base href="${baseHref}">`);
+      } else {
+        htmlText = `<base href="${baseHref}">\n` + htmlText;
+      }
+    }
+
+    setIframeProgress(100, 'PROTOKOL SELESAI // DOKUMEN AKTIF');
+    
+    const hideLoader = () => {
+      if (iframeLoader) iframeLoader.classList.add('hidden');
+    };
+    // Modules run in a sandboxed (opaque-origin) frame so they cannot read the
+    // app's session. Their localStorage is shimmed and persisted per module.
+    window.__mrcModuleNs = 'mrc_modstore:' + cleanPath;
+    htmlText = injectModuleStorageShim(htmlText, loadModuleStore(window.__mrcModuleNs, htmlText));
+    viewerFrame.addEventListener('load', hideLoader, { once: true });
+    viewerFrame.srcdoc = htmlText;
+    setTimeout(hideLoader, 300);
+  } catch (err) {
+    if (err.name === 'AbortError') return;
+    console.error("Failed to load module:", err);
+    if (iframeLoader) iframeLoader.classList.add('hidden');
+    viewerFrame.srcdoc = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body {
+      background: #DCF4A2;
+      color: #0055A4;
+      font-family: monospace, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      margin: 0;
+      padding: 24px;
+      box-sizing: border-box;
+      user-select: none;
+    }
+    .card {
+      background: #C7E885;
+      border: 1.5px solid #0055A4;
+      border-radius: 8px;
+      padding: 28px 32px;
+      max-width: 460px;
+      width: 90%;
+      text-align: center;
+      box-shadow: 4px 4px 0px #0055A4;
+    }
+    .badge {
+      display: inline-block;
+      background: #003870;
+      color: #DCF4A2;
+      border-radius: 99px;
+      padding: 3px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      margin-bottom: 14px;
+    }
+    h2 {
+      margin: 0 0 10px 0;
+      font-size: 1.25rem;
+      color: #003870;
+      letter-spacing: 0.5px;
+    }
+    p {
+      font-size: 12px;
+      line-height: 1.6;
+      margin-bottom: 20px;
+      opacity: 0.9;
+    }
+    .btn {
+      background: #0055A4;
+      color: #DCF4A2;
+      border: 1.5px solid #003870;
+      padding: 8px 22px;
+      border-radius: 99px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 2px 2px 0px #003870;
+    }
+    .btn:hover { background: #003870; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">PROTOCOL ALERT // ASSET NOT FOUND</div>
+    <h2>GAGAL MEMUAT MODUL</h2>
+    <p>${err.message}</p>
+    <button class="btn" onclick="location.reload()">Coba Muat Ulang</button>
+  </div>
+</body>
+</html>`;
+  }
+}
+
+function updateNextFileButton() {
+  const btnNext = document.getElementById('btnIframeNext');
+  if (!btnNext) return;
+  
+  let nextIndex = -1;
+  if (currentViewerIndex >= 0) {
+    for (let i = currentViewerIndex + 1; i < catalog.length; i++) {
+      if (catalog[i].type === 'file') {
+        nextIndex = i;
+        break;
+      }
+    }
+  }
+  
+  if (nextIndex !== -1) {
+    btnNext.style.display = 'flex';
+    let t = catalog[nextIndex].title;
+    if (t.length > 25) t = t.substring(0, 22) + '...';
+    btnNext.innerHTML = '<span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width: 120px; display:inline-block;">NEXT: ' + t + '</span> <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-left:4px; flex-shrink:0;" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>';
+    btnNext.onclick = () => {
+      diveIn(nextIndex);
+    };
+  } else {
+    btnNext.style.display = 'none';
+  }
+}
+
+document.getElementById('btnIframeBack').addEventListener('click', () => {
+  if (activeModuleAbortController) activeModuleAbortController.abort();
+  iframeViewer.classList.remove('active');
+  const iframeLoader = document.getElementById('iframeLoader');
+  if (iframeLoader) iframeLoader.classList.add('hidden');
+  viewerFrame.src = 'about:blank';
+  viewerFrame.srcdoc = '';
+  if (document.fullscreenElement) document.exitFullscreen();
+});
+
+const btnIframePopout = document.getElementById('btnIframePopout');
+if (btnIframePopout) {
+  btnIframePopout.addEventListener('click', () => {
+    if (viewerFrame.srcdoc && viewerFrame.srcdoc.length > 50) {
+      // Wrap in a sandboxed iframe: a bare blob: URL would inherit the app origin.
+      const esc = viewerFrame.srcdoc.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+      const wrapper = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Mr. Capsules</title>' +
+        '<style>html,body{margin:0;height:100%;background:#000}iframe{border:0;width:100%;height:100%;display:block}</style></head>' +
+        '<body><iframe sandbox="' + viewerFrame.getAttribute('sandbox') + '" allow="fullscreen; autoplay" srcdoc="' + esc + '"></iframe></body></html>';
+      const blobUrl = URL.createObjectURL(new Blob([wrapper], { type: 'text/html;charset=utf-8' }));
+      window.open(blobUrl, '_blank', 'noopener');
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+    }
+  });
+}
+
+document.getElementById('btnIframeFullscreen').addEventListener('click', () => {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen().catch(err => console.log(err));
+  } else {
+    document.exitFullscreen();
+  }
+});
+
+// ---- Sandboxed module storage bridge ----
+const MODSTORE_SENSITIVE = /^sb-|supabase|auth|token|password|secret|^mrc_modstore:/i;
+const MODSTORE_MAX_BYTES = 1024 * 1024;
+
+// Earlier paths of modules that were moved or renamed (newest name -> older names).
+// 2026-12-08: block 3.3 left a stray ".gitkeep/" folder; SAM files and one 2.1
+// file were renamed so they join their block's category.
+const MODULE_PATH_HISTORY = {
+  'content/semester 3/3.3/3.3 CBT_CBT 1 SAM TAYAD.html': ['content/semester 3/3.3/3.3 CBT_ CBT 1 SAM TAYAD.html', 'content/semester 3/3.3/.gitkeep/3.3 CBT_ CBT 1 SAM TAYAD.html'],
+  'content/semester 3/3.3/3.3 CBT_SAM DAUF 2.0.html': ['content/semester 3/3.3/SAM_DAUF_2.0.html', 'content/semester 3/3.3/.gitkeep/SAM_DAUF_2.0.html'],
+  'content/semester 3/3.3/3.3 CBT_SAM TAYAD 2.0.html': ['content/semester 3/3.3/SAM_TAYAD_2.0.html', 'content/semester 3/3.3/.gitkeep/SAM_TAYAD_2.0.html'],
+  'content/semester 2/2.1/2.1 IDENT FISIO_Praktikum 1.html': ['content/semester 2/2.1/2.1 Ident Fisio_Praktikum 1.html']
+};
+
+function legacyModuleStore(ns) {
+  const prefix = 'mrc_modstore:';
+  const path = ns.slice(prefix.length);
+  const olds = (MODULE_PATH_HISTORY[path] || []).slice();
+  const gitkeep = path.replace(/\/([^/]+)$/, '/.gitkeep/$1');
+  if (gitkeep !== path) olds.push(gitkeep);
+  for (const old of olds) {
+    const v = localStorage.getItem(prefix + old);
+    if (v) return v;
+  }
+  return null;
+}
+
+function loadModuleStore(ns, htmlText) {
+  try {
+    const existing = localStorage.getItem(ns);
+    if (existing) return JSON.parse(existing) || {};
+    // Renamed or moved modules: carry saved progress over from an earlier path.
+    const legacy = legacyModuleStore(ns);
+    if (legacy) { localStorage.setItem(ns, legacy); return JSON.parse(legacy) || {}; }
+  } catch (e) { return {}; }
+  // First open since sandboxing: carry over progress the module saved on the app
+  // origin before, matching only keys whose name (or its prefix) the module uses.
+  const seed = {};
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || MODSTORE_SENSITIVE.test(k)) continue;
+      const cands = [k, k.slice(0, -1), k.slice(0, -2), k.split('.')[0]].filter(c => c && c.length >= 5);
+      if (cands.some(c => htmlText.includes(c))) seed[k] = localStorage.getItem(k);
+    }
+    if (Object.keys(seed).length) localStorage.setItem(ns, JSON.stringify(seed));
+  } catch (e) {}
+  return seed;
+}
+
+function injectModuleStorageShim(html, seed) {
+  const seedJson = JSON.stringify(seed || {}).replace(/</g, '\\u003c');
+  const shim = '<script>(function(){try{window.localStorage.getItem("__probe");return;}catch(e){}' +
+    'var d=Object.create(null),seed=' + seedJson + ';for(var k in seed)d[k]=String(seed[k]);' +
+    'function post(m){try{parent.postMessage(Object.assign({__mrcStore:1},m),"*");}catch(e){}}' +
+    'function mk(store,persist){var api={getItem:function(k){k=String(k);return k in store?store[k]:null;},' +
+    'setItem:function(k,v){k=String(k);v=String(v);store[k]=v;if(persist)post({op:"set",key:k,value:v});},' +
+    'removeItem:function(k){k=String(k);delete store[k];if(persist)post({op:"remove",key:k});},' +
+    'clear:function(){for(var k in store)delete store[k];if(persist)post({op:"clear"});},' +
+    'key:function(i){return Object.keys(store)[i]||null;}};' +
+    'Object.defineProperty(api,"length",{get:function(){return Object.keys(store).length;}});' +
+    'return new Proxy(api,{get:function(t,p){if(p in t)return t[p];return typeof p==="string"&&p in store?store[p]:undefined;},' +
+    'set:function(t,p,v){t.setItem(p,v);return true;},deleteProperty:function(t,p){t.removeItem(p);return true;}});}' +
+    'try{Object.defineProperty(window,"localStorage",{value:mk(d,true),configurable:true});}catch(e){}' +
+    'try{Object.defineProperty(window,"sessionStorage",{value:mk(Object.create(null),false),configurable:true});}catch(e){}' +
+    '})();<\/script>';
+  if (/<head[^>]*>/i.test(html)) return html.replace(/(<head[^>]*>)/i, '$1' + shim);
+  if (/<html[^>]*>/i.test(html)) return html.replace(/(<html[^>]*>)/i, '$1<head>' + shim + '</head>');
+  return shim + html;
+}
+
+window.addEventListener('message', (e) => {
+  const m = e.data;
+  // Sandboxed module iframe posts from an opaque origin ("null"); anything else must be this origin.
+  if (e.origin !== 'null' && e.origin !== window.location.origin) return;
+  if (!m || m.__mrcStore !== 1 || !viewerFrame || e.source !== viewerFrame.contentWindow) return;
+  const ns = window.__mrcModuleNs;
+  if (!ns) return;
+  let store = {};
+  try { store = JSON.parse(localStorage.getItem(ns) || '{}') || {}; } catch (err) { store = {}; }
+  if (m.op === 'set' && typeof m.key === 'string') store[m.key] = String(m.value);
+  else if (m.op === 'remove' && typeof m.key === 'string') delete store[m.key];
+  else if (m.op === 'clear') store = {};
+  else return;
+  const json = JSON.stringify(store);
+  if (json.length > MODSTORE_MAX_BYTES) return;
+  try { localStorage.setItem(ns, json); } catch (err) {}
+});
+
+// Boot
+init();
