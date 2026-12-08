@@ -199,7 +199,10 @@
         const btnReset = cardOrRow.querySelector('.btn-reset-pwd');
       if (btnReset) {
         btnReset.onclick = async () => {
-          const newPassword = await customPrompt(`Enter new password for ${email}:`, 'MrCapsules2026!');
+          // Suggest a fresh random password each time (a fixed default would be the same for everyone).
+          const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+          const suggested = Array.from(crypto.getRandomValues(new Uint8Array(10)), b => alphabet[b % alphabet.length]).join('');
+          const newPassword = await customPrompt(`Enter new password for ${email}:`, suggested);
           if (newPassword && newPassword.trim() !== '') {
             if (newPassword.trim().length < 6) {
               customAlert('Password must be at least 6 characters long.');
@@ -453,7 +456,13 @@
             actionsHtml += `<button class="btn-card primary btn-make-admin" data-target="${sanitize(email)}">Make Admin</button>`;
           }
           actionsHtml += `<button class="btn-card ${isBanned ? 'primary' : 'danger'} btn-ban" data-id="${sanitize(u.id)}" data-banned="${isBanned}">${isBanned ? 'Unban' : 'Ban'}</button>`;
+        }
+        // Admins may reset a member's password (api/admin.js reset_user_password); an admin's
+        // password only the SuperAdmin may reset.
+        if (window.isSuperAdmin || (window.isAdmin && !isAdmin)) {
           actionsHtml += `<button class="btn-card primary btn-reset-pwd" data-id="${sanitize(u.id)}">Reset Pwd</button>`;
+        }
+        if (window.isSuperAdmin) {
           actionsHtml += `<button class="btn-card btn-user-timeline" style="border:1px solid var(--c3); color:var(--c3);" data-id="${sanitize(u.id)}" data-email="${sanitize(email)}" data-username="${sanitize(username)}">Timeline</button>`;
           actionsHtml += `<button class="btn-card danger btn-del-user" data-id="${sanitize(u.id)}">Delete</button>`;
         }
