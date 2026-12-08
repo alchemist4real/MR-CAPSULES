@@ -1,199 +1,367 @@
 <p align="center">
-  <img src="assets/animated-banner.svg" alt="MR-CAPSULES Animated Terminal Banner" width="100%">
+  <img src="assets/banner.svg" alt="Mr. Capsules: open source learning center" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://mr-capsules.vercel.app"><img src="https://img.shields.io/badge/Website-mr--capsules.vercel.app-00f2fe?style=for-the-badge&logo=vercel" alt="Website"></a>
-  <a href="https://mr-capsules.vercel.app/docs.html"><img src="https://img.shields.io/badge/Docs-Interactive%20Guide-38bdf8?style=for-the-badge&logo=gitbook" alt="Docs"></a>
-  <img src="https://img.shields.io/badge/MCP%20Server-v2025--06--18-c084fc?style=for-the-badge&logo=anthropic" alt="MCP Server Protocol">
-  <img src="https://img.shields.io/badge/License-Non--Profit-4ade80?style=for-the-badge" alt="License">
+  <a href="https://mr-capsules.vercel.app"><img src="https://img.shields.io/badge/LIVE-mr--capsules.vercel.app-DCF4A2?style=flat-square&labelColor=0055A4" alt="Live site"></a>
+  <a href="https://mr-capsules.vercel.app/docs"><img src="https://img.shields.io/badge/DOCS-interactive%20guide-DCF4A2?style=flat-square&labelColor=0055A4" alt="Docs"></a>
+  <a href="#-mcp--api-gateway"><img src="https://img.shields.io/badge/MCP-native%20gateway-DCF4A2?style=flat-square&labelColor=0055A4" alt="MCP"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-CC%20BY--NC%204.0-DCF4A2?style=flat-square&labelColor=0055A4" alt="License"></a>
+</p>
+
+<p align="center">
+  <a href="https://mr-capsules.vercel.app"><b>[ OPEN APP ]</b></a>&nbsp;&nbsp;
+  <a href="https://mr-capsules.vercel.app/docs"><b>[ READ DOCS ]</b></a>&nbsp;&nbsp;
+  <a href="https://mr-capsules.vercel.app/admin"><b>[ ADMIN PORTAL ]</b></a>&nbsp;&nbsp;
+  <a href="#-local-development"><b>[ RUN LOCALLY ]</b></a>
 </p>
 
 ---
 
-## 📖 About MR-CAPSULES
+## ◉ About
 
-**MR-CAPSULES** is a non-profit open-source educational sanctuary established in August 2025, dedicated to preserving, sharing, and transforming academic materials for medical and health science students.
+**Mr. Capsules** is a non-profit, open-source learning center for medical and health-science students, running since August 2025.
 
-What started as shared HTML notes among friends has evolved into an **advanced, web-based educational ecosystem**. The platform converts dense lecture slides, past exam questions, and practicum manuals into centralized, interactive **Choice-Based Test (CBT) question pools**, **OSCE practice modules**, and **Live Study Rooms**.
+It started as HTML notes shared between friends. Today it turns lecture slides, practicum manuals and past exam questions into **interactive Choice-Based Test (CBT) modules** — “capsules” — that any student can open for free, on any device.
 
-Beyond serving as a static archive, MR-CAPSULES functions as a **hybrid platform** equipped with an **Admin Management Portal**, an **integrated Kanban workflow**, and a full **Model Context Protocol (MCP) serverless API gateway** for seamless AI assistant collaboration.
+Three things make up the platform:
 
-🌐 **Live Platform:** [https://mr-capsules.vercel.app](https://mr-capsules.vercel.app)  
-📚 **Interactive Documentation:** [https://mr-capsules.vercel.app/docs.html](https://mr-capsules.vercel.app/docs.html)
-
----
-
-## 🚀 What's New in v2.0 (Recent Updates)
-
-| Ecosystem Module | Core Features & Capabilities |
+| Surface | What it is |
 | :--- | :--- |
-| 🤖 **AI Agent Gateway** | MCP 2025-06-18 Protocol (`/api/mcp`), 30+ Tools, OAuth 2.0 PKCE Auto-Discovery (RFC 8414 / RFC 7591). |
-| 🎛️ **Admin Portal** | 5-step Kanban Board (`Open` &rarr; `Done`), CodeMirror Live Editor, Division & Device Security Controls. |
-| ⚡ **Live & CBT Engine** | Interactive CBT Question Pools, Flashcard System, Realtime Live Study Rooms. |
+| **Study app** (`/app`) | A coverflow catalog of every module, sorted by semester and block, with progress saved on the device. |
+| **Admin portal** (`/admin`) | A file manager for the content repository, a live HTML editor, a Kanban task board, user and division management, API keys and activity logs. |
+| **MCP gateway** (`/api/mcp`) | A Model Context Protocol server, so AI assistants (Claude, ChatGPT, custom agents) can search, write and review content on the team's behalf. |
 
-### 1. 🤖 Model Context Protocol (MCP) & API Gateway Integration
-- **Serverless MCP Protocol (2025-06-18 standard)**: Built-in native support for external AI Agents (Claude Web, Claude Desktop, Antigravity, Custom Agents) at `/api/mcp`.
-- **OAuth 2.0 PKCE Auto-Discovery (RFC 8414 & RFC 7591)**: Native registration support for Claude.ai custom connectors without manual OAuth configuration.
-- **30+ Specialized MCP Tools**: AI agents can inspect, edit, create, and manage system resources across:
-  - `docs_*`: Section management, dynamic tab manipulation (`docs_add_tab`, `docs_update_tab`), with automatic zero inline-style and `.docs-table` class sanitization.
-  - `tasks_*`: Workflow tasks management (`tasks_unclaim`, `tasks_start_review`, `tasks_add_note`, `tasks_delete`).
-  - `users_*` & `divisions_*`: User blocking, device removal, team management (`divisions_get_members`, `divisions_join`).
-  - `cover_*`: Storage cover image management (`cover_list`, `cover_upload`, `cover_delete`).
-  - `activity_logs` & `system_cleanup_guests`: System maintenance and monitoring.
-
-### 2. 🎛️ Comprehensive Admin Portal (`admin.html`)
-- **Dashboard & Telemetry**: Live system uptime tracker, active member counts, hybrid activity log stream, and contributor leaderboard.
-- **Files & Live HTML Editor**: Built-in CodeMirror code editor with real-time live preview for instant CBT question verification.
-- **Task Management Board**: 5-column Kanban board (`Open`, `In Progress`, `Developed`, `In Review`, `Done`) integrated with Syllabus filters (CBT, OSCE, Video, Summary).
-- **Security & Device Controls**: Role-based access control (Admin, Contributor, Banned), remote device revocation, and guest session cleanup.
-
-### 3. 📖 Modernized Interactive Documentation (`docs.html`)
-- Complete redesign using CSS Design Tokens (`tokens.css`) and responsive glassmorphic cards.
-- **Dynamic Tab Switcher**: Separates **Panduan Umum (General Contributor Guide)** and **MCP & API Gateway Integration Guide**.
-
-### 4. ⚡ Live Study Room Engine (`live.html`)
-- Real-time study sessions, flashcards, live quizzes, and interactive practice pools for exam preparation.
+> Everything is plain HTML, CSS and JavaScript. There is no framework and no bundler; pages load fast because they ship almost nothing.
 
 ---
 
-## 🎯 Mission & Value Proposition
+## ◉ Contents
 
-- 📚 **Preserve Knowledge:** Prevent valuable study materials and past questions from getting lost over time.
-- ⚡ **Interactive CBT Format:** Convert static PDFs/notes into interactive choices with immediate answer verification and explanations.
-- 🤝 **AI-Assisted Content Pipeline ("Vibe Coding"):** Content creators work as Prompt Engineers alongside AI assistants to generate clean HTML question pools rapidly.
-- 🔓 **Open Access:** Completely free and non-profit for all students.
+- [Feature tour](#-feature-tour)
+- [How it works](#-how-it-works)
+- [Content model](#-content-model)
+- [Project structure](#-project-structure)
+- [HTTP API](#-http-api)
+- [MCP & API gateway](#-mcp--api-gateway)
+- [Performance](#-performance)
+- [Design system](#-design-system)
+- [Local development](#-local-development)
+- [Deployment](#-deployment)
+- [Divisions & contribution workflow](#-divisions--contribution-workflow)
+- [License & disclaimer](#-license--disclaimer)
 
 ---
 
-## 📂 Resource Categories
+## ◉ Feature tour
 
-| Category | Description & Format |
+### Study app — `app.html`
+
+- **Coverflow catalog.** Every module appears as a card with its cover art, grouped by semester and block. Far-away cards are hidden from rendering, so the carousel stays smooth with hundreds of modules.
+- **Module viewer.** Modules open in place. Answers, scores and position are saved per module in `localStorage` (`mrc_modstore:<path>`), and survive renames and moves through a path-history map.
+- **Guest pass.** Visitors can preview a limited set of modules without an account.
+- **Mr. / Mrs. persona.** One toggle switches the app's persona and accent; the choice is remembered on the device.
+- **Guided tour.** First-time users get a step-by-step walkthrough of the catalog and the viewer.
+- **GIF reactions.** A built-in GIF picker (Klipy) for the social corners of the app.
+- **Offline-friendly.** A service worker keeps the shell, fonts, covers and recently opened modules available on poor connections.
+
+### Admin portal — `admin.html`
+
+| Tab | What you can do |
 | :--- | :--- |
-| **Soal Tahun Kemarin** | Transformed into interactive HTML CBT choice-based practice pools. |
-| **Praktikum (Practicum)** | Structured lab manuals and question banks formatted as CBT modules. |
-| **Lecture (Materi Kuliah)** | Concise lecture notes and summary question pools. |
-| **Faculty Slides (PPT/PDF)** | Preserved presentation archives and reference docs. |
-| **Live Study Sessions** | Realtime flashcards, practice pools, and live study sessions. |
+| **Dashboard** | Uptime, member counts, a live activity stream, the contributor leaderboard and couple/synergy packages. |
+| **Files** | Browse the content repository as a tree or grid, upload (large files in chunks), rename, move, delete files and folders, and edit HTML in CodeMirror with a live preview. Writes go straight to GitHub. |
+| **Mounts** | Choose which GitHub repository and branch the portal reads and writes (primary and fallback). |
+| **Users** | Roles (admin, contributor, banned), device lists, device blocking and password resets. |
+| **Tasks** | A five-column Kanban board — `Open` → `In Progress` → `Developed` → `In Review` → `Done` — with syllabus filters (CBT, OSCE, video, summary), notes and an audit log per task. |
+| **API keys** | Create and revoke `mrc_…` keys for agents and scripts. |
+| **Docs** | The documentation site, embedded. |
+
+### Documentation — `docs.html`
+
+A tabbed handbook: a general guide, the MCP and API gateway guide, and one tab per division (Management, Development, Review & QA). AI agents can edit it through the `docs_*` tools.
 
 ---
 
-## 🛠️ Architecture & Tech Stack
+## ◉ How it works
 
 ```mermaid
-graph TD
-    A["Student / User"] -->|"Browses CBT & Live Study"| B["Vercel Serverless Frontend"]
-    C["Contributor / Admin"] -->|"Kanban & HTML Editor"| B
-    D["Claude.ai / AI Agents"] -->|"MCP Protocol & OAuth 2.0 PKCE"| E["API Gateway (api/mcp.js)"]
-    E -->|"30+ MCP Tools"| F["Supabase (Database & Storage)"]
-    B --> F
+flowchart LR
+    S["Student"] -->|"/app"| V["Vercel<br/>static pages + 12 functions"]
+    A["Admin / contributor"] -->|"/admin"| V
+    AI["AI assistant<br/>Claude · ChatGPT · agents"] -->|"MCP / OpenAPI<br/>OAuth PKCE or API key"| V
+    V -->|"auth, users, tasks, logs"| SB[("Supabase<br/>Postgres + Auth + Realtime")]
+    V -->|"Git Data API<br/>read & commit"| GH[("GitHub<br/>MR-CAPSULES-CONTENT")]
+    V -.->|"/content/*, /cover/*"| GH
 ```
 
-### Core Technologies
-- **Frontend Layer:** HTML5, CSS3 (Tokens architecture via `tokens.css`, `index-styles.css`, `admin-styles.css`), Vanilla JS, CodeMirror 5.
-- **Backend / API Layer:** Vercel Serverless Functions (`api/mcp.js`, `api/admin.js`, `api/tasks.js`, `api/divisions.js`, etc.).
-- **Database & Storage:** Supabase Database (PostgreSQL) + Supabase Storage (Covers & Content).
-- **AI Infrastructure:** Model Context Protocol (MCP 2025-06-18) + OAuth 2.0 PKCE Auto-Discovery (RFC 8414/7591).
-- **Hosting & CI/CD:** Vercel Platform.
+The code and the content live in **two repositories**:
 
-### 📁 Project Structure
+- **`MR-CAPSULES`** (this repo) — pages, styles, client scripts, serverless functions.
+- **`MR-CAPSULES-CONTENT`** — the modules themselves (`content/…`), cover images (`cover/…`) and the docs page source. The admin portal and the MCP tools write here through the GitHub Git Data API; `/content/*` and `/cover/*` are served from it by Vercel routes.
 
-| Path | Contents |
+Which content repository and branch to use is resolved once per request from the **mount config** (`lib/mount.js`). A write never falls back to a different repository.
+
+The **catalog** (`/api/content`) is built from the content repository's Git tree. It is cached per warm instance and keyed on the tree SHA, so it is rebuilt only when the content actually changes, and it answers with an `ETag`.
+
+---
+
+## ◉ Content model
+
+```
+content/
+└── semester 3/
+    └── 3.3/
+        ├── 3.3 CBT_CBT 1 SAM TAYAD.html
+        ├── 3.3 CBT_SAM DAUF 2.0.html
+        └── …
+cover/
+└── <module cover images>
+```
+
+- **Path:** `content/<semester>/<block>/<file>.html`.
+- **Category and title come from the filename:** everything before the first `_` is the category, everything after is the title. `3.3 CBT_SAM DAUF 2.0.html` → category `3.3 CBT`, title `SAM DAUF 2.0`.
+- Keep category spelling identical inside a block (`2.1 IDENT FISIO`, not `2.1 Ident Fisio`), or the catalog shows two groups.
+- When a module is renamed or moved, add its old path to `MODULE_PATH_HISTORY` in the study app so students keep their saved progress.
+
+---
+
+## ◉ Project structure
+
+```
+MR-CAPSULES/
+├── index.html            Landing page and sign-in
+├── app.html              Study app
+├── admin.html            Admin portal
+├── docs.html             Documentation
+│
+├── tokens.css            Design tokens — colors, fonts, spacing (loaded first)
+├── index-styles.css      Landing + study app styles
+├── app-styles.css        Study app styles
+├── admin-styles.css      Admin portal styles
+├── docs-styles.css       Documentation styles (pruned from the admin sheet)
+│
+├── js/
+│   ├── app/              Study app modules (catalog, coverflow, viewer, auth, guest, tour, …)
+│   └── admin/            Admin modules (core, tree, editor, upload, users, workflow, apikeys, …)
+├── fp.js, telemetry.js   Device fingerprint and telemetry
+├── sw.js                 Service worker
+├── data.js               Committed catalog snapshot (fallback)
+│
+├── api/                  Vercel functions — exactly 12, see below
+├── lib/                  Shared server code (not deployed as functions)
+│   ├── github.js         GitHub REST / Git Data helpers
+│   ├── supabase.js       Supabase client and auth helpers
+│   ├── mount.js          Content repository + branch resolution
+│   ├── activity-log.js   Writes to activity_logs
+│   ├── content-commit.js Atomic multi-file commits
+│   └── mcp/              MCP server: transport, auth, dispatch, validation, catalog
+│       └── tools/        One file per tool group
+│
+├── assets/               Banner and fonts (OffBit, WOFF2 + TTF)
+├── supabase/             SQL migrations (migrations/) and legacy scripts (legacy/)
+├── scripts/              Local servers — not deployed
+├── docs/                 Engineering notes (docs/upgrade-plan.md)
+├── build.js              Build: catalog + allowlisted copy into public/ + minify
+└── vercel.json           Routes, headers, region
+```
+
+> **Rule:** `api/` is capped at **12 files** by Vercel's Hobby plan. Never add a function — extend an existing one with an `action` parameter and a route, or put shared code in `lib/`.
+
+---
+
+## ◉ HTTP API
+
+All functions run on Node.js in the `sin1` region. Most accept an `action` query or body field.
+
+| Function | Public routes | Purpose |
+| :--- | :--- | :--- |
+| `api/content.js` | `/api/content` | Module catalog built from the content repo tree (ETag-cached). |
+| `api/admin.js` | `/api/admin`, `/api/review-tools`, `/api/guest-cleanup` | File operations on the content repo, users, roles, devices, logs. |
+| `api/tasks.js` | `/api/tasks` | Kanban: list, create, claim, submit, review, approve, reject, notes, logs. |
+| `api/divisions.js` | `/api/divisions` | Division membership and WhatsApp links. |
+| `api/contributions.js` | `/api/contributions` | Points, leaderboard, couple/synergy packages. |
+| `api/device.js` | `/api/device/*`, `/api/telemetry` | Device registration, Safari ITP handling, telemetry ingest. |
+| `api/env.js` | `/api/env`, `/api/config`, `/api/uptime` | Public client config and personal uptime. |
+| `api/klipy.js` | `/api/klipy` | GIF search proxy. |
+| `api/mcp.js` | `/api/mcp`, `/api/actions/*`, `/api/upload`, `/.well-known/oauth-protected-resource` | MCP server and REST actions. |
+| `api/openapi.js` | `/api/openapi.json`, `/.well-known/ai-plugin.json` | OpenAPI 3.0.3 schema generated from the MCP tool list. |
+| `api/authorize.js` | `/authorize`, `/register`, `/.well-known/oauth-authorization-server` | OAuth authorization endpoint, dynamic client registration, discovery. |
+| `api/token.js` | `/token` | OAuth token endpoint (PKCE S256, refresh-token rotation). |
+
+---
+
+## ◉ MCP & API gateway
+
+The gateway speaks MCP over **Streamable HTTP** at:
+
+```
+https://mr-capsules.vercel.app/api/mcp
+```
+
+### Authentication
+
+Any one of:
+
+1. **OAuth 2.0 with PKCE** — clients discover everything from `/.well-known/oauth-authorization-server` and register themselves (RFC 8414, RFC 7591, RFC 8707). This is what Claude.ai and ChatGPT connectors use.
+2. **API key** — `Authorization: Bearer mrc_…`, created in **Admin → API Keys**.
+3. **Supabase session JWT** — used by the site's own pages.
+
+### Built for low token cost
+
+| Technique | Effect |
 | :--- | :--- |
-| `index.html`, `app.html`, `admin.html`, `docs.html` | Pages: landing, study app, admin portal, documentation. |
-| `tokens.css`, `index-styles.css`, `admin-styles.css`, `app-styles.css`, `docs-styles.css` | Stylesheets: design tokens first, then per-page styles. |
-| `js/app/`, `js/admin/` | Client modules for the study app and the admin portal. |
-| `api/` | Vercel Serverless Functions (12 files). Vercel's Hobby plan caps the project at 12, so do not add more; extend an existing function or put shared code in `lib/`. |
-| `lib/` | Shared server code imported by `api/` functions. |
-| `sw.js` | Service worker. |
-| `build.js` | Builds the catalog and copies an allowlist of files into `public/`, minifying JS/CSS. Only allowlisted files are published. |
-| `scripts/` | Local development servers (`dev_server.js`, `mock_server.js`). Not deployed. |
-| `supabase/` | Database migrations (`migrations/`) and legacy SQL (`legacy/`). |
-| `docs/` | Project documentation, e.g. `docs/upgrade-plan.md`. |
+| **Role-filtered tool list** | `tools/list` shows only tools the caller may use. A regular member sees about 28 tools instead of 90+. |
+| **Lite profile** — `/api/mcp?profile=lite` | Lists just six tools: `search_tools`, `describe_tool`, `call_tool` and three core read tools. The agent looks up other tools on demand, so the full catalog never enters its context. |
+| **Server instructions** | `initialize` returns a short usage guide, so tool descriptions can stay one or two sentences. |
+| **Annotations** | Every tool carries `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`, so clients can auto-approve safe reads. |
+| **Compact results** | Results are compact JSON; lists and trees are paged (`limit`, default 200) and drop SHAs unless `include_sha: true`. |
+| **Batch tools** | One call instead of many — see below. |
 
----
+### Batch tools
 
-## 🤝 Division & Contribution Workflow
+| Tool | What it does |
+| :--- | :--- |
+| `content_commit` | Upload, rename and delete many files or folders in **one atomic Git commit**. Every op is validated before anything is written; pass `expected_head` to fail safely if someone else committed first. |
+| `content_get_many` | Read up to 20 modules at once, with a per-file `max_chars` cap. |
+| `tasks_create_batch` | Create up to 50 tasks in one call. |
+| `tasks_review_batch` | Start review, approve or reject up to 50 tasks, with a result per task. |
 
-MR-CAPSULES operates through three collaborative divisions:
+### Tool groups
 
-```mermaid
-graph TD
-    subgraph M["1. MANAGEMENT DIVISION"]
-        M1["Assigns tasks & oversees Kanban workflow"]
-    end
-    subgraph D["2. DEVELOPMENT DIVISION"]
-        D1["Creates CBT HTML using Vibe Coding<br/>(AI Prompt Engineering + HTML Editor)"]
-    end
-    subgraph R["3. REVIEW & QA DIVISION"]
-        R1["Verifies answers & moves task to DONE"]
-    end
+| Group | Examples |
+| :--- | :--- |
+| Content | `content_search`, `content_get`, `content_list`, `content_tree`, `content_upload`, `content_rename`, `content_delete`, `cover_*` |
+| Uploads | `upload_init`, `upload_chunk`, `upload_commit`, `upload_status`, `upload_cancel` |
+| Tasks & review | `tasks_*`, `review_*` |
+| People | `users_*`, `divisions_*`, `contributions_*`, `account_manager` |
+| Docs | `docs_get`, `docs_add_section`, `docs_update_section` |
+| DoctorTablet | `doctortablet_*` — a personal medical-notes vault |
+| System | `system_health`, `activity_logs`, `config_*`, `apikeys_*`, `oauth_tokens_*`, `codebase_*`, `mcp_*_tool` |
 
-    M --> D
-    D --> R
-```
+### Connect a client
 
-### 👥 Division Roles
-1. **Division Management (Pengurus):** Assigns tasks on the Kanban board, manages member permissions, broadcasts announcements, and oversees project progress.
-2. **Division Development (Pembuat Konten):** Uses **Vibe Coding** (generating code using AI like Claude / Antigravity) to create CBT question pools and HTML content, placing them in *Developed (Wait for Review)*.
-3. **Division Review & QA (Koreksi):** Inspects live previews in the HTML editor, validates key answers against references, and moves verified tasks to *Done*.
+**Claude.ai / Claude Desktop** — Settings → Connectors → *Add custom connector* → URL `https://mr-capsules.vercel.app/api/mcp` → Connect. Sign-in runs through OAuth automatically.
 
----
+**Claude Code**
 
-## 🔌 Connecting AI Assistants (Claude & ChatGPT Custom GPTs)
-
-You can connect **Claude.ai Web**, **Claude Desktop**, **ChatGPT Custom GPTs**, or **Autonomous Agents** to MR-CAPSULES:
-
-### 🟣 A. Claude.ai Web & Desktop (Streamable HTTP MCP)
-1. Open **Admin Panel** &rarr; **API Keys** tab &rarr; click **+ Generate Key** to create your API key (`mrc_...`).
-2. In **Claude.ai**: Go to `Settings` &rarr; `Connectors` &rarr; `Add Custom Connector`.
-3. Enter Name: `Mr Capsules`, URL: `https://mr-capsules.vercel.app/api/mcp`.
-4. Click **Connect** (OAuth 2.0 PKCE auto-discovery will automatically authorize your agent!).
-
-### 🟢 B. ChatGPT Custom GPTs (OpenAPI 3.0.3 Actions)
-1. In **ChatGPT**: Go to `Explore GPTs` &rarr; `Create / Configure` &rarr; scroll to `Actions` &rarr; click `Create new action`.
-2. Click **Import from URL** and enter OpenAPI Schema URL:
-   - **Essential Preset (~24 Tools, Recommended for OpenAI 30-Limit):** `https://mr-capsules.vercel.app/api/openapi.json`
-   - **DoctorTablet Medical Vault (8 Tools):** `https://mr-capsules.vercel.app/api/openapi.json?category=doctortablet`
-   - **Content & File Storage (12 Tools):** `https://mr-capsules.vercel.app/api/openapi.json?category=content`
-   - **Tasks & Kanban (14 Tools):** `https://mr-capsules.vercel.app/api/openapi.json?category=tasks`
-3. Set **Authentication**:
-   - **API Key (Bearer):** Paste your `mrc_...` key.
-   - **OAuth 2.0:** Auth URL `https://mr-capsules.vercel.app/authorize`, Token URL `https://mr-capsules.vercel.app/token`, Scope `mcp`.
-4. Set **Privacy Policy URL:** `https://mr-capsules.vercel.app/docs#privacy`.
-
----
-
-## 💻 Local Development Setup
-
-### Prerequisites
-- Node.js (v18+)
-- npm
-
-### Installation
 ```bash
-# Clone the repository
+claude mcp add --transport http mr-capsules https://mr-capsules.vercel.app/api/mcp
+```
+
+**ChatGPT custom GPT (Actions)** — *Create new action* → *Import from URL*:
+
+| Preset | Schema URL |
+| :--- | :--- |
+| Essentials (fits the 30-action limit) | `https://mr-capsules.vercel.app/api/openapi.json` |
+| Content & files | `https://mr-capsules.vercel.app/api/openapi.json?category=content` |
+| Tasks & Kanban | `https://mr-capsules.vercel.app/api/openapi.json?category=tasks` |
+| DoctorTablet | `https://mr-capsules.vercel.app/api/openapi.json?category=doctortablet` |
+
+Authentication: either **API key (Bearer)** with your `mrc_…` key, or **OAuth** with authorization URL `/authorize`, token URL `/token`, scope `mcp`. Privacy policy URL: `https://mr-capsules.vercel.app/privacy`.
+
+---
+
+## ◉ Performance
+
+Lighthouse scores 96–99 on the landing and docs pages, with zero layout shift.
+
+| Layer | What we do |
+| :--- | :--- |
+| **Build** | `build.js` copies only allowlisted files into `public/` and minifies every JS and CSS file with esbuild (about 30% smaller). |
+| **Fonts** | OffBit is served as WOFF2, preloaded, with a metric-matched local fallback so text never jumps. |
+| **Service worker** | Pages: network-first with a cached fallback. Same-origin JS/CSS: network-first, so a deploy is picked up immediately. Images and fonts: stale-while-revalidate. CDN libraries: cache-first. Covers: cache-first, capped at 80 entries. Modules: network-first with offline fallback. API calls and auth are never cached. |
+| **HTTP headers** | Fonts are `immutable` for a year; assets and icons are cached for a day with a week of `stale-while-revalidate`; `sw.js` is `no-cache`. Security headers (HSTS, `nosniff`, `SAMEORIGIN`, referrer policy) on every response. |
+| **Rendering** | Coverflow cards far from the center use `visibility: hidden`; heavy admin views render lazily; the docs iframe loads only when its tab opens. |
+| **Database** | Indexed activity logs, a nightly retention job and a nightly OAuth-client prune (Supabase `pg_cron`). |
+
+---
+
+## ◉ Design system
+
+The look is deliberately small and consistent: two greens, two blues, one dot-matrix typeface.
+
+| Token | Value | Used for |
+| :--- | :--- | :--- |
+| `--c1` | `#DCF4A2` Creamy Avocado | Page background |
+| `--c2` | `#C7E885` Deep Avocado | Panels, cards, raised surfaces |
+| `--c3` | `#0055A4` French Blue | Text, borders, icons |
+| `--c4` | `#003870` Deep French Blue | Active state, badges, danger |
+
+- **Typeface:** *OffBit Dot* / *OffBit Dot Bold* for display text, OffBit for UI text.
+- **Shapes:** thin French-blue outlines, rounded corners, pill-shaped tags, uppercase tracked labels, bracketed text links — `[ READ DOCS ]`.
+- **Rules for contributors:** use tokens from `tokens.css`, never raw colors; put styles in the page stylesheet, not in `style=""` attributes (inline styles are reserved for states toggled by JavaScript).
+
+---
+
+## ◉ Local development
+
+**Requirements:** Node.js 22 or newer, npm.
+
+```bash
 git clone https://github.com/alchemist4real/MR-CAPSULES.git
 cd MR-CAPSULES
-
-# Install dependencies
 npm install
 
-# Run static build script
-npm run build
+npm run dev        # full local server on http://localhost:3000 — pages + API functions
+npm run build      # produce public/ exactly as Vercel will serve it
 ```
+
+`npm run dev` serves `/`, `/app`, `/docs` and `/admin`, and runs the real `api/` handlers with the same routes as `vercel.json`. `npm run dev:mock` starts a minimal server for the contributions API only.
+
+### Environment variables
+
+Put these in `.env.local` (never commit it). Only the names are listed here.
+
+| Variable | Needed for |
+| :--- | :--- |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Database, auth, server-side queries |
+| `GITHUB_TOKEN` | Reading and committing to the content repository |
+| `GITHUB_OWNER`, `GITHUB_CONTENT_OWNER`, `GITHUB_CONTENT_REPO` | Which repositories to use (defaults exist) |
+| `SUPERADMIN_EMAIL` | The one account with full rights; when unset, nobody is superadmin |
+| `KLIPY_API_KEY` | GIF search |
+| `IP_HASH_SALT` | Hashing IPs in telemetry |
+| `MCP_TOOL_SIGNING_SECRET` | Signing custom MCP tool definitions |
+| `DOCTORTABLET_API_URL` | DoctorTablet tools |
+| `CONTENT_CDN` | Optional CDN base for module files |
 
 ---
 
-## ⚠️ Disclaimer
+## ◉ Deployment
 
-MR-CAPSULES is an independent, non-profit educational initiative. All materials are provided strictly for educational purposes. Ownership of lecture content and slides remains with respective authors, lecturers, and academic institutions.
+- **Vercel**, Hobby plan, region `sin1`. Every push to `main` deploys to production.
+- Build command `npm run build`, output directory `public/`.
+- Routes, headers and clean URLs live in `vercel.json`. Header rules are written as `continue: true` routes, because a `routes` array makes Vercel ignore the top-level `headers` key.
+- Database changes go in `supabase/migrations/` and are applied to the Supabase project before the code that needs them ships.
 
-If any material violates copyright or institutional policies, maintainers will review and take down the content upon valid request.
+---
+
+## ◉ Divisions & contribution workflow
+
+```mermaid
+flowchart LR
+    M["Management<br/>plans & assigns"] --> D["Development<br/>builds the module"] --> R["Review & QA<br/>checks every answer"] --> X(("Done"))
+    R -. "rejected with notes" .-> D
+```
+
+1. **Management (Pengurus)** creates tasks on the Kanban board, assigns them, manages members and announcements.
+2. **Development (Pembuat Konten)** builds CBT modules with AI-assisted “vibe coding” — prompting Claude or another assistant, then polishing the HTML in the admin editor — and moves the task to *Developed*.
+3. **Review & QA (Koreksi)** opens the live preview, checks each answer against the source, and approves (→ *Done*) or rejects with notes.
+
+Contributors earn points for uploads and for tasks that reach *Done*; they appear on the dashboard leaderboard. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide.
+
+---
+
+## ◉ License & disclaimer
+
+The platform code is released under the **Educational Non-Profit License (CC BY-NC 4.0)** — see [LICENSE](LICENSE).
+
+Mr. Capsules is an independent student initiative. Study materials are shared for education only; lecture content and slides remain the property of their authors, lecturers and institutions. If any material should not be here, contact the maintainers and it will be reviewed and taken down.
 
 ---
 
 <p align="center">
-  <sub>Preserving knowledge • Sharing opportunities • Empowering students</sub><br>
-  <b>MR-CAPSULES • Since August 2025</b>
+  <img src="logo.svg" alt="" width="56"><br>
+  <sub>PRESERVING KNOWLEDGE&nbsp;&nbsp;•&nbsp;&nbsp;SHARING OPPORTUNITIES&nbsp;&nbsp;•&nbsp;&nbsp;EMPOWERING STUDENTS</sub><br>
+  <b>MR. CAPSULES · SINCE AUGUST 2025</b>
 </p>
