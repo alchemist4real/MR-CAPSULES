@@ -159,72 +159,45 @@
   </div>
 </div>
 
-<!-- Loaded async (preloaded above): log in, sign up and guest pass use plain fetch below and never
-     wait for it. It is only used to detect an existing session and to verify email-link codes. -->
-<script async id="supabaseLib" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<!-- Loaded async (preloaded above) so the buttons work as soon as the page shows. Supabase's own
+     library does every log in / sign up and keeps the session; this page never stores it itself. -->
+<script async id="supabaseLib" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" onerror="window.__supabaseLibFailed = true"></script>
 <script>
 (function() {
   const SUPABASE_URL = 'https://hdhvrlkizorscvehttzd.supabase.co';
   const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhkaHZybGtpem9yc2N2ZWh0dHpkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyNjMwNzIsImV4cCI6MjA5MjgzOTA3Mn0.m6L3oEVAfyp2TjYmBCfDRo_30rdsWLEsGVZzRZIy3MU';
-  // Same key supabase-js uses, so /app picks up a session saved here.
+  // Key supabase-js keeps the session under (only read here, to clear it if the library never loads).
   const SESSION_KEY = 'sb-' + new URL(SUPABASE_URL).hostname.split('.')[0] + '-auth-token';
+  const LIB_TIMEOUT_MS = 15000;
 
   let supabase = null;
-  // Runs cb with the supabase-js client once the async script has loaded (never if it fails to load).
-  function withSupabase(cb) {
-    if (supabase) { cb(supabase); return; }
-    const init = () => {
-      if (!supabase && window.supabase && typeof window.supabase.createClient === 'function') {
-        supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-        window.supabaseClient = supabase;
-      }
-      if (supabase) cb(supabase);
-    };
-    if (window.supabase) { init(); return; }
-    const tag = document.getElementById('supabaseLib');
-    if (tag) tag.addEventListener('load', init, { once: true });
+  let supabaseReady = null;
+  function createClientIfLoaded() {
+    if (!supabase && window.supabase && typeof window.supabase.createClient === 'function') {
+      supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      window.supabaseClient = supabase;
+    }
+    return supabase;
   }
-
-  // ── Native auth: fetch to the Supabase Auth REST API (no library needed) ──
-  async function authRequest(path, body, accessToken) {
-    let res;
-    try {
-      res = await fetch(SUPABASE_URL + '/auth/v1' + path, {
-        method: 'POST',
-        headers: {
-          'apikey': SUPABASE_KEY,
-          'Authorization': 'Bearer ' + (accessToken || SUPABASE_KEY),
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(body || {})
+  // Resolves with the supabase-js client once its async script has loaded; rejects with a short,
+  // readable message if it fails to load, so a button never silently does nothing.
+  function getSupabase() {
+    if (createClientIfLoaded()) return Promise.resolve(supabase);
+    if (!supabaseReady) {
+      supabaseReady = new Promise((resolve, reject) => {
+        const fail = () => { supabaseReady = null; reject(new Error('Could not load login. Check your internet and refresh the page.')); };
+        if (window.__supabaseLibFailed) { fail(); return; }
+        const tag = document.getElementById('supabaseLib');
+        const timer = setTimeout(fail, LIB_TIMEOUT_MS);
+        tag.addEventListener('load', () => { clearTimeout(timer); createClientIfLoaded() ? resolve(supabase) : fail(); }, { once: true });
+        tag.addEventListener('error', () => { clearTimeout(timer); fail(); }, { once: true });
       });
-    } catch (e) {
-      throw new Error('No connection. Try again.');
     }
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.msg || data.error_description || data.message || data.error || ('REQUEST FAILED (' + res.status + ')'));
-    }
-    return data;
+    return supabaseReady;
   }
-
-  function saveSession(session) {
-    if (!session.expires_at && session.expires_in) {
-      session.expires_at = Math.floor(Date.now() / 1000) + session.expires_in;
-    }
-    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  }
-
-  function signInWithPassword(email, password) {
-    return authRequest('/token?grant_type=password', { email, password });
-  }
-
-  // Resolves to a session when the account is usable right away (auto-confirm on), otherwise null.
-  async function signUpWithPassword(email, password, metadata) {
-    const data = await authRequest('/signup', { email, password, data: metadata });
-    if (data.access_token) return data;
-    if (data.identities && data.identities.length === 0) throw new Error('Email already in use. Please log in.');
-    return null;
+  // Runs cb with the client once loaded; does nothing if the library never loads.
+  function withSupabase(cb) {
+    getSupabase().then(cb, () => {});
   }
 
   // Elements
@@ -363,18 +336,23 @@
       setBusy(btn, isSignUp ? 'SIGNING UP...' : '...');
       clearAuthMsg();
       try {
-        let session;
+        const sb = await getSupabase();
+        let result;
         if (isSignUp) {
           const defaultUsername = email.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase();
-          session = await signUpWithPassword(email, password, { username: defaultUsername });
-          if (!session) {
-            showAuthMsg('Account made. Ask the admin to turn it on.', false);
-            return;
-          }
+          result = await sb.auth.signUp({ email, password, options: { data: { username: defaultUsername } } });
         } else {
-          session = await signInWithPassword(email, password);
+          result = await sb.auth.signInWithPassword({ email, password });
         }
-        saveSession(session);
+        const { data, error } = result;
+        if (error) throw error;
+        if (isSignUp && data.user && data.user.identities && data.user.identities.length === 0) {
+          throw new Error('Email already in use. Please log in.');
+        }
+        if (!data.session) {
+          showAuthMsg('Account made. Ask the admin to turn it on.', false);
+          return;
+        }
         window.location.href = '/app';
       } catch (err) {
         let text = err.message || (isSignUp ? 'Registration error occurred' : 'Login error occurred');
@@ -402,17 +380,24 @@
         const email = `guest_${Date.now()}_${randomId}@mrcapsules.com`;
         // Unique random password per guest (a shared password let anyone log into any guest account)
         const password = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('') + 'Aa1!';
-        const session = await signUpWithPassword(email, password, {
-          username: 'Guest_' + randomId,
-          division_selected: true,
-          tour_completed: true,
-          is_guest: true
+        const sb = await getSupabase();
+        const { data, error } = await sb.auth.signUp({
+          email,
+          password,
+          options: {
+            data: {
+              username: 'Guest_' + randomId,
+              division_selected: true,
+              tour_completed: true,
+              is_guest: true
+            }
+          }
         });
-        if (!session) {
+        if (error) throw error;
+        if (!data.session) {
           showAuthMsg('Guest Mode requires auto-confirm. Contact admin.', true);
           return;
         }
-        saveSession(session);
 
         // Guests are read-only: they are not placed in any division.
         try {
@@ -483,19 +468,17 @@
     }
   }
 
-  // Revokes the session server-side when possible, and always clears it locally.
+  // Signs out through supabase-js. If the library never loaded, just forgets the local session.
   async function signOutLocal() {
-    let token = null;
-    try { token = (JSON.parse(localStorage.getItem(SESSION_KEY) || 'null') || {}).access_token; } catch(e) {}
-    if (supabase) {
-      try { await supabase.auth.signOut(); } catch(e) {}
-    } else if (token) {
-      try { await authRequest('/logout', {}, token); } catch(e) {}
-    }
     try {
-      localStorage.removeItem(SESSION_KEY);
-      localStorage.removeItem(SESSION_KEY + '-user');
-    } catch(e) {}
+      const sb = await getSupabase();
+      await sb.auth.signOut();
+    } catch (e) {
+      try {
+        localStorage.removeItem(SESSION_KEY);
+        localStorage.removeItem(SESSION_KEY + '-user');
+      } catch (e2) {}
+    }
   }
 
   async function handleSignOut() {
