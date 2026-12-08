@@ -36,7 +36,7 @@ function walkDir(dir, fileList = []) {
 
 // Everything in public/ is served to the world, so copy only what the site
 // itself needs (an allowlist), never docs, SQL, dev scripts or package files.
-const PUBLIC_DIRS = new Set(['assets']);
+const PUBLIC_DIRS = new Set(['assets', 'js']);
 const PUBLIC_EXTENSIONS = new Set(['.html', '.css', '.js', '.png', '.svg', '.ico', '.webp', '.jpg', '.jpeg', '.woff2', '.ttf']);
 const PRIVATE_FILES = new Set(['build.js', 'dev_server.js', 'mock_server.js']);
 
@@ -82,14 +82,24 @@ async function minifyPublicAssetsUnchecked(publicDir) {
   let bytesAfter = 0;
   let minifiedCount = 0;
 
-  const entries = fs.readdirSync(publicDir, { withFileTypes: true });
-  for (const entry of entries) {
-    const file = entry.name;
+  // Top-level files plus the client modules under js/ (assets/ holds no code).
+  const targets = fs.readdirSync(publicDir, { withFileTypes: true })
+    .filter(e => e.isFile()).map(e => e.name);
+  const jsDir = path.join(publicDir, 'js');
+  if (fs.existsSync(jsDir)) {
+    const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).forEach(e => {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) walk(full); else targets.push(path.relative(publicDir, full));
+    });
+    walk(jsDir);
+  }
+  for (const rel of targets) {
+    const file = path.basename(rel);
     const ext = path.extname(file);
-    if (!entry.isFile() || (ext !== '.js' && ext !== '.css')) continue;
+    if (ext !== '.js' && ext !== '.css') continue;
     if (/\.min\.(js|css)$/.test(file) || MINIFY_SKIP_FILES.has(file)) continue;
 
-    const filePath = path.join(publicDir, file);
+    const filePath = path.join(publicDir, rel);
     const source = fs.readFileSync(filePath, 'utf8');
     try {
       const result = await esbuild.transform(source, {
