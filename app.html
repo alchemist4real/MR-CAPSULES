@@ -1785,14 +1785,34 @@ document.getElementById('btnIframeFullscreen').addEventListener('click', () => {
 const MODSTORE_SENSITIVE = /^sb-|supabase|auth|token|password|secret|^mrc_modstore:/i;
 const MODSTORE_MAX_BYTES = 1024 * 1024;
 
+// Earlier paths of modules that were moved or renamed (newest name -> older names).
+// 2026-12-08: block 3.3 left a stray ".gitkeep/" folder; SAM files and one 2.1
+// file were renamed so they join their block's category.
+const MODULE_PATH_HISTORY = {
+  'content/semester 3/3.3/3.3 CBT_SAM DAUF 2.0.html': ['content/semester 3/3.3/SAM_DAUF_2.0.html', 'content/semester 3/3.3/.gitkeep/SAM_DAUF_2.0.html'],
+  'content/semester 3/3.3/3.3 CBT_SAM TAYAD 2.0.html': ['content/semester 3/3.3/SAM_TAYAD_2.0.html', 'content/semester 3/3.3/.gitkeep/SAM_TAYAD_2.0.html'],
+  'content/semester 2/2.1/2.1 IDENT FISIO_Praktikum 1.html': ['content/semester 2/2.1/2.1 Ident Fisio_Praktikum 1.html']
+};
+
+function legacyModuleStore(ns) {
+  const prefix = 'mrc_modstore:';
+  const path = ns.slice(prefix.length);
+  const olds = (MODULE_PATH_HISTORY[path] || []).slice();
+  const gitkeep = path.replace(/\/([^/]+)$/, '/.gitkeep/$1');
+  if (gitkeep !== path) olds.push(gitkeep);
+  for (const old of olds) {
+    const v = localStorage.getItem(prefix + old);
+    if (v) return v;
+  }
+  return null;
+}
+
 function loadModuleStore(ns, htmlText) {
   try {
     const existing = localStorage.getItem(ns);
     if (existing) return JSON.parse(existing) || {};
-    // Modules that used to sit in a stray ".gitkeep/" folder were moved up one
-    // level on 2026-12-08; carry their saved progress over from the old path.
-    const legacyNs = ns.replace(/\/([^/]+)$/, '/.gitkeep/$1');
-    const legacy = legacyNs !== ns ? localStorage.getItem(legacyNs) : null;
+    // Renamed or moved modules: carry saved progress over from an earlier path.
+    const legacy = legacyModuleStore(ns);
     if (legacy) { localStorage.setItem(ns, legacy); return JSON.parse(legacy) || {}; }
   } catch (e) { return {}; }
   // First open since sandboxing: carry over progress the module saved on the app
