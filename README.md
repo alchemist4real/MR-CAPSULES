@@ -122,7 +122,7 @@ cover/
 - **Path:** `content/<semester>/<block>/<file>.html`.
 - **Category and title come from the filename:** everything before the first `_` is the category, everything after is the title. `3.3 CBT_SAM DAUF 2.0.html` → category `3.3 CBT`, title `SAM DAUF 2.0`.
 - Keep category spelling identical inside a block (`2.1 IDENT FISIO`, not `2.1 Ident Fisio`), or the catalog shows two groups.
-- When a module is renamed or moved, add its old path to `MODULE_PATH_HISTORY` in the study app so students keep their saved progress.
+- When a module is renamed or moved, add its old path to `MODULE_PATH_HISTORY` in `js/app/viewer.js` so students keep their saved progress.
 
 ---
 
