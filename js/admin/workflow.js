@@ -233,7 +233,9 @@ async function loadTasks() {
     const cols = ['open', 'in_progress', 'developed', 'in_review', 'done'];
     cols.forEach(c => {
         const el = document.querySelector(`#col-${c} .kanban-task-list`);
-        if (el) el.innerHTML = '<div style="padding:24px; text-align:center; color:var(--text-muted);">Loading... <div style="display:inline-block; width:16px; height:16px; border:2px solid var(--border-light); border-radius:50%; border-top-color:var(--text-main); animation:spin 1s ease-in-out infinite; margin-left:8px; vertical-align:middle;"></div></div>';
+        if (el) el.innerHTML = window.MxLoader
+          ? '<div class="mxl-inline">' + MxLoader.markup('mxl-sm') + '<div class="mxl-status">LOADING…</div></div>'
+          : '<div class="mxl-inline"><div class="mxl-status">LOADING…</div></div>';
     });
     const res = await apiCall('tasks', { action: 'list_tasks' });
     if(res.success) {
@@ -693,7 +695,7 @@ function openTaskModal(task) {
 
 window.loadTaskLogs = async function(taskId) {
     const container = document.getElementById('taskLogsContainer_' + taskId);
-    container.innerHTML = '<div style="text-align:center; color:var(--text-muted); font-size:13px; padding:12px;">Loading logs...</div>';
+    container.innerHTML = '<div style="text-align:center; color:var(--text-muted); font-size:13px; padding:12px;">LOADING LOGS…</div>';
     const res = await apiCall('tasks', { action: 'get_task_logs', task_id: taskId });
     if(res.success) {
         if(res.logs.length === 0) {
@@ -1082,7 +1084,7 @@ window.promptAddMember = async function(divId) {
     if (selectRole) selectRole.value = 'member';
     if (showAllCheckbox) showAllCheckbox.checked = false;
 
-    selectUser.innerHTML = '<option value="">Loading unassigned users...</option>';
+    selectUser.innerHTML = '<option value="">LOADING USERS…</option>';
     if (window.ModalManager) window.ModalManager.open(modal);
     else modal.classList.add('active');
 

@@ -71,7 +71,7 @@
           cdnProvider: document.getElementById('mountCdnProvider')?.value || 'jsdelivr'
         };
         btnSaveMount.disabled = true;
-        btnSaveMount.textContent = 'Saving...';
+        btnSaveMount.textContent = 'SAVING…';
         try {
           const res = await adminAction('update_mount_config', { config: payload });
           if (res.success) {

@@ -18,7 +18,9 @@
       const userBrowser = document.getElementById('userBrowser');
       // Only show full loading spinner if cache is completely empty (first cold load)
       if (!window.allUsersCache || window.allUsersCache.length === 0) {
-        userBrowser.innerHTML = '<div style="padding:48px; color:var(--text-muted); text-align:center; font-size:18px;">Loading users... <div style="display:inline-block; width:20px; height:20px; border:3px solid var(--border-light); border-radius:50%; border-top-color:var(--text-main); animation:spin 1s ease-in-out infinite; margin-left:10px; vertical-align:middle;"></div></div>';
+        userBrowser.innerHTML = window.MxLoader
+          ? '<div class="mxl-inline">' + MxLoader.markup('mxl-sm') + '<div class="mxl-status">LOADING USERS…</div></div>'
+          : '<div class="mxl-inline"><div class="mxl-status">LOADING USERS…</div></div>';
       }
 
       // Use cached banned devices to avoid redundant API calls on every loadUsers

@@ -22,14 +22,14 @@
             return;
           }
           if (errEl) errEl.style.display = 'none';
-          if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Signing in...'; }
+          if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'LOGGING IN…'; }
           try {
             const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
             if (error) throw error;
             if (data && data.session) {
               loginForm.style.display = 'none';
               if (spinner) spinner.style.display = '';
-              if (authMsg) { authMsg.style.display = ''; authMsg.textContent = 'Verifying permissions...'; }
+              if (authMsg) { authMsg.style.display = ''; authMsg.textContent = 'CHECKING ACCESS…'; }
               await verifyAdmin(data.session);
             }
           } catch (err) {

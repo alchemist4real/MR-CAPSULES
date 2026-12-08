@@ -38,12 +38,12 @@ async function openFile(path, name, index = -1) {
   currentViewerIndex = index;
   updateNextFileButton();
 
-  // Show themed retro module loader
+  // Show the module loader (3D logo, the module's name, progress)
   const iframeLoader = document.getElementById('iframeLoader');
   if (iframeLoader) iframeLoader.classList.remove('hidden');
   const modTitle = document.getElementById('loaderModuleName');
   if (modTitle) modTitle.textContent = name.toUpperCase();
-  setIframeProgress(22, 'CONNECTING TO CONTENT ROUTE...');
+  setIframeProgress(15, 'OPENING…');
 
   // Reset frame with matching Creamy Avocado & French Blue fallback
   viewerFrame.src = 'about:blank';
@@ -119,10 +119,8 @@ async function openFile(path, name, index = -1) {
 </head>
 <body>
   <div class="box">
-    <div class="badge">MR. CAPSULES // VIEWER</div>
-    <div class="title">MEMUAT MODUL PEMBELAJARAN...</div>
+    <div class="title">LOADING…</div>
     <div class="bar"><div class="fill"></div></div>
-    <div class="sub">STREAMING DATA DARI CDN EDGE...</div>
   </div>
 </body>
 </html>`;
@@ -162,7 +160,7 @@ async function openFile(path, name, index = -1) {
     let successfulUrl = null;
     let lastErr = null;
 
-    setIframeProgress(48, 'FETCHING ASSET DARI GLOBAL CDN...');
+    setIframeProgress(45, 'LOADING…');
 
     for (const target of urlsToTry) {
       try {
@@ -192,7 +190,7 @@ async function openFile(path, name, index = -1) {
       throw new Error(`Gagal memuat modul: ${lastErr ? lastErr.message : 'File tidak ditemukan di CDN maupun GitHub'}`);
     }
 
-    setIframeProgress(86, 'DECRYPTING & RENDERING VIEW...');
+    setIframeProgress(85, 'PREPARING…');
 
     // Determine base URL directory for resolving relative images and styles inside iframe
     let baseHref = '';
@@ -210,7 +208,7 @@ async function openFile(path, name, index = -1) {
       }
     }
 
-    setIframeProgress(100, 'PROTOKOL SELESAI // DOKUMEN AKTIF');
+    setIframeProgress(100, 'READY');
     
     const hideLoader = () => {
       if (iframeLoader) iframeLoader.classList.add('hidden');
@@ -295,10 +293,10 @@ async function openFile(path, name, index = -1) {
 </head>
 <body>
   <div class="card">
-    <div class="badge">PROTOCOL ALERT // ASSET NOT FOUND</div>
-    <h2>GAGAL MEMUAT MODUL</h2>
+    <div class="badge">NOT FOUND</div>
+    <h2>COULDN'T OPEN THIS MODULE</h2>
     <p>${err.message}</p>
-    <button class="btn" onclick="location.reload()">Coba Muat Ulang</button>
+    <button class="btn" onclick="location.reload()">TRY AGAIN</button>
   </div>
 </body>
 </html>`;
@@ -320,10 +318,14 @@ function updateNextFileButton() {
   }
   
   if (nextIndex !== -1) {
-    btnNext.style.display = 'flex';
-    let t = catalog[nextIndex].title;
-    if (t.length > 25) t = t.substring(0, 22) + '...';
-    btnNext.innerHTML = '<span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width: 120px; display:inline-block;">NEXT: ' + t + '</span> <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-left:4px; flex-shrink:0;" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>';
+    btnNext.style.display = '';
+    const t = catalog[nextIndex].title;
+    // label and title are clipped by CSS (ellipsis); on phones only NEXT and the arrow show
+    btnNext.innerHTML = '<span class="vb-next-label">NEXT</span><span class="vb-next-title"></span>' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>';
+    btnNext.querySelector('.vb-next-title').textContent = t;
+    btnNext.title = 'Next: ' + t;
+    btnNext.setAttribute('aria-label', 'Next module: ' + t);
     btnNext.onclick = () => {
       diveIn(nextIndex);
     };

@@ -101,7 +101,7 @@ function buildCoverflow(startIndex) {
       introCoverflow();
       info();
     } else {
-      cf.innerHTML = '<div class="cf-empty">No content here yet</div>';
+      cf.innerHTML = '<div class="cf-empty">NOTHING HERE YET</div>';
     }
   };
   buildChunk();

@@ -376,7 +376,7 @@
 
     var expiresInDays = (expirySelect && expirySelect.value) ? parseInt(expirySelect.value, 10) : null;
 
-    if (btn) { btn.disabled = true; btn.textContent = 'Membuat Kunci...'; }
+    if (btn) { btn.disabled = true; btn.textContent = 'CREATING…'; }
 
     try {
       var result = await mcpCall('apikeys_create', { name: name, expires_in_days: expiresInDays });

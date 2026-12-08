@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Mr. Capsules — Open Source Learning Center</title>
 <meta name="description" content="An open-source academic repository preserving medical lectures, practicum manuals, and past exam question banks into interactive CBT pools and searchable modules.">
 <script>
@@ -15,8 +15,10 @@
 <link rel="preload" href="/assets/fonts/OffBit-DotBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" as="script">
 <link rel="preload" href="/assets/fonts/OffBit-Dot.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/tokens.css?v=2.0">
-<link rel="stylesheet" href="/index-styles.css?v=3.8">
+<link rel="stylesheet" href="/tokens.css?v=2.3">
+<link rel="stylesheet" href="/index-styles.css?v=4.0">
+<link rel="stylesheet" href="/loader.css?v=1">
+<script src="/js/app/loader.js?v=1"></script>
 <script type="speculationrules">
 {"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/api/*"}},{"not":{"href_matches":"/authorize*"}},{"not":{"href_matches":"/token*"}},{"not":{"href_matches":"/register*"}},{"not":{"href_matches":"/*\\?*logout*"}},{"not":{"selector_matches":".no-prefetch, [target=_blank]"}}]},"eagerness":"moderate"}]}
 </script>
@@ -31,7 +33,8 @@
   <div class="auth-container">
     <!-- Brand: logo + title on the page's vertical axis -->
     <div class="auth-brand-left">
-      <img src="/logo.svg" alt="Mr. Capsules Logo" width="116" height="98">
+      <div data-mxl="" role="img" aria-label="Mr. Capsules"></div>
+      <script>MxLoader.hydrate(document.querySelector('.auth-brand-left'));</script>
       <h1 class="auth-brand-title">Mr. Capsules</h1>
     </div>
 
@@ -172,9 +175,8 @@
     const hasActiveSession = Object.keys(localStorage).some(k => k.startsWith('sb-') && k.endsWith('-auth-token') && localStorage.getItem(k));
     if (hasActiveSession && !isLoggingOut && !isAuthRequired) {
       if (authForm) authForm.style.display = 'none';
-      if (authBoxTitle) authBoxTitle.textContent = 'OPENING...';
-      if (authBoxSubtitle) authBoxSubtitle.textContent = 'REDIRECTING TO STUDY CENTER';
-      window.location.replace('/app');
+      if (authBoxTitle) authBoxTitle.textContent = 'OPENING…';
+      MxLoader.go('/app', true);
     }
   } catch(e) {}
 
@@ -255,7 +257,7 @@
         return;
       }
 
-      btnSignIn.textContent = '...';
+      btnSignIn.textContent = 'LOGGING IN…';
       btnSignIn.disabled = true;
       clearAuthMsg();
 
@@ -264,7 +266,7 @@
         if (error) {
           showAuthMsg(error.message, true);
         } else if (data.session) {
-          window.location.href = '/app';
+          MxLoader.go('/app');
         }
       } catch (err) {
         showAuthMsg(err.message || 'Login error occurred', true);
@@ -281,7 +283,7 @@
       if (!supabase) return;
       if (authPassword) authPassword.setAttribute('autocomplete', 'new-password');
       if (!isSignupAllowed) {
-        showAuthMsg('Public registration is restricted. Opening admin contact...', false);
+        showAuthMsg('Sign up is closed. Opening the admin contact…', false);
         openContactModal('request_access');
         return;
       }
@@ -302,7 +304,7 @@
         return;
       }
 
-      btnSignUp.textContent = 'SIGNING UP...';
+      btnSignUp.textContent = 'SIGNING UP…';
       btnSignUp.disabled = true;
       clearAuthMsg();
 
@@ -321,7 +323,7 @@
         } else if (data.user && data.user.identities && data.user.identities.length === 0) {
           showAuthMsg('Email already in use. Please log in.', true);
         } else if (data.session) {
-          window.location.href = '/app';
+          MxLoader.go('/app');
         } else {
           showAuthMsg('Success! Please check your email for a confirmation link.', false);
         }
@@ -350,7 +352,7 @@
   if (btnGuest) {
     btnGuest.addEventListener('click', async () => {
       if (!supabase) return;
-      btnGuest.textContent = 'LOADING...';
+      btnGuest.textContent = 'LOADING…';
       btnGuest.disabled = true;
       clearAuthMsg();
 
@@ -407,7 +409,7 @@
           localStorage.setItem('mr_guest_expiry', Date.now() + 15 * 60 * 1000);
         } catch(e) {}
 
-        window.location.href = '/app';
+        MxLoader.go('/app');
       } catch (err) {
         showAuthMsg(err.message || 'Error generating guest pass', true);
         btnGuest.textContent = 'TRY AS GUEST';
@@ -435,7 +437,7 @@
 
       // If user has an active session and isn't logging out or explicitly bouncing, enter directly
       if (!urlParams.get('auth')) {
-        window.location.replace('/app');
+        MxLoader.go('/app', true);
         return;
       }
 
@@ -473,7 +475,7 @@
   async function handleSignOut() {
     if (!supabase) return;
     if (btnLogoutSession) {
-      btnLogoutSession.textContent = '...';
+      btnLogoutSession.textContent = 'LOGGING OUT…';
       btnLogoutSession.disabled = true;
     }
     try {
@@ -626,7 +628,7 @@
         return;
       }
 
-      btnSendResetLink.textContent = 'SENDING...';
+      btnSendResetLink.textContent = 'SENDING…';
       btnSendResetLink.disabled = true;
 
       try {
@@ -682,21 +684,21 @@
     }
 
     if (authCode && supabase) {
-      showAuthMsg('VERIFYING ACTIVATION CODE...', false);
+      showAuthMsg('CHECKING…', false);
       supabase.auth.exchangeCodeForSession(authCode).then(({ data, error }) => {
         if (error) {
           showAuthMsg('CONFIRMATION LINK EXPIRED OR INVALID.', true);
         } else {
-          window.location.href = '/app';
+          MxLoader.go('/app');
         }
       });
     } else if (tokenHash && authType && supabase) {
-      showAuthMsg('VERIFYING ACTIVATION TOKEN...', false);
+      showAuthMsg('CHECKING…', false);
       supabase.auth.verifyOtp({ token_hash: tokenHash, type: authType }).then(({ error }) => {
         if (error) {
           showAuthMsg('ACTIVATION LINK EXPIRED OR INVALID.', true);
         } else {
-          window.location.href = '/app';
+          MxLoader.go('/app');
         }
       });
     }

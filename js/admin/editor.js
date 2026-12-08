@@ -132,7 +132,7 @@
         };
         const restoreSave = () => { saveBtn.disabled = false; saveBtn.textContent = 'Save Changes'; };
         saveBtn.disabled = true;
-        saveBtn.textContent = 'Saving...';
+        saveBtn.textContent = 'SAVING…';
         let res = await adminAction('upload', payload, { quiet: true });
         if (!res.success && (res.code === 'conflict' || res.code === 'exists')) {
           const overwrite = await customConfirm('This file changed on GitHub since you opened it. Overwrite with your version? (Cancel to reload and discard your edits)');
