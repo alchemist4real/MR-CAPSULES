@@ -1,3 +1,7 @@
+import { SUPABASE_URL, getSupabaseAnonKey, fetchAuthUser, resolveRoles } from '../lib/supabase.js';
+import { ghApi as ghRequest, createBlobWith, commitWithRetry, purgeJsDelivr } from '../lib/github.js';
+import { getMountConfig as loadMountConfig, buildMount, resolveRepo as pickRepo, shownRepos as pickShownRepos, assertAllowedRepo as assertMountRepo } from '../lib/mount.js';
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -9,8 +13,8 @@ export default async function handler(req, res) {
   }
 
   const token = authHeader.replace('Bearer ', '');
-  const supabaseUrl = 'https://hdhvrlkizorscvehttzd.supabase.co';
-  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhkaHZybGtpem9yc2N2ZWh0dHpkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyNjMwNzIsImV4cCI6MjA5MjgzOTA3Mn0.m6L3oEVAfyp2TjYmBCfDRo_30rdsWLEsGVZzRZIy3MU';
+  const supabaseUrl = SUPABASE_URL;
+  const supabaseKey = getSupabaseAnonKey();
 
   const githubToken = process.env.GITHUB_TOKEN;
   const owner = process.env.GITHUB_CONTENT_OWNER || process.env.GITHUB_OWNER || 'alchemist4real';
@@ -18,9 +22,7 @@ export default async function handler(req, res) {
   const fallbackRepo = 'MR-CAPSULES';
 
   // 1. Verify User from Supabase
-  const userPromise = fetch(`${supabaseUrl}/auth/v1/user`, {
-    headers: { 'apikey': supabaseKey, 'Authorization': `Bearer ${token}` }
-  });
+  const userPromise = fetchAuthUser(token, supabaseKey);
 
   const userRes = await userPromise;
   if (!userRes.ok) {
@@ -45,32 +47,10 @@ export default async function handler(req, res) {
     } catch(e) {}
   };
 
-  // 2. Check if user is an admin via user_roles table.
-  // Match on email only: user_metadata.username is editable by the user themself.
-  const encEmail = encodeURIComponent(email);
-  const roleRes = await fetch(`${supabaseUrl}/rest/v1/user_roles?identifier=eq.${encEmail}&select=role`, {
-    headers: { 'apikey': serviceKey, 'Authorization': `Bearer ${serviceKey}` }
-  });
-  
-  let roleData = [];
-  if (roleRes.ok) {
-    roleData = await roleRes.json();
-  }
-
+  // 2. Resolve admin / division access (shared with the MCP gateway; plain fetch, no email fallback here).
   // Set SUPERADMIN_EMAIL in the deployment environment; no personal default lives in code.
   const superAdminEmail = process.env.SUPERADMIN_EMAIL || '';
-  const isSuperAdmin = !!superAdminEmail && email === superAdminEmail;
-  const hasAdminRole = roleData && roleData.length > 0 && roleData[0].role === 'admin';
-  
-  // Check division
-  const divRes = await fetch(`${supabaseUrl}/rest/v1/division_members?user_id=eq.${userData.id}&select=division_id`, {
-    headers: { 'apikey': serviceKey, 'Authorization': `Bearer ${serviceKey}` }
-  });
-  let divData = [];
-  if (divRes.ok) divData = await divRes.json();
-  const hasDivision = divData && divData.length > 0;
-  
-  const isAdmin = isSuperAdmin || hasAdminRole;
+  const { isSuperAdmin, isAdmin, hasDivision } = await resolveRoles(userData.id, email, supabaseUrl, serviceKey, superAdminEmail, { retry: false, divisionEmailFallback: false });
   const canAccessDashboard = isAdmin || hasDivision;
 
   const host = req.headers['x-forwarded-host'] || req.headers.host || 'mr-capsules.vercel.app';
@@ -162,32 +142,21 @@ export default async function handler(req, res) {
 
   // Only the mounted primary and fallback repos may be targeted; a client-supplied repo string
   // would otherwise be interpolated into the API URL (path/query injection, other repos).
-  const assertAllowedRepo = (targetRepo) => {
-    if (typeof targetRepo !== 'string' || !/^[A-Za-z0-9_.-]+$/.test(targetRepo) || targetRepo === '.' || targetRepo === '..') {
-      throw apiError(400, 'bad_request', 'Invalid repository');
-    }
-    if (targetRepo !== mount.primary && targetRepo !== mount.fallback) {
-      throw apiError(403, 'forbidden', 'Repository not allowed');
-    }
+  const assertAllowedRepo = (targetRepo) => assertMountRepo(mount, targetRepo, apiError);
+
+  // Headers this dashboard adds on top of the shared GitHub defaults.
+  const ADMIN_GH_HEADERS = {
+    'User-Agent': 'MR-CAPSULES-ADMIN',
+    'Cache-Control': 'no-cache',
+    'Pragma': 'no-cache',
+    'If-None-Match': ''
   };
 
   // Single GitHub call. No fallback to another repo: the caller names the repo.
   const ghApi = async (method, endpoint, bodyObj, targetRepo) => {
     const repoName = targetRepo || mount.primary;
     assertAllowedRepo(repoName);
-    return fetch(`https://api.github.com/repos/${mount.owner}/${repoName}${endpoint}`, {
-      method,
-      headers: {
-        'Authorization': `Bearer ${githubToken}`,
-        'Accept': 'application/vnd.github.v3+json',
-        'User-Agent': 'MR-CAPSULES-ADMIN',
-        'Content-Type': 'application/json',
-        'Cache-Control': 'no-cache',
-        'Pragma': 'no-cache',
-        'If-None-Match': ''
-      },
-      body: bodyObj ? JSON.stringify(bodyObj) : undefined
-    });
+    return ghRequest(method, endpoint, bodyObj, githubToken, mount.owner, repoName, false, ADMIN_GH_HEADERS);
   };
 
   const getBranchHead = async (targetRepo) => {
@@ -204,39 +173,42 @@ export default async function handler(req, res) {
     return data;
   };
 
-  const createBlob = async (targetRepo, contentBase64) => {
-    const res = await ghApi('POST', '/git/blobs', { content: contentBase64, encoding: 'base64' }, targetRepo);
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.sha) throw ghFail(`Failed to create blob: ${data.message || res.status}`);
-    return data.sha;
+  // Error style of this dashboard for the shared Git Data helpers: {success:false, error, code} errors.
+  const gitProfile = (targetRepo) => {
+    const label = { commit: 'commit', tree: 'tree', newCommit: 'commit', blob: 'blob' };
+    return {
+      call: (method, endpoint, bodyObj) => ghApi(method, endpoint, bodyObj, targetRepo),
+      refReadPath: `/git/ref/heads/${branchPath()}`,
+      refUpdatePath: `/git/refs/heads/${branchPath()}`,
+      maxAttempts: 3,
+      backoffMs: 300,
+      parse: (res) => res.json().catch(() => ({})),
+      check: (stage, res, value, data) => {
+        if (stage === 'head') {
+          if (!res.ok || !value) throw ghFail(`Failed to read ${mount.branch} in ${targetRepo} (${res.status})`);
+        } else if (stage === 'commit') {
+          if (!res.ok) throw ghFail(`Failed to read commit in ${targetRepo}: ${data.message || res.status}`);
+        } else if (!res.ok || !value) {
+          throw ghFail(`Failed to create ${label[stage]}: ${data.message || res.status}`);
+        }
+      },
+      refFailure: async (refRes, last) => {
+        if (refRes.status === 422) {
+          if (!last) return { retry: true };
+          return { error: apiError(409, 'conflict', 'The branch changed while saving. Reload and try again.') };
+        }
+        const refErr = await refRes.json().catch(() => ({}));
+        return { error: ghFail(`Failed to update ref: ${refErr.message || refRes.status}`) };
+      },
+      exhausted: () => apiError(409, 'conflict', 'The branch changed while saving. Reload and try again.')
+    };
   };
 
-  // Shared commit helper for every write. Builds the tree and commit on the current head,
-  // then moves the ref without force. A moved ref (422) is retried from a fresh head.
-  const commitChanges = async (targetRepo, treeItems, message) => {
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      const headSha = await getBranchHead(targetRepo);
-      const parent = await gitGet(targetRepo, `/git/commits/${headSha}`, 'commit');
+  const createBlob = (targetRepo, contentBase64) => createBlobWith(gitProfile(targetRepo), contentBase64);
 
-      const treeRes = await ghApi('POST', '/git/trees', { base_tree: parent.tree.sha, tree: treeItems }, targetRepo);
-      const treeData = await treeRes.json().catch(() => ({}));
-      if (!treeRes.ok || !treeData.sha) throw ghFail(`Failed to create tree: ${treeData.message || treeRes.status}`);
-
-      const commitRes = await ghApi('POST', '/git/commits', { message, tree: treeData.sha, parents: [headSha] }, targetRepo);
-      const commitData = await commitRes.json().catch(() => ({}));
-      if (!commitRes.ok || !commitData.sha) throw ghFail(`Failed to create commit: ${commitData.message || commitRes.status}`);
-
-      const refRes = await ghApi('PATCH', `/git/refs/heads/${branchPath()}`, { sha: commitData.sha, force: false }, targetRepo);
-      if (refRes.ok) return commitData.sha;
-      if (refRes.status === 422 && attempt < 3) {
-        await new Promise(r => setTimeout(r, attempt * 300));
-        continue;
-      }
-      if (refRes.status === 422) throw apiError(409, 'conflict', 'The branch changed while saving. Reload and try again.');
-      const refErr = await refRes.json().catch(() => ({}));
-      throw ghFail(`Failed to update ref: ${refErr.message || refRes.status}`);
-    }
-  };
+  // Shared commit helper for every write (lib/github.js). Builds the tree and commit on the current
+  // head, then moves the ref without force. A moved ref (422) is retried from a fresh head.
+  const commitChanges = (targetRepo, treeItems, message) => commitWithRetry(gitProfile(targetRepo), treeItems, message);
 
   // Full recursive tree of a commit (default: branch head). Callers check `truncated`.
   const readRepoTree = async (targetRepo, commitSha) => {
@@ -256,15 +228,7 @@ export default async function handler(req, res) {
   };
 
   // Purge jsDelivr for written paths (max 20). Each purge gets 3 s; errors are ignored.
-  const purgeCdn = async (targetRepo, paths) => {
-    const unique = [...new Set(paths)].slice(0, 20);
-    await Promise.allSettled(unique.map(p => {
-      let timer;
-      const purge = fetch(`https://purge.jsdelivr.net/gh/${mount.owner}/${targetRepo}@${mount.branch}/${encPath(p)}`).catch(() => null);
-      const limit = new Promise(r => { timer = setTimeout(r, 3000); });
-      return Promise.race([purge, limit]).finally(() => clearTimeout(timer));
-    }));
-  };
+  const purgeCdn = (targetRepo, paths) => purgeJsDelivr(mount.owner, targetRepo, mount.branch, paths);
 
   // One file write: optional conflict check, one blob, one commit.
   // overwrite defaults to true. overwrite:false enforces the client sha or refuses an existing file.
@@ -283,44 +247,25 @@ export default async function handler(req, res) {
     return { blobSha, commitSha };
   };
 
-  const getMountConfig = async () => {
-    try {
-      const stateRes = await fetch(`${supabaseUrl}/rest/v1/gitrouter_app_state?id=eq.repo_mount_config&select=state_data`, {
-        headers: { 'apikey': serviceKey, 'Authorization': `Bearer ${serviceKey}` }
-      });
-      if (stateRes.ok) {
-        const rows = await stateRes.json();
-        if (rows && rows.length > 0 && rows[0].state_data) {
-          return rows[0].state_data;
-        }
-      }
-    } catch(e) {}
-    return {
-      primaryRepo: repo,
-      fallbackRepo: fallbackRepo,
-      owner: owner,
-      branch: 'main',
-      activeMount: 'ALL',
-      cdnProvider: 'jsdelivr'
-    };
+  const mountDefaults = {
+    primaryRepo: repo,
+    fallbackRepo: fallbackRepo,
+    owner: owner,
+    branch: 'main',
+    activeMount: 'ALL',
+    cdnProvider: 'jsdelivr'
   };
+  const getMountConfig = () => loadMountConfig(supabaseUrl, serviceKey, mountDefaults);
 
   // Mount resolved once per request (read only). Write paths use this and never a fallback GET.
   // Resolved only for file actions, so other actions make no extra Supabase call.
   const FILE_ACTIONS = ['download', 'tree', 'tree_head', 'upload', 'create_file', 'make_file', 'create_folder', 'make_folder', 'upload_init', 'upload_chunk', 'upload_commit', 'delete', 'delete_files', 'rename_file', 'rename_folder'];
   const mountCfg = FILE_ACTIONS.includes(action) ? await getMountConfig() : {};
-  const mount = {
-    owner: mountCfg.owner || owner,
-    primary: mountCfg.primaryRepo || repo,
-    fallback: mountCfg.fallbackRepo || fallbackRepo,
-    branch: mountCfg.branch || 'main'
-  };
+  const mount = buildMount(mountCfg, { owner, primary: repo, fallback: fallbackRepo });
   // body.repo counts only when it is the primary or fallback repo; otherwise the primary.
-  const resolveRepo = (requested) => (requested && (requested === mount.primary || requested === mount.fallback)) ? requested : mount.primary;
+  const resolveRepo = (requested) => pickRepo(mount, requested);
   // Repos the current mount shows: ALL shows both; a single mount shows one.
-  const shownRepos = (requestedMount) => requestedMount === 'ALL'
-    ? [...new Set([mount.primary, mount.fallback])]
-    : [requestedMount === mount.fallback ? mount.fallback : mount.primary];
+  const shownRepos = (requestedMount) => pickShownRepos(mount, requestedMount);
 
   try {
     if (action === 'get_mount_config') {
