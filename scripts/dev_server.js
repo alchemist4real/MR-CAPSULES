@@ -3,11 +3,12 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// This script lives in scripts/, so the project root is one level up.
+const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Load environment variables from .env.local or .env
 for (const envFile of ['.env.local', '.env']) {
-  const envPath = path.join(__dirname, envFile);
+  const envPath = path.join(ROOT_DIR, envFile);
   if (fs.existsSync(envPath)) {
     const content = fs.readFileSync(envPath, 'utf8');
     for (const line of content.split('\n')) {
@@ -100,7 +101,7 @@ const server = http.createServer(async (req, res) => {
       parsedUrl.searchParams.set('type', 'uptime');
     }
 
-    const apiFile = path.join(__dirname, 'api', `${apiName}.js`);
+    const apiFile = path.join(ROOT_DIR, 'api', `${apiName}.js`);
     if (fs.existsSync(apiFile)) {
       let bodyData = '';
       req.on('data', chunk => { bodyData += chunk; });
@@ -168,7 +169,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   // Clean trailing slashes
-  let filePath = path.join(__dirname, pathname);
+  let filePath = path.join(ROOT_DIR, pathname);
 
   // If path is directory, look for index.html
   if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
@@ -184,7 +185,7 @@ const server = http.createServer(async (req, res) => {
   const isContentOrCover = pathname.startsWith('/content/') || pathname.startsWith('/cover/');
   if ((!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) && isContentOrCover) {
     // 1. Check local sibling directory MR-CAPSULES-CONTENT
-    const siblingPath = path.join(__dirname, '..', 'MR-CAPSULES-CONTENT', pathname);
+    const siblingPath = path.join(ROOT_DIR, '..', 'MR-CAPSULES-CONTENT', pathname);
     if (fs.existsSync(siblingPath) && fs.statSync(siblingPath).isFile()) {
       filePath = siblingPath;
     } else {

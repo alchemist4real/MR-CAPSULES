@@ -38,7 +38,7 @@ function walkDir(dir, fileList = []) {
 // itself needs (an allowlist), never docs, SQL, dev scripts or package files.
 const PUBLIC_DIRS = new Set(['assets', 'js']);
 const PUBLIC_EXTENSIONS = new Set(['.html', '.css', '.js', '.png', '.svg', '.ico', '.webp', '.jpg', '.jpeg', '.woff2', '.ttf']);
-const PRIVATE_FILES = new Set(['build.js', 'dev_server.js', 'mock_server.js']);
+const PRIVATE_FILES = new Set(['build.js']);
 
 function copyStaticAssets(publicDir) {
   const rootFiles = fs.readdirSync(process.cwd(), { withFileTypes: true });
