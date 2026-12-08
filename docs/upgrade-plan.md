@@ -284,3 +284,7 @@ Not applied, with reason:
 Second pass: the Supabase library was render-blocking in the landing page's `<head>` (~1.5 s). It is now preloaded in `<head>` and executed just before the inline auth script that uses it (nothing earlier references it). index: 93–95 -> 99, FCP 2.1 s -> 0.9 s, LCP 2.0 s, CLS 0; auth client still initialises; pixel-identical. app.html keeps it in `<head>` on purpose: its session gate runs before the page shows.
 
 Remaining Lighthouse notes, judged not slow: unused JS inside supabase.js (library, not ours); docs DOM size 1,450 elements (static guide text); short cache TTL on same-origin CSS/JS (deliberate: revalidated every load so deploys show at once; the service worker covers repeat visits); logo.svg without width/height attributes (sized in CSS, CLS 0).
+
+## vercel.json headers were never applied (found 2026-12-08)
+
+Production and preview responses carried none of the `headers` block (no X-Frame-Options, nosniff or Referrer-Policy; fonts at `max-age=0`), because Vercel ignores the top-level `headers` key when the legacy `routes` key is used. The same headers are now `continue: true` entries at the top of `routes`, with unchanged values and order (later entries override `Cache-Control`, so fonts get the 1-year immutable value). The ignored `headers` block is removed. Keep any future header in `routes`.
