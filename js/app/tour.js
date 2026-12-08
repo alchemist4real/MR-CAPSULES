@@ -12,34 +12,36 @@
     guideSteps = [
       {
         target: '#cfWrap',
-        title: 'The Coverflow',
-        text: mode === 'touch' ? 'Swipe left and right to browse your study modules.' : 'Use your Left/Right arrow keys or click and drag to browse your study modules.'
+        title: 'Browse',
+        text: mode === 'touch'
+          ? (window.matchMedia('(max-width: 600px)').matches ? 'Swipe up or down to flip through the tapes.' : 'Swipe left or right to flip through the tapes.')
+          : 'Drag, scroll or use the arrow keys to flip through the tapes.'
       },
       {
         target: '#btnToggleMode',
-        title: 'View Toggle',
-        text: 'Switch between the immersive 3D Coverflow and a fast flat Grid View.'
+        title: 'List mode',
+        text: 'Show every file at once, without folders.'
       },
       {
         target: '#btnPlay',
-        title: 'Dive In',
-        text: mode === 'touch' ? 'You can directly tap on any cover, or tap the Play button below, to open a folder or file.' : 'You can directly click on any cover, or press the Play button below, to open a folder or file.'
+        title: 'Open',
+        text: mode === 'touch' ? 'Tap a tape, or the play key, to open it.' : 'Click a tape, press Enter, or the play key, to open it.'
       },
       {
         target: '#btnTopBack',
-        title: 'Navigation',
-        text: 'Use this back button to easily navigate back up your folder hierarchy when deep inside.'
+        title: 'Back',
+        text: 'Go back up one folder.'
       },
       {
         target: '.iframe-header',
-        title: 'Document Reader',
-        text: 'When reading a file, use this top bar to navigate back, jump to the next file, or go fullscreen.',
+        title: 'Reader',
+        text: 'Go back, open the next file, or go full screen.',
         action: 'show-iframe'
       },
       {
         target: '#btnSettings',
-        title: 'Settings & Account',
-        text: "Manage your preferences, network status, and account here. Let's open settings now so you can set your Username!"
+        title: 'Settings',
+        text: 'Your name, password and display options live here.'
       }
     ];
     
@@ -61,12 +63,12 @@
     
     document.getElementById('guideHeader').textContent = step.title;
     document.getElementById('guideBody').textContent = step.text;
-    document.getElementById('guideStepCount').textContent = `STEP ${currentGuideStep + 1} OF ${guideSteps.length}`;
+    document.getElementById('guideStepCount').textContent = `${currentGuideStep + 1} / ${guideSteps.length}`;
     
     if (currentGuideStep === guideSteps.length - 1) {
       document.getElementById('btnGuideNext').textContent = 'FINISH';
     } else {
-      document.getElementById('btnGuideNext').textContent = 'NEXT STEP';
+      document.getElementById('btnGuideNext').textContent = 'NEXT';
     }
     
     if (step.action === 'show-iframe') {
@@ -91,12 +93,13 @@
       const tooltipWidth = tooltip.offsetWidth || 300;
       const tooltipHeight = tooltip.offsetHeight || 150;
       
-      tooltip.style.left = Math.max(10, Math.min(rect.left, window.innerWidth - tooltipWidth - 20)) + 'px';
+      tooltip.style.transform = '';
+      tooltip.style.left = Math.max(10, Math.min(rect.left + rect.width / 2 - tooltipWidth / 2, window.innerWidth - tooltipWidth - 10)) + 'px';
       
       if (rect.top > window.innerHeight / 2) {
         tooltip.style.top = Math.max(10, rect.top - tooltipHeight - 20) + 'px';
       } else {
-        tooltip.style.top = Math.min(window.innerHeight - tooltipHeight - 10, rect.bottom + 20) + 'px';
+        tooltip.style.top = Math.max(10, Math.min(window.innerHeight - tooltipHeight - 10, rect.bottom + 20)) + 'px';
       }
       
       tooltip.classList.add('visible');

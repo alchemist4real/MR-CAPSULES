@@ -271,25 +271,16 @@ try {
     
     let isTracking = false;
     let currentUsername = "user";
-    const greetingText = document.getElementById('greetingText');
     const authUsername = document.getElementById('authUsername');
     const btnSaveUsername = document.getElementById('btnSaveUsername');
     const btnForceReload = document.getElementById('btnForceReload');
 
+    // The on-page greeting is gone; this now only refreshes what depends on
+    // the username (the owner's global reload key). The name is kept so the
+    // existing callers stay as they are.
     function updateGreeting() {
-      const hour = new Date().getHours();
-      let msg = '';
-      if (hour >= 5 && hour < 12) msg = `morning, ${currentUsername}`;
-      else if (hour >= 12 && hour < 15) msg = `what do u wanna learn, ${currentUsername}?`;
-      else if (hour >= 15 && hour < 18) msg = `sharp n focus, ${currentUsername}`;
-      else msg = `evening, ${currentUsername}`;
-      greetingText.textContent = msg;
-
-      if (currentUsername === 'alchemist4real') {
-        btnForceReload.style.display = '';
-      } else {
-        btnForceReload.style.display = 'none';
-      }
+      if (!btnForceReload) return;
+      btnForceReload.style.display = currentUsername === 'alchemist4real' ? '' : 'none';
     }
     updateGreeting();
 
@@ -531,7 +522,7 @@ try {
           const msgEl = document.getElementById('resetPasswordMsg');
           if (newPassword && newPassword.trim() !== '') {
             msgEl.style.color = 'var(--text-main)';
-            msgEl.textContent = 'Updating...';
+            msgEl.textContent = 'SAVING…';
             const { error } = await supabase.auth.updateUser({ password: newPassword });
             if (error) {
               msgEl.style.color = 'var(--danger)';
@@ -571,7 +562,7 @@ try {
             setupUsernameMsg.textContent = 'Minimum 3 chars, alphanumeric and underscores only.';
             return;
           }
-          btnSubmitSetupUsername.textContent = '...';
+          btnSubmitSetupUsername.textContent = 'SAVING…';
           const { error } = await supabase.auth.updateUser({
             data: { username: val }
           });
@@ -605,7 +596,7 @@ try {
             setupDivisionMsg.textContent = 'Please select a division.';
             return;
           }
-          btnSubmitSetupDivision.textContent = '...';
+          btnSubmitSetupDivision.textContent = 'SAVING…';
           
           try {
             const { data: { session } } = await supabase.auth.getSession();
@@ -695,7 +686,7 @@ try {
         showAuthMsg("INVALID EMAIL FORMAT", true);
         return;
       }
-      btnSignIn.textContent = '...';
+      btnSignIn.textContent = 'LOGGING IN…';
       btnSignIn.disabled = true;
       const { error } = await supabase.auth.signInWithPassword({
         email: email,
@@ -708,7 +699,7 @@ try {
 
     btnSignUp.addEventListener('click', async () => {
       if (!isSignupAllowed) {
-        showAuthMsg("Public registration is closed. Opening administrator contact options...", false);
+        showAuthMsg("Sign up is closed. Opening the admin contact…", false);
         openContactModal('request_access');
         return;
       }
@@ -727,9 +718,9 @@ try {
         return;
       }
 
-      btnSignUp.textContent = 'SIGNING UP...';
+      btnSignUp.textContent = 'SIGNING UP…';
       btnSignUp.disabled = true;
-      showAuthMsg("Signing up...", false);
+      showAuthMsg("SIGNING UP…", false);
 
       try {
         const defaultUsername = email.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase();
@@ -749,7 +740,7 @@ try {
           if (data.user && data.user.identities && data.user.identities.length === 0) {
             showAuthMsg("Email already in use. Please log in.", true);
           } else if (data.session) {
-            showAuthMsg("Registration successful! Logging you in...", false);
+            showAuthMsg("Signed up. LOGGING IN…", false);
             authOverlay.classList.add('hidden');
             if (window.checkOnboarding) await window.checkOnboarding(data.session);
             window.location.reload();
@@ -779,7 +770,7 @@ try {
     const btnGuest = document.getElementById('btnGuest');
     if (btnGuest) {
       btnGuest.addEventListener('click', async () => {
-        btnGuest.textContent = 'GENERATING PASS...';
+        btnGuest.textContent = 'LOADING…';
         btnGuest.disabled = true;
         
         const randomId = Math.floor(Math.random() * 10000);
@@ -1030,7 +1021,7 @@ try {
         }
         if (forgotModalMsg) {
           forgotModalMsg.style.color = 'var(--text-main)';
-          forgotModalMsg.textContent = "Sending reset link...";
+          forgotModalMsg.textContent = "SENDING…";
         }
         btnSendResetLink.disabled = true;
         try {
@@ -1153,14 +1144,13 @@ try {
           const tContainer = document.getElementById('toastContainer');
           if(tContainer) {
             const toast = document.createElement('div');
-            toast.style.cssText = 'background:var(--bg-main); color:var(--text-main); border:var(--border-main); border-radius:var(--radius-card); padding:12px 24px; font-weight:bold; box-shadow:4px 4px 0 var(--border-medium); transform:translateY(-20px); opacity:0; transition:0.3s; pointer-events:auto; font-size:14px;';
+            toast.className = 'app-toast app-toast-strong';
             // Use textContent to prevent XSS from broadcast payloads
-            toast.textContent = "[BROADCAST] " + String(msg);
+            toast.textContent = String(msg);
             tContainer.appendChild(toast);
-            requestAnimationFrame(() => { toast.style.transform = 'translateY(0)'; toast.style.opacity = '1'; });
+            requestAnimationFrame(() => toast.classList.add('in'));
             setTimeout(() => {
-              toast.style.opacity = '0';
-              toast.style.transform = 'translateY(-20px)';
+              toast.classList.remove('in');
               setTimeout(() => toast.remove(), 300);
             }, 6000);
           }

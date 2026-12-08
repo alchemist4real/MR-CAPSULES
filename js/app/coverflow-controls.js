@@ -61,11 +61,15 @@ function geom() {
   if (cfVertical()) {
     const H = (cards[0] && cards[0].offsetHeight) || 180;
     const box = wrap ? wrap.clientHeight : window.innerHeight * 0.6;
-    const y1 = Math.min(0.98 * H, box * 0.32);
-    const y2 = Math.min(1.62 * H, box * 0.48);
-    const y3 = Math.min(1.95 * H, box * 0.58);
+    // each neighbour stays inside the coverflow box: its centre at most
+    // (box - its own height) / 2 from the middle, so nothing runs under the
+    // logo or the dock on short phones
+    const fit = (sc) => Math.max(0, (box - H * sc) / 2);
+    const y1 = Math.min(0.98 * H, box * 0.32, fit(0.82));
+    const y2 = Math.max(y1, Math.min(1.62 * H, box * 0.48, fit(0.66)));
+    const y3 = Math.max(y2, Math.min(1.95 * H, box * 0.58, fit(0.52)));
     cfGeom = {
-      W, step: y1, vertical: true,
+      W, step: Math.max(y1, 0.45 * H), vertical: true,   // a floor so a squeezed ring is not hair-trigger
       slots: [
         { tx: 0,  tz: 0,         ry: 0,  sc: 1.00, op: 1.00 },
         { tx: y1, tz: -0.30 * W, ry: 34, sc: 0.82, op: 1.00 },
@@ -225,6 +229,8 @@ function info(){
 
 function go(i, velocity = 0){
   if(!catalog.length) return;
+  // a key, wheel or button press takes over from a gliding ring
+  if (glide) { stopGlide(); if (wrap) wrap.classList.remove('cf-dragging'); cfPos = null; }
   cur = ((i%catalog.length)+catalog.length)%catalog.length;
   
   let tiltZ = 0;
@@ -264,14 +270,22 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Backspace' || e.key==='Escape'){e.preventDefault(); goBack();}
 });
 
-/* ── Drag: the ring follows the finger or mouse, then settles with momentum ── */
+/* ── Drag: the ring follows the finger or mouse 1:1, then glides with momentum ──
+   The drag starts after 4 px along the ring's axis (y on phones, x on
+   desktop). On release the speed of the last ~80 ms is projected forward,
+   so a quick flick always moves at least one tape and a hard one several;
+   the ring then glides there frame by frame and settles with a small
+   spring, instead of waiting on a CSS transition. Touching the ring while
+   it glides catches it where it is. */
 let drag = null, suppressClick = false, dragRaf = 0;
-function renderDrag() {
-  dragRaf = 0;
-  if (!drag) return;
+let glide = null;          // { raf, from, to, t0, dur }
+let cfPos = null;          // where the ring is drawn now (fractional); null = at cur
+
+function renderAt(pos) {
+  cfPos = pos;
   const N = catalog.length;
   cards.forEach((el, i) => {
-    const f = cfOffset(i, drag.pos, N);
+    const f = cfOffset(i, pos, N);
     if (Math.abs(f) > 3.5) { if (el._dragVis) { placeCard(el, 3.5 * Math.sign(f), 0); el._dragVis = false; } return; }
     el._dragVis = true;
     placeCard(el, f, 0);
@@ -279,45 +293,119 @@ function renderDrag() {
     if (Math.abs(f) <= 2.5) hydrate(el);
   });
 }
+function renderDrag() {
+  dragRaf = 0;
+  if (drag) renderAt(drag.pos);
+}
+function stopGlide() {
+  if (!glide) return null;
+  cancelAnimationFrame(glide.raf);
+  clearTimeout(glide.timer);
+  const p = cfPos;
+  glide = null;
+  return p;
+}
+// ease-out with a light overshoot: the "short spring" at the end of a glide
+const springOut = t => { const c = 1.35; const u = t - 1; return 1 + (c + 1) * u * u * u + c * u * u; };
+function glideTo(from, to) {
+  const N = catalog.length;
+  const dist = Math.abs(to - from);
+  if (cfReduced() || dist < 0.001) { finishGlide(to); return; }
+  const dur = Math.min(720, 240 + 110 * dist);
+  wrap.classList.add('cf-dragging');               // no CSS transitions while JS draws
+  glide = { from, to, t0: performance.now(), dur, raf: 0, timer: 0 };
+  // if frames stall (background tab, iOS power saving), still land on time
+  glide.timer = setTimeout(() => { if (glide) { cancelAnimationFrame(glide.raf); glide = null; finishGlide(to); } }, dur + 250);
+  const step = now => {
+    if (!glide) return;
+    const t = Math.min(1, (now - glide.t0) / glide.dur);
+    renderAt(glide.from + (glide.to - glide.from) * springOut(t));
+    if (t < 1) glide.raf = requestAnimationFrame(step);
+    else { clearTimeout(glide.timer); glide = null; finishGlide(to); }
+  };
+  glide.raf = requestAnimationFrame(step);
+}
+function finishGlide(target) {
+  const N = catalog.length;
+  wrap.classList.remove('cf-dragging');
+  cfPos = null;
+  cur = ((Math.round(target) % N) + N) % N;
+  cards.forEach(el => { el._dragVis = false; });
+  apply(true, 0); info();
+}
+
 if (wrap) {
+  const axisDelta = (e) => {
+    let d = e.clientX - drag.x0, o = e.clientY - drag.y0;
+    if (geom().vertical) [d, o] = [o, d];      // phones: the swipe runs along y
+    return [d, o];
+  };
   wrap.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || !catalog.length) return;
-    drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, pos0: cur, pos: cur, on: false, samples: [[performance.now(), cur]] };
+    if ((e.pointerType === 'mouse' && e.button !== 0) || !catalog.length || drag) return;
+    // catch a gliding ring where it is
+    const caught = stopGlide();
+    const start = caught !== null ? caught : cur;
+    drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, pos0: start, pos: start, on: caught !== null, touch: e.pointerType !== 'mouse', samples: [[performance.now(), start]] };
+    if (drag.on) {
+      try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
+      suppressClick = true;
+    }
   });
   wrap.addEventListener('pointermove', e => {
     if (!drag || e.pointerId !== drag.id) { tiltActive(e); return; }
-    let dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
-    if (geom().vertical) [dx, dy] = [dy, dx];   // phones: the swipe runs along y
+    const [d, o] = axisDelta(e);
     if (!drag.on) {
-      if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+      const slop = drag.touch ? 4 : 6;
+      if (Math.abs(d) < slop || Math.abs(d) < Math.abs(o) * 0.9) {
+        // clearly moving across the ring: this is not a swipe of the ring
+        if (Math.abs(o) > 12 && Math.abs(o) > Math.abs(d) * 1.5) drag = null;
+        return;
+      }
       drag.on = true;
+      drag.x0 = e.clientX; drag.y0 = e.clientY;   // no jump: start following from here
       wrap.classList.add('cf-dragging');
       try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
       if (lastActive) resetTilt(lastActive);
       cards.forEach(el => { el.style.transitionDelay = ''; el._dragVis = true; });
+      return;
     }
-    drag.pos = drag.pos0 - dx / geom().step;
+    drag.pos = drag.pos0 - d / geom().step;
     const now = performance.now();
     drag.samples.push([now, drag.pos]);
-    while (drag.samples.length > 2 && now - drag.samples[0][0] > 90) drag.samples.shift();
+    while (drag.samples.length > 2 && now - drag.samples[0][0] > 80) drag.samples.shift();
     if (!dragRaf) dragRaf = requestAnimationFrame(renderDrag);
   });
   const endDrag = e => {
     if (!drag || (e && e.pointerId !== drag.id)) return;
     const d = drag; drag = null;
-    if (!d.on) return;
+    if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
+    if (!d.on) return;                          // a tap: let the click through
     suppressClick = true;
     setTimeout(() => { suppressClick = false; }, 0);
-    wrap.classList.remove('cf-dragging');
+    const now = performance.now();
+    while (d.samples.length > 2 && now - d.samples[0][0] > 80) d.samples.shift();
     const [t0, p0] = d.samples[0], [t1, p1] = d.samples[d.samples.length - 1];
-    const v = (p1 - p0) / Math.max(1, t1 - t0);            // cards per ms
-    const fling = Math.max(-3, Math.min(3, v * 180));      // momentum, at most 3 cards
-    const target = Math.round(d.pos + fling);
+    // a finger that stopped before lifting has no speed left
+    const v = (now - t1 > 60) ? 0 : (p1 - p0) / Math.max(8, t1 - t0);   // tapes per ms
+    let target = Math.round(d.pos + Math.max(-4, Math.min(4, v * 220)));
+    // any deliberate flick (10 px or more) moves at least one tape
+    const moved = d.pos - d.pos0;
+    const movedPx = Math.abs(moved) * geom().step;
+    if (target === Math.round(d.pos0) && movedPx >= 10) {
+      if (Math.abs(v) > 0.0006) target += Math.sign(v);
+      else if (Math.abs(moved) > 0.15) target += Math.sign(moved);
+    }
     if (navigator.vibrate && Math.round(d.pos0) !== target) { try { navigator.vibrate(6); } catch (err) {} }
-    go(target, Math.abs(v) > 0.004 ? -v * 400 : 0);
+    renderAt(d.pos);
+    glideTo(d.pos, target);
   };
+  // the browser's own image drag would cancel the pointer stream mid-drag
+  wrap.addEventListener('dragstart', e => e.preventDefault());
   wrap.addEventListener('pointerup', endDrag);
   wrap.addEventListener('pointercancel', endDrag);
+  // iOS Safari: once a swipe has started, keep the page from claiming the
+  // gesture (which would cancel the pointer stream mid-swipe)
+  wrap.addEventListener('touchmove', e => { if (drag && drag.on) e.preventDefault(); }, { passive: false });
   // a drag must not also count as a click on the card under the pointer
   wrap.addEventListener('click', e => { if (suppressClick) { e.stopPropagation(); e.preventDefault(); } }, true);
 

@@ -83,7 +83,7 @@
           openEditor(item);
         }
       } else {
-        txt.textContent = "Loading preview...";
+        txt.textContent = "LOADING…";
         txt.classList.remove('hidden');
         try {
           const text = await fetchFileSecureText(item.path, item._repo);

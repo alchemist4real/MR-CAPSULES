@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Mr. Capsules</title>
 <script>
 /* Same rule as the app's automatic performance mode: a saved choice wins, otherwise low-end devices. */
@@ -15,14 +15,23 @@
 <script src="/telemetry.js"></script>
 <link rel="preload" href="/assets/fonts/OffBit-DotBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/OffBit-Dot.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/tokens.css?v=2.2">
-<link rel="stylesheet" href="/index-styles.css?v=3.8">
+<link rel="stylesheet" href="/tokens.css?v=2.3">
+<link rel="stylesheet" href="/index-styles.css?v=4.0">
 <link rel="stylesheet" href="/app-styles.css?v=1">
+<link rel="stylesheet" href="/loader.css?v=1">
+<script src="/js/app/loader.js?v=1"></script>
 <script type="speculationrules">
 {"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/api/*"}},{"not":{"href_matches":"/authorize*"}},{"not":{"href_matches":"/token*"}},{"not":{"href_matches":"/register*"}},{"not":{"href_matches":"/*\\?*logout*"}},{"not":{"selector_matches":".no-prefetch, [target=_blank]"}}]},"eagerness":"moderate"}]}
 </script>
 </head>
 <body>
+
+<!-- Page loader: on from first paint, off once the coverflow has cards (js/app/loader.js) -->
+<div id="mxLoader" class="mxl-overlay active" role="status" aria-live="polite">
+  <div data-mxl=""></div>
+  <div class="mxl-text">LOADING…</div>
+</div>
+<script>MxLoader.hydrate(document.getElementById('mxLoader'));</script>
 
 <!-- Global Reload Overlay -->
 <div id="reloadOverlay" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; background:var(--scrim); z-index:999999; flex-direction:column; justify-content:center; align-items:center;  color:var(--c3); text-align:center;">
@@ -41,12 +50,13 @@
 </div>
 
 <!-- Global Toast Container -->
-<div id="toastContainer" style="position:fixed; top:24px; left:50%; transform:translateX(-50%); z-index:9999999; display:flex; flex-direction:column; gap:12px; pointer-events:none;"></div>
+<div id="toastContainer" class="toast-stack" role="status" aria-live="polite"></div>
 
 <!-- AUTH OVERLAY: the landing panel -->
 <div class="auth-overlay" id="authOverlay">
   <div class="mx-page">
-    <img src="/logo.svg" alt="Mr. Capsules" width="116" height="98">
+    <div data-mxl="mxl-page-logo"></div>
+    <script>MxLoader.hydrate(document.querySelector('#authOverlay .mx-page'));</script>
     <div class="mx-card" role="dialog" aria-labelledby="authTitle">
       <div class="mx-head" id="authTitle">WELCOME</div>
       <form class="mx-stack" id="authForm" onsubmit="return false;">
@@ -70,22 +80,19 @@
 <div class="scanlines"></div>
 
 <div class="stage" id="stage">
-  <button id="btnTopBack" class="btn-top-back">
+  <button type="button" id="btnTopBack" class="btn-top-back" aria-label="Back" title="Back">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
-    BACK
+    <span>BACK</span>
   </button>
   <div class="brand">
     <a class="as-8" href="/" title="Back to Landing Page">
       <img src="/logo.svg" alt="Mr. Capsules">
     </a>
   </div>
-  <div class="greeting" id="greetingText"></div>
-
-  <!-- Guest Restriction Banner -->
-  <div id="guestTopBanner" style="display:none; position:absolute; top:8px; left:50%; transform:translateX(-50%); z-index:100; background:var(--c2); border:1.5px solid var(--c3); border-radius:var(--radius-pill); padding:6px 16px; font-family:var(--font-mono); font-size:12px; color:var(--c3); box-shadow:0 2px 8px var(--border-light); align-items:center; gap:10px;">
-    <span>⚠️ GUEST PREVIEW: <strong id="guestBannerCount">0</strong>/3 MODULES USED</span>
-    <span class="as-9">•</span>
-    <a class="as-10" href="/?auth=signup">CREATE FREE ACCOUNT &rarr;</a>
+  <!-- Guest pill: sits under the logo, where the greeting used to be -->
+  <div id="guestTopBanner" class="guest-pill" style="display:none;">
+    <span class="guest-pill-count">GUEST <strong id="guestBannerCount">0</strong>/3</span>
+    <a href="/?auth=signup">SIGN UP</a>
   </div>
 
   <div class="cf-wrap" id="cfWrap">
@@ -96,30 +103,30 @@
     <div class="dock-well">
     <div class="left-ctrl">
       <div class="mini-thumb" id="mThumb"><img id="mImg" src="" style="display:none;"></div>
-      <button class="btn" id="btnToggleMode" title="Toggle List Mode" aria-label="Toggle List Mode">
+      <button type="button" class="btn" id="btnToggleMode" title="List mode" aria-label="List mode" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
       </button>
     </div>
 
     <div class="transport">
-      <button class="btn" id="btnPrev" aria-label="Previous">
+      <button type="button" class="btn key-clear" id="btnPrev" aria-label="Previous" title="Previous">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
       </button>
-      <button class="btn play" id="btnPlay" aria-label="Play">
+      <button type="button" class="btn play" id="btnPlay" aria-label="Open" title="Open">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path id="pp" d="M8 5v14l11-7z"/></svg>
       </button>
-      <button class="btn" id="btnNext" aria-label="Next">
+      <button type="button" class="btn key-clear" id="btnNext" aria-label="Next" title="Next">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6h2v12h-2z"/></svg>
       </button>
     </div>
 
     <div class="right-ctrl">
       <!-- DOCS BUTTON -->
-      <a href="/docs" target="_blank" class="btn sm as-11" title="Documentation" aria-label="Documentation">
+      <a href="/docs" target="_blank" rel="noopener" class="btn sm as-11" id="btnDockDocs" title="Docs" aria-label="Docs">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
       </a>
       <!-- SETTINGS BUTTON -->
-      <button class="btn sm" title="Settings" id="btnSettings" aria-label="Settings">
+      <button type="button" class="btn sm" title="Settings" id="btnSettings" aria-label="Settings">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.06-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61 l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41 h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.73,8.87 C2.62,9.08,2.66,9.34,2.86,9.48l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12s0.02,0.64,0.06,0.94l-2.03,1.58 c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54 c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.43-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96 c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.49-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6 s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z"/></svg>
       </button>
     </div>
@@ -182,63 +189,45 @@
 
 <!-- Iframe Viewer -->
 <div class="iframe-overlay" id="iframeViewer">
+  <!-- top bar: back · title · next · new window · fullscreen, all keycaps -->
   <div class="iframe-header">
-    <button class="btn-text" id="btnIframeBack">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg> Back
+    <button type="button" class="vb-key vb-back" id="btnIframeBack" aria-label="Back" title="Back">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg><span>BACK</span>
     </button>
     <div class="iframe-title" id="iframeTitle">VIEWER</div>
-    <div class="as-25">
-      <button class="btn-text" id="btnIframeNext" style="display:none; color:var(--text-main); opacity:0.8;">
+    <div class="vb-actions">
+      <button type="button" class="vb-key vb-next" id="btnIframeNext" style="display:none" aria-label="Next module" title="Next module">
       </button>
-      <button class="btn-text" id="btnIframePopout" title="Open in new window" aria-label="Open in new window">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+      <button type="button" class="vb-key vb-icon" id="btnIframePopout" title="Open in new window" aria-label="Open in new window">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
       </button>
-      <button class="btn-text" id="btnIframeFullscreen" title="Fullscreen" aria-label="Fullscreen">
+      <button type="button" class="vb-key vb-icon" id="btnIframeFullscreen" title="Fullscreen" aria-label="Fullscreen">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
       </button>
     </div>
   </div>
   
-  <!-- Dedicated Retro Academic Module Loader Overlay -->
-  <div id="iframeLoader" class="iframe-loader">
-    <div class="iframe-loader-box">
-      <div class="loader-badge">
-        <span class="loader-dot"></span>
-        <span>MR. CAPSULES // ACADEMIC REPOSITORY</span>
-      </div>
-      <div class="loader-module-title" id="loaderModuleName">MEMUAT MODUL...</div>
-      
-      <!-- Retro Segmented Progress Bar -->
-      <div class="retro-progress-wrap">
-        <div class="retro-progress-bar" id="loaderProgressBar"></div>
-      </div>
-      
-      <div class="loader-status-row">
-        <span id="loaderStatusText">STREAMING VIA GLOBAL EDGE CDN...</span>
-        <span id="loaderPercentText">0%</span>
-      </div>
-      
-      <div class="loader-meta-tags">
-        <span class="loader-tag">OFFBIT PROTOCOL</span>
-        <span class="loader-tag">DECRYPTED CBT</span>
-        <span class="loader-tag">V2.4</span>
-      </div>
-    </div>
+  <!-- Module loader: the 3D logo, the module's name, a progress bar and one short line -->
+  <div id="iframeLoader" class="iframe-loader mxl-host" role="status" aria-live="polite">
+    <div data-mxl=""></div>
+    <div class="mxl-name" id="loaderModuleName">MODULE</div>
+    <div class="mxl-bar"><span id="loaderProgressBar"></span></div>
+    <div class="mxl-status"><span id="loaderStatusText">OPENING…</span> <span id="loaderPercentText">0%</span></div>
   </div>
 
   <iframe id="viewerFrame" src="" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads" allow="fullscreen; autoplay"></iframe>
 </div>
 
 <script src="data.js?v=2.5"></script>
-<script src="/js/app/persona.js?v=2"></script>
+<script src="/js/app/persona.js?v=3"></script>
 <script src="/js/app/perf.js?v=1"></script>
 <script src="/js/app/klipy.js?v=1"></script>
 <script src="/js/app/catalog.js?v=3"></script>
-<script src="/js/app/coverflow.js?v=9"></script>
+<script src="/js/app/coverflow.js?v=10"></script>
 <script src="/js/app/guest.js?v=2"></script>
-<script src="/js/app/coverflow-controls.js?v=10"></script>
-<script src="/js/app/viewer.js?v=2"></script>
-<script src="/js/app/auth.js?v=2"></script>
+<script src="/js/app/coverflow-controls.js?v=11"></script>
+<script src="/js/app/viewer.js?v=3"></script>
+<script src="/js/app/auth.js?v=3"></script>
 <script src="/js/app/admin-check.js?v=1"></script>
 
 <!-- Forgot Password / Contact Admin Modal -->
@@ -355,7 +344,7 @@
   </div>
 </div>
 
-<script src="/js/app/tour.js?v=1"></script>
+<script src="/js/app/tour.js?v=2"></script>
 <script>if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){});});}</script>
 </body>
 </html>

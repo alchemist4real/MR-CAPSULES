@@ -30,7 +30,7 @@
 
       const btn = document.getElementById('btnBulkDelete');
       const originalText = btn.innerHTML;
-      btn.textContent = 'Deleting...';
+      btn.textContent = 'DELETING…';
       try {
         const ok = await runDeletion(groups, 'Bulk delete');
         if (ok) {

@@ -1,0 +1,216 @@
+/* ═══════════════════════════════════════════════════════════════════
+   3D LOGO LOADER (.mxl) — shared by landing, app and admin
+   The logo is a thick slab built from stacked layers (front face, a run
+   of extrusion slices, back face), sitting in a clear glass box like the
+   cassette case. The box holds still at a slight tilt; the logo turns a
+   full 360° about Y: still, slow, fast, slow, still, loop.
+
+   Safari: the 3D chain (.mxl-scene > .mxl-box > faces/.mxl-logo > layers)
+   has no overflow, filter or opacity < 1 on any preserve-3d element, so
+   it never flattens. Back faces use -webkit-backface-visibility too.
+
+   Size: set --mxl-s (scale; 1 = the logo's 116 × 98 grid) on .mxl.
+   ═══════════════════════════════════════════════════════════════════ */
+.mxl {
+  --mxl-s: 1;
+  --mxl-w: calc(116px * var(--mxl-s));            /* logo width  */
+  --mxl-h: calc(98px * var(--mxl-s));             /* logo height */
+  --mxl-t: calc(14px * var(--mxl-s));             /* logo thickness */
+  --mxl-bw: calc(var(--mxl-w) * 1.30);            /* box width  */
+  --mxl-bh: calc(var(--mxl-h) * 1.30);            /* box height */
+  --mxl-bd: calc(var(--mxl-w) * 0.62);            /* box depth  */
+  --mxl-dur: 4.6s;
+  position: relative;
+  width: var(--mxl-bw);
+  height: var(--mxl-bh);
+  flex: none;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  -webkit-user-select: none; user-select: none;
+}
+.mxl-scene {
+  position: relative;
+  width: var(--mxl-bw);
+  height: var(--mxl-bh);
+  perspective: calc(900px * var(--mxl-s));
+  -webkit-perspective: calc(900px * var(--mxl-s));
+  perspective-origin: 50% 40%;
+}
+.mxl-box {
+  position: absolute; inset: 0;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  transform: rotateX(-12deg) rotateY(-22deg);
+}
+
+/* ── the clear box: six glass faces ── */
+.mxl-glass {
+  position: absolute;
+  left: 50%; top: 50%;
+  border: calc(1.5px * var(--mxl-s) + 0.5px) solid rgb(255 255 255 / 0.75);
+  background:
+    linear-gradient(115deg, rgb(255 255 255 / 0.38) 0%, rgb(255 255 255 / 0.06) 32%, transparent 33%, transparent 62%, rgb(255 255 255 / 0.16) 63%, transparent 78%),
+    color-mix(in srgb, var(--c1) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c3) 18%, transparent);
+  -webkit-backface-visibility: visible; backface-visibility: visible;
+  border-radius: calc(8px * var(--mxl-s));
+}
+.mxl-glass.f, .mxl-glass.b { width: var(--mxl-bw); height: var(--mxl-bh); margin: calc(var(--mxl-bh) / -2) 0 0 calc(var(--mxl-bw) / -2); }
+.mxl-glass.f { transform: translateZ(calc(var(--mxl-bd) / 2)); }
+.mxl-glass.b { transform: rotateY(180deg) translateZ(calc(var(--mxl-bd) / 2)); }
+.mxl-glass.l, .mxl-glass.r { width: var(--mxl-bd); height: var(--mxl-bh); margin: calc(var(--mxl-bh) / -2) 0 0 calc(var(--mxl-bd) / -2); }
+.mxl-glass.l { transform: rotateY(-90deg) translateZ(calc(var(--mxl-bw) / 2)); }
+.mxl-glass.r { transform: rotateY(90deg) translateZ(calc(var(--mxl-bw) / 2)); }
+.mxl-glass.t, .mxl-glass.u { width: var(--mxl-bw); height: var(--mxl-bd); margin: calc(var(--mxl-bd) / -2) 0 0 calc(var(--mxl-bw) / -2); }
+.mxl-glass.t { transform: rotateX(90deg) translateZ(calc(var(--mxl-bh) / 2)); }
+.mxl-glass.u { transform: rotateX(-90deg) translateZ(calc(var(--mxl-bh) / 2)); background: color-mix(in srgb, var(--c3) 10%, transparent); }
+/* the front pane carries the strongest glare */
+.mxl-glass.f {
+  background:
+    linear-gradient(115deg, rgb(255 255 255 / 0.55) 0%, rgb(255 255 255 / 0.10) 30%, transparent 31%, transparent 60%, rgb(255 255 255 / 0.22) 61%, transparent 74%),
+    color-mix(in srgb, var(--c1) 12%, transparent);
+}
+
+/* ── the logo slab ── */
+.mxl-logo {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: var(--mxl-w); height: var(--mxl-h);
+  margin: calc(var(--mxl-h) / -2) 0 0 calc(var(--mxl-w) / -2);
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  animation: mxlSpin var(--mxl-dur) linear infinite;
+}
+.mxl-logo > * {
+  position: absolute; inset: 0;
+  border-radius: calc(26px * var(--mxl-s));      /* the logo's rx = 26 */
+}
+/* extrusion slices: solid blue, darker toward the middle */
+.mxl-logo > i {
+  background: var(--c3);
+  transform: translateZ(var(--z));
+}
+.mxl-logo > i:nth-child(odd) { background: color-mix(in srgb, var(--c3) 78%, var(--c4)); }
+.mxl-logo > img {
+  width: 100%; height: 100%;
+  display: block;
+  -webkit-backface-visibility: hidden; backface-visibility: hidden;
+}
+.mxl-logo > img.front { transform: translateZ(calc(var(--mxl-t) / 2)); }
+.mxl-logo > img.back  { transform: rotateY(180deg) translateZ(calc(var(--mxl-t) / 2)); }
+
+/* still → slow → fast → slow → still, one turn per loop */
+@keyframes mxlSpin {
+  0%, 14%  { transform: rotateY(0deg); animation-timing-function: cubic-bezier(0.55, 0, 0.45, 1); }
+  /* the S-curve between 14% and 88% starts slow, runs fast in the
+     middle and eases back out, so the turn reads as a wind-up and a glide */
+  88%, 100% { transform: rotateY(360deg); }
+}
+
+/* soft floor shadow under the box */
+.mxl::after {
+  content: "";
+  position: absolute;
+  left: 18%; right: 18%;
+  bottom: calc(-10px * var(--mxl-s));
+  height: calc(12px * var(--mxl-s));
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--c3) 28%, transparent), transparent);
+}
+
+/* ── full-screen overlay (MxLoader.show / first paint of /app) ── */
+.mxl-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 450;                 /* over the stage and dock, under the sign-in screen (500) and modals */
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 28px;
+  min-height: 100vh; min-height: 100svh;
+  padding: 24px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  background: var(--c1);
+  color: var(--c3);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 0.35s ease, visibility 0.35s;
+}
+.mxl-overlay.active { opacity: 1; visibility: visible; pointer-events: auto; }
+.mxl-text {
+  max-width: 100%;
+  font-family: var(--font-sans, inherit);
+  font-size: 14px;
+  letter-spacing: 0.24em;
+  text-indent: 0.24em;           /* tracking also adds space after the last glyph: centre it */
+  color: var(--c3);
+  text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.mxl-overlay .mxl { --mxl-s: 1.25; }
+@media (max-width: 600px), (max-height: 600px) { .mxl-overlay .mxl { --mxl-s: 1; } }
+
+/* ── module loader inside the viewer (#iframeLoader) ── */
+.iframe-loader.mxl-host {
+  background: var(--c1);
+  background-image: none;
+  gap: 24px;
+  padding: 16px;
+  overflow: hidden;              /* the host, not a 3D element: safe in Safari */
+}
+.mxl-host .mxl-name {
+  max-width: min(440px, 100%);
+  font-family: var(--font-sans, inherit);
+  font-size: 15px;
+  letter-spacing: 0.12em;
+  color: var(--c3);
+  text-align: center;
+  line-height: 1.3;
+  overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+.mxl-bar {
+  width: min(240px, 70vw);
+  height: 8px;
+  border-radius: 99px;
+  border: 2px solid var(--c3);
+  background: var(--c1);
+  overflow: hidden;
+  box-sizing: content-box;
+}
+.mxl-bar > span {
+  display: block; height: 100%; width: 0;
+  background: var(--c3);
+  border-radius: 99px;
+  transition: width 0.35s ease;
+}
+.mxl-status {
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  color: var(--c3);
+  white-space: nowrap;
+}
+
+/* ── landing page: the loader stands in for the flat logo ── */
+body.landing-page .auth-brand-left .mxl { --mxl-s: 0.92; margin: -6px 0; }
+@media (max-width: 520px) { body.landing-page .auth-brand-left .mxl { --mxl-s: 0.72; } }
+
+/* the app's own sign-in screen matches the landing page */
+.auth-overlay .mx-page > .mxl.mxl-page-logo { --mxl-s: 0.92; }
+@media (max-width: 520px), (max-height: 700px) { .auth-overlay .mx-page > .mxl.mxl-page-logo { --mxl-s: 0.72; } }
+
+/* ── admin access check ── */
+#authOverlay .mxl.admin-mxl { --mxl-s: 0.9; margin: 8px 0 4px; }
+
+/* ── inline loader inside panels (admin lists, etc.) ── */
+.mxl-inline {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 16px; padding: 32px 16px; max-width: 100%;
+}
+.mxl.mxl-sm { --mxl-s: 0.55; }
+
+/* calmer motion where asked */
+@media (prefers-reduced-motion: reduce) {
+  .mxl-logo { animation-duration: 12s; }
+  .mxl-overlay { transition: none; }
+}
+html.perf-lite .mxl-logo { animation: none; transform: rotateY(-18deg); }

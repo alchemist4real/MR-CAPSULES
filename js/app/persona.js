@@ -9,13 +9,12 @@ function showAppToast(msg, duration = 2500) {
   const tContainer = document.getElementById('toastContainer');
   if (!tContainer) return;
   const toast = document.createElement('div');
-  toast.style.cssText = 'background:var(--c2); color:var(--c3); border:1.5px solid var(--c3); border-radius:var(--radius-pill); padding:8px 18px; font-family:var(--font-mono); font-size:12px; box-shadow:0 4px 12px var(--border-light); transform:translateY(-15px); opacity:0; transition:0.25s; pointer-events:auto; display:flex; align-items:center; gap:8px;';
+  toast.className = 'app-toast';
   toast.textContent = msg;
   tContainer.appendChild(toast);
-  requestAnimationFrame(() => { toast.style.transform = 'translateY(0)'; toast.style.opacity = '1'; });
+  requestAnimationFrame(() => toast.classList.add('in'));
   setTimeout(() => {
-    toast.style.opacity = '0';
-    toast.style.transform = 'translateY(-15px)';
+    toast.classList.remove('in');
     setTimeout(() => toast.remove(), 250);
   }, duration);
 }
@@ -115,7 +114,7 @@ function applyPersona(p, updateStorage = true, notify = false) {
   }
 
   if (notify) {
-    showAppToast(`PERSONA: ${mrText.toUpperCase()} ACTIVE`);
+    showAppToast(`NOW ${mrText.toUpperCase()}`);
   }
 }
 

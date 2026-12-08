@@ -38,7 +38,23 @@
   95%{opacity:0.92}
   96%{opacity:1}
 }
-.stage{animation:flicker 6s infinite}
+/* The flicker used to animate the opacity of .stage itself. On iOS Safari an
+   opacity animation on the parent of the 3D cassettes and the fixed dock makes
+   WebKit re-rasterise them every cycle, and layers can drop out (the
+   "suddenly gone" bug). The same dimming is now a c1 veil above the stage:
+   stage at 0.82 over a c1 page = a c1 veil at 0.18 on top. */
+@keyframes flickerVeil{
+  0%,92%,94%,96%,100%{opacity:0}
+  93%{opacity:0.18}
+  95%{opacity:0.08}
+}
+body:not(.landing-page) .scanlines::after{
+  content:"";position:absolute;inset:0;
+  background:var(--c1);opacity:0;pointer-events:none;
+  animation:flickerVeil 6s infinite;
+}
+html.perf-lite .scanlines::after{animation:none}
+@media (prefers-reduced-motion: reduce){ .scanlines::after{animation:none !important} }
 
 /* ══ GLITCH ══ */
 @keyframes glitchShift{
@@ -133,12 +149,18 @@
 /* logo and greeting sit at the top; the coverflow and dock share the space below */
 .stage{ justify-content:flex-start !important; padding-bottom:var(--dock-space); }
 /* the coverflow fills everything between the greeting and the dock */
-.stage > .cf-wrap{ flex:1 1 auto; height:auto; min-height:var(--cf-height); }
+.stage > .cf-wrap{ flex:1 1 auto; height:auto; min-height:0; }   /* shrinks with the screen; the card k tiers keep the tape inside it */
 /* the dock is pinned to the bottom on every screen, just above the credit */
 .stage > .player-bar{
   position:fixed; left:50%; translate:-50% 0; bottom:var(--dock-bottom); z-index:120;
 }
-:root{ --dock-bottom:52px; --dock-space:184px; }
+/* --safe-b keeps the dock and the credit above the iPhone home bar.
+   --dock-space = dock height + dock-bottom + 12, so the coverflow never runs under it. */
+:root{
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --dock-bottom: calc(52px + var(--safe-b));
+  --dock-space: calc(184px + var(--safe-b));
+}
 
 /* Desktop: the cassettes are drawn much bigger than the rest of the page.
    The coverflow gets its own k, the smaller of a height-fit and a width-fit
@@ -162,24 +184,60 @@
 @media (min-width: 601px) and (max-height: 760px)  { .cf-wrap{ --kh: 1.2; } }
 @media (min-width: 601px) and (max-height: 680px)  { .cf-wrap{ --kh: 1.0; } }
 @media (min-width: 601px) and (max-height: 600px)  { .cf-wrap{ --kh: 0.8; } }
+/* landscape phones: logo ~100 px on top, a one-row dock below, so the
+   tape gets what is left: about 40 % of the height */
+@media (min-width: 601px) and (max-height: 500px)  { .cf-wrap{ --kh: 0.58; } }
+@media (min-width: 601px) and (max-height: 420px)  { .cf-wrap{ --kh: 0.5; } }
+@media (min-width: 601px) and (max-height: 360px)  { .cf-wrap{ --kh: 0.42; } }
 @media (min-width: 601px) and (max-width: 1600px)  { .cf-wrap{ --kw: 1.9; } }
 @media (min-width: 601px) and (max-width: 1366px)  { .cf-wrap{ --kw: 1.65; } }
 @media (min-width: 601px) and (max-width: 1100px)  { .cf-wrap{ --kw: 1.35; } }
 @media (min-width: 601px) and (max-width: 860px)   { .cf-wrap{ --kw: 1.05; } }
 .brand a{ flex-direction:column; gap:calc(12px * var(--k)) !important; }
 .brand img{ width:calc(116px * var(--k)); height:calc(98px * var(--k)); }
-.brand span{
-  font-family:var(--font-primary);font-size:calc(26px * var(--k));font-weight:700;
-  letter-spacing:0.1em;margin-right:-0.1em;color:var(--c3);line-height:1;
+/* ══ GUEST PILL ══
+   Guests see one small two-part pill under the logo: the count, then a
+   SIGN UP key. It shrinks before it wraps, so it never overflows at 320. */
+.guest-pill{
+  z-index:10; flex:none;
+  max-width:calc(100% - 32px);
+  display:flex; align-items:stretch;
+  height:calc(32px * var(--k));
+  border:2px solid var(--c3); border-radius:99px; overflow:hidden;
+  background:var(--c1); color:var(--c3);
+  font-family:var(--font-sans); font-size:calc(12px * var(--k)); letter-spacing:0.1em;
+  white-space:nowrap;
 }
-.greeting {
-  font-family: var(--font-mono); font-size: calc(13px * var(--k)); color:var(--c3);
-  letter-spacing: 0.12em; text-transform: uppercase; z-index: 10;
-  padding: calc(6px * var(--k)) calc(16px * var(--k)) calc(6px * var(--k)) calc(16px * var(--k) + 0.12em);
-  border: 1.5px solid var(--c3); border-radius: var(--radius-pill);
-  margin-top: calc(-4px * var(--k));
+.guest-pill-count{ display:flex; align-items:center; padding:0 calc(12px * var(--k)) 0 calc(14px * var(--k)); }
+.guest-pill-count strong{ margin-left:0.35em; font-weight:400; }
+.guest-pill a{
+  display:flex; align-items:center;
+  padding:0 calc(14px * var(--k)) 0 calc(12px * var(--k));
+  background:var(--c3); color:var(--c1); text-decoration:none;
 }
-.greeting:empty { display: none; }
+.guest-pill a:hover{ background:var(--c4); }
+
+/* ══ TOASTS ══ pills that drop in under the top edge, centred on the axis */
+.toast-stack{
+  position:fixed; z-index:2147483000;
+  top:calc(16px + env(safe-area-inset-top, 0px)); left:0; right:0;
+  display:flex; flex-direction:column; align-items:center; gap:8px;
+  padding:0 16px; pointer-events:none;
+}
+.app-toast{
+  max-width:min(440px, 100%);
+  padding:10px 20px;
+  background:var(--c1); color:var(--c3);
+  border:2px solid var(--c3); border-radius:22px;
+  font-family:var(--font-sans); font-size:13px; letter-spacing:0.08em; line-height:1.4;
+  text-align:center; overflow-wrap:anywhere;
+  box-shadow:0 6px 0 color-mix(in srgb, var(--c3) 22%, transparent);
+  opacity:0; transform:translateY(-12px);
+  transition:opacity .25s ease, transform .3s cubic-bezier(0.22,1.25,0.36,1);
+  pointer-events:auto;
+}
+.app-toast.in{ opacity:1; transform:none; }
+.app-toast-strong{ background:var(--c3); color:var(--c1); }
 
 /* ══ COVERFLOW ══ */
 .cf-wrap{
@@ -229,6 +287,23 @@
 .cf-wrap.cf-diving .card{ scale: 0.8; }
 .cf-wrap.cf-diving .card-active{ scale: 1.4; }
 .cf-wrap.cf-leaving .card{ scale: 0.7; }
+
+/* ── iOS Safari: keep the 3D tapes on screen ──
+   WebKit drops or flattens 3D layers when a level of the chain loses
+   preserve-3d, when a 3D level also clips or fades, or when a plane turns
+   its back without an explicit backface rule. So: perspective only on the
+   wrapper, preserve-3d (prefixed too) on every level below it, no
+   overflow/opacity/filter on those levels (the fade lives on the faces via
+   --op), and every face says outright that its back may show. */
+.cf-wrap{ -webkit-perspective:calc(1300px * var(--k)); }
+#cf, .card, .tape-box{
+  -webkit-transform-style:preserve-3d; transform-style:preserve-3d;
+  overflow:visible; filter:none;
+}
+.tape-case, .tape-face{ -webkit-backface-visibility:visible; backface-visibility:visible; }
+/* no text selection, image drag or iOS callout while swiping the tapes */
+.cf-wrap{ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
+.cf-wrap img{ -webkit-user-drag:none; user-drag:none; pointer-events:none; }
 
 /* ── CASSETTE ──
    Each card is a cassette in its clear case. Proportions on a 380 × 240 grid
@@ -428,8 +503,11 @@
 
 .card-active .tape-spine{ box-shadow: inset 0 0 0 2px var(--c3); }
 .cf-empty{
-  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-  font-family:var(--font-sans);font-size:calc(20px * var(--k));letter-spacing:0.1em;text-transform:uppercase;color:var(--c3);
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  max-width:calc(100% - 32px);
+  padding:14px 26px;border:2px dashed var(--c3);border-radius:99px;background:var(--c1);
+  font-family:var(--font-sans);font-size:14px;letter-spacing:0.14em;text-transform:uppercase;color:var(--c3);
+  text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 
 /* ══ PLAYER BAR ══ */
@@ -551,8 +629,11 @@ html.perf-lite .mini-thumb img{ animation:none; }
   background: linear-gradient(color-mix(in srgb, var(--c1) 70%, #fff), var(--c1) 60%, color-mix(in srgb, var(--c1) 85%, var(--c2)));
   box-shadow: 0 1px 2px color-mix(in srgb, var(--c3) 25%, transparent), inset 0 1px 0 color-mix(in srgb, var(--c1) 40%, #fff);
 }
-.dock-well .btn svg{ position:relative; z-index:1; width:34%; height:34%; translate:0 -7%; fill:currentColor; }
-.dock-well .btn.play svg{ width:40%; height:40%; }
+/* icons fill most of the dished face (46 % of the key, 52 % on play) */
+.dock-well .btn svg{ position:relative; z-index:1; width:46%; height:46%; translate:0 -7%; fill:currentColor; }
+.dock-well .btn.play svg{ width:52%; height:52%; }
+/* the docs icon is drawn with strokes, not fills */
+.dock-well #btnDockDocs svg{ fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 .dock-well .btn:hover{ background: linear-gradient(var(--c1), var(--c2)); color:var(--c4); }
 /* play: the one key in blue */
 .dock-well .btn.play,
@@ -582,38 +663,172 @@ html.perf-lite .mini-thumb img{ animation:none; }
 }
 .dock-well .mini-thumb::after{ z-index:2; width:22%; height:22%; left:39%; top:31%; }
 
+/* clear keys: glass caps like the clear cassette case. The French-blue well
+   shows through, the edges and the dished face catch the light in c1. */
+.dock-well .btn.key-clear{
+  --cap-lip: color-mix(in srgb, var(--c1) 22%, transparent);
+  background: linear-gradient(color-mix(in srgb, var(--c1) 26%, transparent), color-mix(in srgb, var(--c1) 8%, transparent));
+  box-shadow:
+    inset 0 -5px 0 var(--cap-lip),
+    inset 0 0 0 1.5px color-mix(in srgb, var(--c1) 55%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--c1) 85%, transparent);
+  color: var(--c1);
+}
+.dock-well .btn.key-clear::before{
+  background:
+    linear-gradient(115deg, transparent 30%, color-mix(in srgb, var(--c1) 35%, transparent) 42%, transparent 54%),
+    linear-gradient(color-mix(in srgb, var(--c1) 30%, transparent), color-mix(in srgb, var(--c1) 6%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c1) 40%, transparent);
+}
+.dock-well .btn.key-clear:hover{
+  background: linear-gradient(color-mix(in srgb, var(--c1) 38%, transparent), color-mix(in srgb, var(--c1) 14%, transparent));
+  color: var(--c1);
+}
+.dock-well .btn.key-clear:active{
+  box-shadow: inset 0 -2px 0 var(--cap-lip), inset 0 0 0 1.5px color-mix(in srgb, var(--c1) 55%, transparent);
+}
+.dock-well .btn:focus-visible{ outline: 3px solid var(--c1); outline-offset: 2px; }
+
 /* ══ RESPONSIVE ══ */
 @media(max-width:600px){
-  /* the dock sits low, just above the credit line */
-  :root{ --dock-bottom:40px; --dock-space:120px; }
   /* phones: the cassettes stack and roll vertically, so a vertical swipe drives them */
   .cf-wrap{ touch-action:none; perspective-origin:50% 50%; }
+
+  /* The keypad becomes two rows, mirrored about the page axis:
+       row 1          prev · PLAY · next          (3 keys, centred)
+       row 2     cover · list · docs · settings   (4 keys)
+     Eight half-key columns: a key spans two, row 1 starts one column in.
+     K = the biggest key that fits 4 across: 62–64 px on 320–430 px phones.
+     Plate = 2K + gap + well 2·4 + plate 2·12 → 2·64 + 6 + 8 + 24 = 166 px. */
   .player-bar{
-    --key: 44px;
-    padding:10px; border-radius:18px;
+    --g: 6px;
+    --key: clamp(52px, calc((100vw - 20px - 24px - 8px - 3 * var(--g)) / 4), 64px);
+    padding:12px; border-radius:22px;
   }
-  .dock-well{ gap:3px; padding:3px; }
-  .stage .credit-footer{ bottom:14px; }
-  .transport { gap: 0; }
-  .btn svg { width: 20px; height: 20px; }
-  .btn.play { margin: 0 4px; }
-  .btn.play svg { width: 22px; height: 22px; }
-  .btn-top-back { top: 16px; left: 16px; padding: 6px 12px; font-size: 12px; }
-  .btn-top-back svg { width: 14px; height: 14px; }
+  .dock-well{
+    display:grid;
+    grid-template-columns: repeat(8, calc((var(--key) - var(--g)) / 2));
+    grid-auto-rows: var(--key);
+    column-gap: var(--g); row-gap: var(--g);
+    padding:4px; border-radius:12px;
+  }
+  .dock-well > div{ display:contents; }
+  .dock-well .btn, .dock-well .mini-thumb{ width:auto; min-width:0; }
+  #btnPrev      { grid-area: 1 / 2 / 2 / 4; }
+  #btnPlay      { grid-area: 1 / 4 / 2 / 6; }
+  #btnNext      { grid-area: 1 / 6 / 2 / 8; }
+  #mThumb       { grid-area: 2 / 1 / 3 / 3; }
+  #btnToggleMode{ grid-area: 2 / 3 / 3 / 5; }
+  #btnDockDocs  { grid-area: 2 / 5 / 3 / 7; }
+  #btnSettings  { grid-area: 2 / 7 / 3 / 9; }
+
+  /* dock 166 px (+8 px plate edge), its edge clears the credit line;
+     the coverflow stops 12 px above the dock */
+  :root{
+    --dock-bottom: calc(36px + var(--safe-b));
+    --dock-space: calc(214px + var(--safe-b));
+  }
+  .stage .credit-footer{ bottom: calc(8px + var(--safe-b)); }
+}
+/* short phones (iPhone SE landscape-ish heights): a slightly smaller key */
+@media (max-width:600px) and (max-height:620px){
+  .player-bar{ --key: 54px; --g: 5px; padding:10px; }
+  :root{ --dock-bottom: calc(32px + var(--safe-b)); --dock-space: calc(186px + var(--safe-b)); }
+}
+/* landscape phones: wide and very short, so one row again */
+@media (max-height:500px) and (min-width:601px){
+  .player-bar{ --key: 48px; padding:10px; }
+  :root{ --dock-bottom: calc(28px + var(--safe-b)); --dock-space: calc(116px + var(--safe-b)); }
+  .stage .credit-footer{ bottom: calc(4px + var(--safe-b)); }
 }
 
-/* ══ TOP BACK BUTTON ══ */
-.btn-top-back {
-  position: absolute; top: 24px; left: 24px; display: none;
-  align-items: center; gap: 8px; background: var(--c1);
-  border: 1.5px solid var(--c3); color: var(--c3);
-  padding: 8px 16px; border-radius: 99px; cursor: pointer;
-  font-family: var(--font-mono); font-size: 12px; font-weight: 600;
-  z-index: 200; transition: background 0.2s, color 0.2s, transform 0.1s;
+/* ══ KEYCAP BUTTONS: the coverflow back key and the viewer's top bar ══
+   The same keys as the dock: a c1 keycap with a dished top face and a
+   skirt lip, sitting in a French-blue well. Square keys for icons, wider
+   keys for a label. Pressing drops the cap onto its lip. */
+.btn-top-back,
+.vb-key {
+  --kh: 48px;
+  --cap-top: var(--c1);
+  --cap-skirt: color-mix(in srgb, var(--c2) 85%, var(--c3));
+  --cap-lip: color-mix(in srgb, var(--c2) 70%, var(--c3));
+  position: relative;
+  height: var(--kh); min-width: var(--kh);
+  padding: 0 calc(var(--kh) * 0.32);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  border: none; border-radius: 8px;
+  background: linear-gradient(var(--cap-top), var(--cap-skirt));
+  box-shadow:
+    inset 0 -5px 0 var(--cap-lip),
+    inset 0 0 0 1px color-mix(in srgb, var(--c3) 20%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--c1) 50%, #fff);
+  color: var(--c3);
+  font-family: var(--font-sans); font-size: 13px; letter-spacing: 0.12em; line-height: 1;
+  white-space: nowrap; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, color 0.15s;
+  flex: none;
 }
-.btn-top-back:hover { background: var(--c3); color: var(--c1); }
-.btn-top-back:active { transform: scale(0.95); }
-.btn-top-back svg { width: 16px; height: 16px; fill: currentColor; }
+/* the dished top face */
+.btn-top-back::before,
+.vb-key::before {
+  content: ""; position: absolute; z-index: 0;
+  left: 9%; right: 9%; top: 10%; bottom: 24%;
+  border-radius: 6px;
+  background: linear-gradient(color-mix(in srgb, var(--c1) 70%, #fff), var(--c1) 60%, color-mix(in srgb, var(--c1) 85%, var(--c2)));
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--c3) 25%, transparent), inset 0 1px 0 color-mix(in srgb, var(--c1) 40%, #fff);
+}
+.btn-top-back > *,
+.vb-key > * { position: relative; z-index: 1; translate: 0 -2px; }
+.btn-top-back:hover,
+.vb-key:hover { background: linear-gradient(var(--c1), var(--c2)); color: var(--c4); }
+.btn-top-back:active,
+.vb-key:active {
+  transform: translateY(3px);
+  box-shadow: inset 0 -2px 0 var(--cap-lip), inset 0 0 0 1px color-mix(in srgb, var(--c3) 25%, transparent);
+}
+.btn-top-back:focus-visible,
+.vb-key:focus-visible { outline: 3px solid var(--c1); outline-offset: 2px; }
+.btn-top-back svg,
+.vb-key svg { width: 22px; height: 22px; flex: none; fill: currentColor; }
+.vb-key svg[fill="none"] { fill: none; }
+
+/* the well the keys sit in, as in the dock */
+.btn-top-back,
+.vb-key.vb-back {
+  /* a single key carries its own well: a 4 px French-blue ring */
+  box-shadow:
+    inset 0 -5px 0 var(--cap-lip),
+    inset 0 1px 0 color-mix(in srgb, var(--c1) 50%, #fff),
+    0 0 0 4px var(--c3),
+    0 0 0 5px color-mix(in srgb, var(--c1) 70%, #fff);
+}
+.btn-top-back:active,
+.vb-key.vb-back:active {
+  box-shadow: inset 0 -2px 0 var(--cap-lip), 0 0 0 4px var(--c3), 0 0 0 5px color-mix(in srgb, var(--c1) 70%, #fff);
+}
+.vb-actions {
+  padding: 4px; border-radius: 12px;
+  background: var(--c3);
+  box-shadow: inset 0 2px 3px var(--c4), 0 1px 0 color-mix(in srgb, var(--c1) 70%, #fff);
+}
+
+/* back key over the coverflow: top-left, clear of the notch */
+.btn-top-back {
+  position: absolute; z-index: 200; display: none;
+  top: calc(20px + env(safe-area-inset-top, 0px));
+  left: calc(20px + env(safe-area-inset-left, 0px));
+}
+.btn-top-back span { padding-right: 2px; }
+@media (max-width: 600px) {
+  .btn-top-back, .vb-key { --kh: 44px; }
+  .btn-top-back { top: calc(14px + env(safe-area-inset-top, 0px)); left: calc(14px + env(safe-area-inset-left, 0px)); }
+}
+/* very narrow phones: the back key is icon-only */
+@media (max-width: 360px) {
+  .btn-top-back { padding: 0; width: var(--kh); }
+  .btn-top-back span { display: none; }
+}
 
 /* ══ SETTINGS MODAL ══ */
 .settings-overlay {
@@ -774,15 +989,42 @@ html.perf-lite .mini-thumb img{ animation:none; }
 .iframe-overlay.active { display: flex; animation: slideUp 0.3s ease; }
 @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
 
+/* Viewer top bar: a c2 band like the modal header, keys on both ends, the
+   module title in between. 64 px tall (56 on phones) plus the notch inset.
+   --vb-h is exposed so the module loader can sit right under it. */
+.iframe-overlay { --vb-h: calc(72px + env(safe-area-inset-top, 0px)); }
 .iframe-header {
-  height: 48px; min-height: 48px; background:var(--c1); color:var(--text-modal);
-  display: flex; align-items: center; padding: 0 16px;
-  padding-top: env(safe-area-inset-top, 0px);
-  justify-content: space-between; position: relative;
-  border-bottom: 1.5px solid var(--c3);
-  z-index: 100;
-  flex-shrink: 0;
-  box-sizing: border-box;
+  height: var(--vb-h); min-height: var(--vb-h);
+  padding: env(safe-area-inset-top, 0px) calc(12px + env(safe-area-inset-right, 0px)) 4px calc(12px + env(safe-area-inset-left, 0px));
+  display: flex; align-items: center; gap: 10px;
+  background: var(--c2); color: var(--c3);
+  border-bottom: 2px solid var(--c3);
+  position: relative; z-index: 100;
+  flex-shrink: 0; box-sizing: border-box;
+  min-width: 0;
+}
+.vb-actions { display: flex; align-items: center; gap: 4px; flex: none; min-width: 0; }
+.vb-key.vb-icon { padding: 0; width: var(--kh); }
+.vb-key.vb-next { max-width: 280px; min-width: 0; flex: 0 1 auto; }
+.vb-next-label { flex: none; }
+.vb-next-title {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  font-family: var(--font-mono); letter-spacing: 0.04em; opacity: 0.85;
+}
+.vb-next-title::before { content: "· "; }
+.vb-key.vb-next svg { width: 18px; height: 18px; }
+@media (max-width: 900px) { .vb-next-title { display: none; } }
+@media (max-width: 600px) {
+  .iframe-overlay { --vb-h: calc(64px + env(safe-area-inset-top, 0px)); }
+  .iframe-header { gap: 6px; padding-left: calc(8px + env(safe-area-inset-left, 0px)); padding-right: calc(8px + env(safe-area-inset-right, 0px)); }
+  .vb-actions { gap: 3px; padding: 3px; }
+  .vb-key.vb-back { padding: 0; width: var(--kh); }
+  .vb-key.vb-back span { display: none; }
+  .vb-key.vb-next { padding: 0 10px; }
+}
+@media (max-width: 360px) {
+  .vb-key.vb-next .vb-next-label { display: none; }
+  .vb-key.vb-next { padding: 0; width: var(--kh); }
 }
 
 .btn-text {
@@ -795,18 +1037,21 @@ html.perf-lite .mini-thumb img{ animation:none; }
 .btn-text svg { width: 16px; height: 16px; fill: currentColor; }
 
 .iframe-title {
-  font-family: var(--font-mono); font-size: 13px; font-weight: 600; letter-spacing: 0.12em; opacity: 0.9;
-  flex: 1; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 16px; pointer-events: none;
+  font-family: var(--font-sans); font-size: 14px; letter-spacing: 0.14em; color: var(--c3);
+  flex: 1 1 0; min-width: 0; text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  padding: 0 4px; pointer-events: none;
 }
+@media (max-width: 600px) { .iframe-title { font-size: 12px; letter-spacing: 0.08em; } }
 
 iframe {
   flex: 1; border: none; width: 100%; height: 100%; background: var(--c1);
 }
 
-/* ══ IFRAME MODULE LOADER (AVOCADO & FRENCH BLUE RETRO PALETTE) ══ */
+/* ══ IFRAME MODULE LOADER: sits right under the viewer bar ══ */
 .iframe-loader {
   position: absolute;
-  top: 48px;
+  top: var(--vb-h, 48px);
   left: 0;
   right: 0;
   bottom: 0;
@@ -830,117 +1075,7 @@ iframe {
   pointer-events: none;
 }
 
-.iframe-loader-box {
-  background: var(--c2);
-  border: 1.5px solid var(--c3);
-  border-radius: var(--radius-card);
-  padding: 32px 36px;
-  max-width: 480px;
-  width: 90%;
-  box-shadow: 4px 4px 0px var(--c3);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  position: relative;
-  overflow: hidden;
-}
-
-.loader-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--c1);
-  border: 1.5px solid var(--c3);
-  border-radius: var(--radius-pill);
-  padding: 4px 14px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--c3);
-  margin-bottom: 16px;
-  text-transform: uppercase;
-}
-
-.loader-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--c3);
-  animation: loaderPulse 1s infinite alternate;
-}
-
-@keyframes loaderPulse {
-  from { opacity: 0.3; transform: scale(0.8); }
-  to { opacity: 1; transform: scale(1.2); }
-}
-
-.loader-module-title {
-  font-family: var(--font-sans);
-  font-size: 1.25rem;
-  letter-spacing: 0.04em;
-  color: var(--c3);
-  line-height: 1.35;
-  margin-bottom: 18px;
-  word-break: break-word;
-  max-width: 100%;
-}
-
-.retro-progress-wrap {
-  width: 100%;
-  height: 18px;
-  background: var(--c1);
-  border: 1.5px solid var(--c3);
-  border-radius: 4px;
-  padding: 2px;
-  position: relative;
-  overflow: hidden;
-  margin-bottom: 12px;
-}
-
-.retro-progress-bar {
-  height: 100%;
-  width: 0%;
-  background: repeating-linear-gradient(
-    90deg,
-    var(--c3),
-    var(--c3) 8px,
-    transparent 8px,
-    transparent 12px
-  );
-  transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.loader-status-row {
-  display: flex;
-  justify-content: space-between;
-  width: 100%;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  color: var(--c3);
-  margin-bottom: 16px;
-}
-
-.loader-meta-tags {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.loader-tag {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  padding: 2px 8px;
-  border-radius: 4px;
-  border: 1px solid color-mix(in srgb, var(--c3) 40%, transparent);
-  color: color-mix(in srgb, var(--c3) 85%, var(--c1));
-  background: color-mix(in srgb, var(--c1) 50%, transparent);
-  letter-spacing: 0.06em;
-}
+/* the box inside the module loader is the 3D logo loader: see loader.css (.mxl-host) */
 @keyframes glitch {
   0% { transform: translate(0) }
   20% { transform: translate(-2px, 2px) }
@@ -959,30 +1094,51 @@ iframe {
 #guideOverlay.active { opacity: 1; pointer-events: auto; visibility: visible; }
 #guideOverlay.active ~ #iframeViewer { animation: none !important; }
 
+/* the spotlight: a rounded window cut out of a soft c1 scrim */
 .guide-highlight {
-  position: absolute; border: 2px solid var(--c3); 
-  box-shadow: 0 0 0 9999px color-mix(in srgb, var(--c1) 80%, transparent);
-  border-radius: 4px; pointer-events: none; transition: all 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+  position: absolute; border: 2px solid var(--c3);
+  box-shadow: 0 0 0 4px var(--c1), 0 0 0 9999px color-mix(in srgb, var(--c1) 78%, transparent);
+  border-radius: 22px; pointer-events: none;
+  transition: left .4s cubic-bezier(0.25,1,0.5,1), top .4s cubic-bezier(0.25,1,0.5,1), width .4s cubic-bezier(0.25,1,0.5,1), height .4s cubic-bezier(0.25,1,0.5,1);
   background: transparent;
 }
 
+/* the tip: a small card on the modal geometry (header band, pill key) */
 .guide-tooltip {
-  position: absolute; width: 300px; max-width: 90vw; background: var(--bg-modal);
-  border: 1.5px solid var(--c3); padding: 16px; border-radius: 6px;
-  color: var(--c3); font-family: var(--font-mono); font-size: 14px; line-height: 1.5;
-  transition: all 0.4s cubic-bezier(0.25, 1, 0.5, 1); opacity: 0; transform: translateY(10px);
+  position: absolute; width: 300px; max-width: calc(100vw - 20px);
+  background: var(--c2); color: var(--c3);
+  border: 2px solid var(--c3); border-radius: 30px;
+  padding: 0 16px 16px; overflow: hidden;
+  font-family: var(--font-mono); font-size: 13px; line-height: 1.5;
+  box-shadow: 0 8px 0 color-mix(in srgb, var(--c3) 22%, transparent);
+  transition: opacity .3s ease, transform .35s cubic-bezier(0.22,1.25,0.36,1), left .4s cubic-bezier(0.25,1,0.5,1), top .4s cubic-bezier(0.25,1,0.5,1);
+  opacity: 0; transform: translateY(10px);
   pointer-events: auto;
 }
 .guide-tooltip.visible { opacity: 1; transform: translateY(0); }
-.guide-header { font-family: var(--font-sans); font-size: 19px; font-weight: bold; margin-bottom: 8px; color: var(--c3); }
-.guide-body { margin-bottom: 16px; color: var(--c3); opacity: 0.9; font-size: 13px; line-height: 1.5; }
-.guide-footer { display: flex; justify-content: space-between; align-items: center; }
-.guide-step-count { font-size: 12px; font-weight: 500; opacity: 0.85; letter-spacing: 0.08em; }
+.guide-header {
+  margin: 0 -16px 12px; padding: 0 16px; height: 44px; line-height: 44px;
+  border-bottom: 2px solid var(--c3);
+  font-family: var(--font-sans); font-size: 13px; letter-spacing: 0.2em; text-align: center; text-transform: uppercase;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--c3);
+}
+.guide-body { margin-bottom: 14px; color: var(--c3); font-size: 13px; line-height: 1.5; text-align: center; overflow-wrap: anywhere; }
+.guide-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.guide-step-count { font-family: var(--font-sans); font-size: 12px; letter-spacing: 0.1em; white-space: nowrap; }
+#guideTooltip #btnGuideNext {
+  height: 40px; min-height: 40px; padding: 0 18px !important; border-radius: 20px;
+  border: 2px solid var(--c3); background: var(--c3); color: var(--c1);
+  font-family: var(--font-sans); font-size: 12px !important; letter-spacing: 0.1em;
+  box-shadow: none; white-space: nowrap;
+}
+#guideTooltip #btnGuideNext:hover { background: var(--c4); border-color: var(--c4); opacity: 1; }
 
 /* Intercept & recovery modals: see MODALS at the end of this file (.mx-*) */
 
 /* Mobile Touch & Safari Auto-Zoom Prevention */
-@media (max-width: 768px) {
+/* iOS zooms into any field under 16px; that includes phones in landscape and
+   iPads, which are wider than 768, so test the pointer, not the width. */
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
   input, select, textarea, .auth-input {
     font-size: 16px !important;
   }
@@ -997,7 +1153,7 @@ iframe {
    motion stops. `perf-lite` is set before first paint by the inline head script. */
 @media (prefers-reduced-motion: reduce) {
   .noise, .stage, .now-title .t-s, .now-title .t-s::before, .now-title .t-s::after,
-  .auth-brand-left img, .glitch-text, .loader-dot { animation: none !important; }
+  .auth-brand-left img, .glitch-text { animation: none !important; }
 }
 html.perf-lite .noise,
 html.perf-lite .stage,
@@ -1242,7 +1398,8 @@ body.landing-page .credit-footer {
    height h; the card margin m = 7h/12, the gap g = h/3 and the corner
    radius R = m + h/2, so the card's corners are concentric with the
    pills inside it. The title sits in a header band as tall as R. Cards
-   never scroll: content is sized to fit a 640 px tall screen.
+   are sized to fit a 568 px tall screen without scrolling; only shorter
+   screens (phones in landscape) scroll inside the card (see overflow-proof).
    ═══════════════════════════════════════════════════════════════════ */
 :root {
   --mx-h: 48px;
@@ -1500,4 +1657,156 @@ body .mx-card .auth-btn.mx-danger:hover { background: var(--danger); color: var(
 @media (prefers-reduced-motion: reduce) {
   .mx-card, .mx-overlay { transition: none; }
   .mx-tool[data-state="busy"] svg, .mx-key[data-state="busy"] svg { animation: none; }
+}
+
+/* ── overflow-proof ─────────────────────────────────────────────────
+   Nothing inside a card may push it wider than the screen or taller
+   than the visible viewport, whatever text JS puts in it.
+   1. The geometry steps down with the screen (h 48 → 42 → 38 → 34).
+   2. Every flex/grid child may shrink (min-width: 0); long words break.
+   3. Last resort, only on screens that are genuinely too short (phones
+      in landscape, split view): the card scrolls inside itself, its
+      header band stays pinned, and the page behind never moves. */
+@media (max-height: 560px), (max-width: 330px) { :root { --mx-h: 38px; } }
+@media (max-height: 440px) { :root { --mx-h: 34px; } }
+
+.mx-overlay {
+  /* safe areas: notch, home bar, rounded corners (0 without viewport-fit=cover) */
+  padding:
+    max(var(--mx-g), env(safe-area-inset-top, 0px))
+    max(var(--mx-g), env(safe-area-inset-right, 0px))
+    max(var(--mx-g), env(safe-area-inset-bottom, 0px))
+    max(var(--mx-g), env(safe-area-inset-left, 0px));
+  overscroll-behavior: contain;
+}
+body .mx-card {
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  flex: 0 1 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--c3) transparent;
+  overflow-wrap: anywhere;
+}
+body .mx-card::-webkit-scrollbar { width: 6px; }
+body .mx-card::-webkit-scrollbar-thumb { background: var(--c3); border-radius: 3px; }
+body .mx-card::-webkit-scrollbar-track { background: transparent; margin: var(--mx-R) 0; }
+body .mx-card > * { min-width: 0; flex-shrink: 0; }
+
+/* the band grows to two lines for a long title instead of spilling out,
+   and stays pinned when the card has to scroll */
+.mx-head {
+  position: sticky; top: 0; z-index: 2;
+  background: var(--c2);
+  /* the band is painted now (it must cover content scrolling under it), so it
+     takes the card's inner top corners or its square corners show past them */
+  border-radius: calc(var(--mx-R) - var(--mx-line)) calc(var(--mx-R) - var(--mx-line)) 0 0;
+  height: auto;
+  min-height: var(--mx-R);
+  display: flex; align-items: center; justify-content: center;
+  line-height: 1.3;
+  padding-block: calc(var(--mx-g) / 2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.mx-head > span { min-width: 0; }
+.mx-sub, body .mx-card .auth-msg, .mx-label { overflow-wrap: anywhere; word-break: normal; }
+
+/* pills: the label shrinks and ends in an ellipsis, never pushes the pill out */
+body .mx-card .auth-input,
+body .mx-card .auth-btn { min-width: 0; max-width: 100%; }
+body .mx-card .auth-btn > span { min-width: 0; white-space: nowrap; }
+body .mx-card select.auth-input { text-overflow: ellipsis; }
+.mx-grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mx-grid2 > * { min-width: 0; }
+.mx-stack > *, .mx-field { min-width: 0; }
+
+/* settings */
+.mx-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.mx-stat-val, .mx-stat-lbl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.mx-row { min-width: 0; }
+.mx-row-lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.mx-row > .mx-seg, .mx-row > .toggle-switch { flex: none; }
+.mx-tools { gap: calc(var(--mx-g) / 2); }
+.mx-tool { min-width: 0; }
+.mx-tool i { width: min(var(--mx-h), 100%); height: auto; aspect-ratio: 1; }
+.mx-tool { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* small screens: tighter type so the same words still fit */
+@media (max-width: 380px), (max-height: 560px) {
+  body .mx-card .auth-input,
+  body .mx-card .auth-btn { font-size: 13px; letter-spacing: 0.05em; gap: 8px; }
+  .mx-head { font-size: 13px; letter-spacing: 0.18em; text-indent: 0.18em; }
+  .mx-sub { font-size: 12px; line-height: 1.4; }
+  .mx-stat-val { font-size: 13px; }
+  .mx-stat-lbl, .mx-tool { font-size: 9.5px; }
+  .mx-row-lbl { font-size: 12px; }
+}
+@media (max-width: 330px) {
+  .mx-head { letter-spacing: 0.12em; text-indent: 0.12em; }
+  .mx-stats { gap: 4px; }
+  .mx-stat { padding-inline: 2px; }
+  .mx-stat-val { font-size: 11px; letter-spacing: 0; }
+}
+
+/* short landscape screens: settings splits into two columns */
+@media (max-height: 520px) and (min-width: 560px) {
+  .mx-settings { --mx-w: 760px; }
+  body .mx-card.mx-settings {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: var(--mx-m);
+    row-gap: var(--mx-g);
+    align-content: start;
+  }
+  .mx-settings > .mx-head  { grid-column: 1 / -1; grid-row: 1; }
+  .mx-settings > .mx-stats { grid-column: 1; grid-row: 2; }
+  .mx-settings > .mx-list  { grid-column: 1; grid-row: 3 / span 3; align-self: start; }
+  .mx-settings > .mx-tools { grid-column: 2; grid-row: 2; }
+  .mx-settings > .mx-field,
+  .mx-settings > #btnLogout { grid-column: 2; }
+}
+
+/* the app's sign-in screen on a short landscape phone: logo beside the card */
+.auth-overlay .mx-page {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding:
+    max(var(--mx-g), env(safe-area-inset-top, 0px))
+    max(var(--mx-g), env(safe-area-inset-right, 0px))
+    max(calc(var(--mx-g) * 3), env(safe-area-inset-bottom, 0px))
+    max(var(--mx-g), env(safe-area-inset-left, 0px));
+}
+.auth-overlay .mx-page > .mx-card { max-height: none; overflow: visible; flex: none; }
+/* centre with auto margins, not justify-content: when the page is shorter
+   than its content, centring would push the top out of reach */
+.auth-overlay .mx-page { justify-content: flex-start; }
+.auth-overlay .mx-page > :first-child { margin-top: auto; }
+.auth-overlay .mx-page > :last-child { margin-bottom: auto; }
+@media (max-height: 520px) and (orientation: landscape) {
+  .auth-overlay .mx-page { flex-direction: row; justify-content: center; align-items: flex-start; }
+  .auth-overlay .mx-page > * { margin-block: auto; }
+}
+/* the logo (agent A's 3D loader element) gives way on very short portrait screens */
+@media (max-height: 480px) and (orientation: portrait) {
+  .auth-overlay .mx-page > :not(.mx-card) { display: none; }
+}
+
+/* iOS Safari: a full-screen backdrop-filter over the 3D cassettes can blank
+   whole layers, and it is slow; there the scrim is simply more opaque.
+   (-webkit-touch-callout is only supported by iOS WebKit.) */
+@supports (-webkit-touch-callout: none) {
+  .mx-overlay, .settings-overlay {
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+    background: color-mix(in srgb, var(--c1) 90%, transparent);
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .mx-overlay { background: color-mix(in srgb, var(--c1) 90%, transparent); }
 }
