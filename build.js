@@ -55,7 +55,7 @@ function copyStaticAssets(publicDir) {
 }
 
 // Minify the top-level JS and CSS files in public/ in place. These are classic
-// scripts that share globals (admin.js functions are used by admin-workflow.js
+// scripts that share globals (js/admin/*.js modules call each other's functions
 // and inline HTML handlers), so no `format` is set: esbuild's transform mode
 // keeps top-level names. Minification is best-effort and must never fail the
 // build: a missing esbuild or a file that fails to transform keeps the copy as is.
