@@ -288,3 +288,9 @@ Remaining Lighthouse notes, judged not slow: unused JS inside supabase.js (libra
 ## vercel.json headers were never applied (found 2026-12-08)
 
 Production and preview responses carried none of the `headers` block (no X-Frame-Options, nosniff or Referrer-Policy; fonts at `max-age=0`), because Vercel ignores the top-level `headers` key when the legacy `routes` key is used. The same headers are now `continue: true` entries at the top of `routes`, with unchanged values and order (later entries override `Cache-Control`, so fonts get the 1-year immutable value). The ignored `headers` block is removed. Keep any future header in `routes`.
+
+## Owner-approved data changes, 2026-12-08
+
+- `activity_logs`: 1,709 rows older than 90 days deleted; pg_cron job `mrc_activity_logs_retention` (daily 19:17 UTC) keeps the 90-day window.
+- OAuth clients: 2,279 of 2,336 never received a token and were deleted, with their expired codes; the 57 left all hold tokens (595 tokens untouched). pg_cron job `mrc_oauth_clients_prune` (daily 19:37 UTC) prunes clients older than a day with no token and no live code.
+- The 10 modules in `content/semester 3/3.3/.gitkeep/` were moved up to `content/semester 3/3.3/` (10 renames through the MCP, then the stray `.gitkeep/.gitkeep` deleted). Saved progress lives in each browser under `mrc_modstore:<path>`; `loadModuleStore` now copies it from the old `.gitkeep/` path the first time a moved module opens.
