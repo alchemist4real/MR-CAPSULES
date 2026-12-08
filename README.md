@@ -227,6 +227,33 @@ Any one of:
 | `tasks_create_batch` | Create up to 50 tasks in one call. |
 | `tasks_review_batch` | Start review, approve or reject up to 50 tasks, with a result per task. |
 
+### Custom tools
+
+The superadmin can add tools at runtime with `mcp_create_tool`. A custom tool is **data, not code**: a fixed pipeline of up to 10 built-in tool calls. Step arguments can reference the tool's arguments (`{{params.x}}`) and earlier results (`{{steps.find.result.matches.0.path}}`); a string that is exactly one template keeps the value's type, and a missing path becomes `null`. Definitions live in the `mcp_custom_tools` table, and the tools show up in `tools/list` and `search_tools` for every role at or above `min_role`.
+
+```json
+{
+  "name": "find_and_read",
+  "description": "Search modules and read the best match.",
+  "inputSchema": { "type": "object", "properties": { "query": { "type": "string" }, "max_chars": { "type": "number", "default": 8000 } }, "required": ["query"] },
+  "steps": [
+    { "id": "find", "tool": "content_search", "args": { "query": "{{params.query}}" } },
+    { "id": "read", "tool": "content_get_many", "when": "{{steps.find.result.matches.0.path}}",
+      "args": { "paths": ["{{steps.find.result.matches.0.path}}"], "max_chars": "{{params.max_chars}}" } }
+  ],
+  "output": { "matches": "{{steps.find.result.matches}}", "file": "{{steps.read.result}}" },
+  "min_role": "authenticated"
+}
+```
+
+Safety rules:
+
+- **Caller's permissions.** Each step goes through the normal dispatch path with the caller's own account, so a custom tool can never do more than its caller could do directly.
+- **No code.** Templates are plain paths: no expressions, no prototype keys (`__proto__`, `constructor`, `prototype`), and they may only point at declared params or earlier steps.
+- **Built-in steps only.** Steps cannot call custom or meta-tools, the `mcp_*` tools, codebase writes, account, role, API key or OAuth token changes, `config_update`, `system_cleanup_guests`, chunked `upload_*` sessions or the sandbox file tools.
+- **Bounded.** Max 10 steps and 32 KB per definition; each step times out after 15 s (`timeout_ms`), the whole run after 25 s. `on_error: "continue"` keeps going after a failed step; `when` skips a step.
+- **Retry-safe.** Arguments may arrive as an object or a JSON string and are coerced to the schema (`"3"` → 3, `"true"` → true). Creating the same definition twice is a no-op, a changed one bumps `version`, and deleting a missing tool still succeeds. `dry_run: true` validates without saving; add `sample_params` to run the read-only steps.
+
 ### Tool groups
 
 | Group | Examples |
@@ -321,7 +348,7 @@ Put these in `.env.local` (never commit it). Only the names are listed here.
 | `SUPERADMIN_EMAIL` | The one account with full rights; when unset, nobody is superadmin |
 | `KLIPY_API_KEY` | GIF search |
 | `IP_HASH_SALT` | Hashing IPs in telemetry |
-| `MCP_TOOL_SIGNING_SECRET` | Signing custom MCP tool definitions |
+| `MCP_TOOL_SIGNING_SECRET` | Signing server-issued upload records (defaults to the service key) |
 | `DOCTORTABLET_API_URL` | DoctorTablet tools |
 | `CONTENT_CDN` | Optional CDN base for module files |
 
