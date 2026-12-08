@@ -1789,6 +1789,11 @@ function loadModuleStore(ns, htmlText) {
   try {
     const existing = localStorage.getItem(ns);
     if (existing) return JSON.parse(existing) || {};
+    // Modules that used to sit in a stray ".gitkeep/" folder were moved up one
+    // level on 2026-12-08; carry their saved progress over from the old path.
+    const legacyNs = ns.replace(/\/([^/]+)$/, '/.gitkeep/$1');
+    const legacy = legacyNs !== ns ? localStorage.getItem(legacyNs) : null;
+    if (legacy) { localStorage.setItem(ns, legacy); return JSON.parse(legacy) || {}; }
   } catch (e) { return {}; }
   // First open since sandboxing: carry over progress the module saved on the app
   // origin before, matching only keys whose name (or its prefix) the module uses.
