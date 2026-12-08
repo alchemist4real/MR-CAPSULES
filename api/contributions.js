@@ -250,7 +250,7 @@ export default async function handler(req, res) {
     // 3. CHECK CONTRIBUTION ACCESS
     // ════════════════════════════════════════════════════════════════
     if (action === 'check_contribution') {
-      const isSuperAdmin = userData.email === (process.env.SUPERADMIN_EMAIL || 'muqorroben@gmail.com');
+      const isSuperAdmin = !!process.env.SUPERADMIN_EMAIL && userData.email === process.env.SUPERADMIN_EMAIL;
       if (isSuperAdmin) {
         return res.status(200).json({ success: true, has_contributed: true });
       }
@@ -397,7 +397,7 @@ export default async function handler(req, res) {
       });
       let roleData = [];
       if (roleRes.ok) roleData = await roleRes.json();
-      const isSuperAdmin = userData.email === (process.env.SUPERADMIN_EMAIL || 'muqorroben@gmail.com');
+      const isSuperAdmin = !!process.env.SUPERADMIN_EMAIL && userData.email === process.env.SUPERADMIN_EMAIL;
       const hasAdminRole = roleData && roleData.length > 0 && roleData[0].role === 'admin';
       if (!isSuperAdmin && !hasAdminRole) {
         return res.status(403).json({ error: 'Forbidden. Admin only.' });
