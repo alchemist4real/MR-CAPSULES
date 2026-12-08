@@ -23,6 +23,8 @@
             if (typeof window.loadUsers === 'function') window.loadUsers();
           } else if (targetId === 'viewTasks') {
             if (typeof window.loadTasks === 'function') window.loadTasks();
+          } else if (targetId === 'viewSettings') {
+            if (typeof window.loadSettingsView === 'function') window.loadSettingsView();
           } else if (targetId === 'viewDocs') {
             const iframe = document.getElementById('docsEmbedIframe');
             if (iframe && (!iframe.getAttribute('src') || iframe.getAttribute('src') === 'about:blank')) {
@@ -60,6 +62,12 @@
           'viewusers': 'viewUsers',
           'tasks': 'viewTasks',
           'viewtasks': 'viewTasks',
+          'overview': 'viewDashboard',
+          'content': 'viewFiles',
+          'people': 'viewUsers',
+          'settings': 'viewSettings',
+          'viewsettings': 'viewSettings',
+          'developer': 'viewApiKeys',
           'apikeys': 'viewApiKeys',
           'keys': 'viewApiKeys',
           'viewapikeys': 'viewApiKeys'

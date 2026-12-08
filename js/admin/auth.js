@@ -77,7 +77,21 @@
         }
     })();
 
+    // The dashboard sets itself up once per signed-in user. getSession and the
+    // SIGNED_IN event both arrive on load, and supabase-js repeats SIGNED_IN when the
+    // tab regains focus: those only refresh the token instead of reloading everything.
+    let verifiedUserId = null;
+    let verifyInFlight = null;
     async function verifyAdmin(session) {
+      const uid = session && session.user && session.user.id;
+      if (uid && uid === verifiedUserId) { sessionToken = session.access_token; return; }
+      if (verifyInFlight && verifyInFlight.uid === uid) { sessionToken = session.access_token; return verifyInFlight.promise; }
+      const promise = verifyAdminOnce(session).finally(() => { if (verifyInFlight && verifyInFlight.promise === promise) verifyInFlight = null; });
+      verifyInFlight = { uid, promise };
+      return promise;
+    }
+
+    async function verifyAdminOnce(session) {
       sessionToken = session.access_token;
       window.dispatchEvent(new CustomEvent('adminReady', { detail: { token: sessionToken } }));
       const badgeEl = document.getElementById('userBadge');
@@ -162,6 +176,8 @@
           
           window.isSuperAdmin = !!data.isSuperAdmin;
           window.isAdmin = !!(data.isAdmin || data.isSuperAdmin);
+          window.currentAdminEmail = data.email || '';
+          verifiedUserId = (session.user && session.user.id) || null;
           if (badgeEl) badgeEl.dataset.role = window.isSuperAdmin ? 'superadmin' : (window.isAdmin ? 'admin' : 'user');
 
           const mobileBadgesEl = document.getElementById('mobileUserBadges');
@@ -519,7 +535,7 @@
             try {
               const { data: refreshData } = await supabaseClient.auth.refreshSession();
               if (refreshData?.session) {
-                return verifyAdmin(refreshData.session);
+                return verifyAdminOnce(refreshData.session);
               }
             } catch(re) {}
           }
@@ -533,7 +549,7 @@
           try {
             const { data: refreshData } = await supabaseClient.auth.refreshSession();
             if (refreshData?.session) {
-              return verifyAdmin(refreshData.session);
+              return verifyAdminOnce(refreshData.session);
             }
           } catch(re) {}
         }

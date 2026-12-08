@@ -880,7 +880,10 @@ export default async function handler(req, res) {
         user_metadata.division = divRecord ? divRecord.division_id : null;
         user_metadata.whatsapp = divRecord ? divRecord.whatsapp : null;
 
-        return { ...u, user_metadata, role: roleRecord ? roleRecord.role : 'user' };
+        // The owner is set by SUPERADMIN_EMAIL, not by a role row: report them as such so the
+        // dashboard shows OWNER and offers no admin/ban/delete actions on them.
+        const isOwner = !!superAdminEmail && (u.email || '').toLowerCase() === superAdminEmail.toLowerCase();
+        return { ...u, user_metadata, role: isOwner ? 'superadmin' : (roleRecord ? roleRecord.role : 'user') };
       });
 
       const statsRes = await fetch(`${supabaseUrl}/rest/v1/global_stats?id=eq.1&select=total_uptime`, {

@@ -68,6 +68,16 @@ document.addEventListener('DOMContentLoaded', () => {
     window.loadDivisions = loadDivisions;
 });
 
+// Task states, in words people use. tone matches the .adm-pill styles.
+window.taskStatusLabel = function (status) {
+    const map = {
+        open: ['OPEN', 'line'], in_progress: ['DOING', 'soft'], developed: ['BUILT', 'soft'],
+        in_review: ['IN REVIEW', 'solid'], review: ['IN REVIEW', 'solid'], done: ['DONE', 'solid'], rejected: ['SENT BACK', 'alert'],
+    };
+    const m = map[status] || [String(status || '–').replace(/_/g, ' ').toUpperCase(), 'line'];
+    return { label: m[0], tone: m[1] };
+};
+
 async function apiCall(endpoint, payload) {
     if(!sessionToken) return { error: 'No session' };
     const controller = new AbortController();
@@ -201,7 +211,7 @@ async function initWorkflow() {
 }
 
 window.joinDivision = async function(divId) {
-    showToast('Bergabung dengan divisi...');
+    showToast('Joining the team…');
     const res = await apiCall('divisions', { action: 'join_division', division_id: divId });
     if(res.success) {
         const divModal = document.getElementById('divisionPickerModal');
@@ -209,10 +219,10 @@ window.joinDivision = async function(divId) {
             if (window.ModalManager) ModalManager.close(divModal);
             else divModal.classList.remove('active');
         }
-        showToast('Berhasil bergabung!', 'success');
+        showToast('You joined the team', 'success');
         setTimeout(() => window.location.reload(), 1000);
     } else {
-        showToast('Gagal: ' + res.error, 'error');
+        showToast("Couldn't join: " + res.error, 'error');
     }
 };
 
@@ -239,7 +249,8 @@ async function loadTasks() {
     });
     const res = await apiCall('tasks', { action: 'list_tasks' });
     if(res.success) {
-        window.allTasks = res.tasks || [];
+ window.allTasks = res.tasks || [];
+        window.dispatchEvent(new CustomEvent('admin:tasks', { detail: { tasks: window.allTasks } }));
         
         // Dynamically update category dropdowns
         const uniqueCategories = new Set(['CBT', 'OSCE', 'Video', 'Summary']);
@@ -357,12 +368,12 @@ function renderKanban(tasks) {
             else if (dueTime && dueTime < now + 86400000 * 3) dueColor = 'var(--accent)';
         }
 
-        let meta = `<div style="font-size:13.5px; margin-bottom:6px;"><span style="color:var(--text-main); font-weight:600;">Sem:</span> ${task.semester || '-'} | <span style="color:var(--text-main); font-weight:600;">Blk:</span> ${task.block || '-'}</div>`;
+        let meta = `<div style="font-size:13.5px; margin-bottom:6px;"><span style="color:var(--text-main); font-weight:600;">Sem:</span> ${sanitize(task.semester || '-')} | <span style="color:var(--text-main); font-weight:600;">Blk:</span> ${sanitize(task.block || '-')}</div>`;
         if (task.assigned_to_user) {
-            meta += `<div style="font-size:13.5px; margin-bottom:6px;"><span style="color:var(--text-main); font-weight:600;">Dev:</span> ${task.assigned_to_user.username || task.assigned_to_user.email.split('@')[0]}</div>`;
+            meta += `<div style="font-size:13.5px; margin-bottom:6px;"><span style="color:var(--text-main); font-weight:600;">Dev:</span> ${sanitize(task.assigned_to_user.username || (task.assigned_to_user.email || '').split('@')[0])}</div>`;
         }
         if (task.reviewed_by_user) {
-            meta += `<div style="font-size:13.5px; margin-bottom:6px;"><span style="color:var(--text-main); font-weight:600;">Rev:</span> ${task.reviewed_by_user.username || task.reviewed_by_user.email.split('@')[0]}</div>`;
+            meta += `<div style="font-size:13.5px; margin-bottom:6px;"><span style="color:var(--text-main); font-weight:600;">Rev:</span> ${sanitize(task.reviewed_by_user.username || (task.reviewed_by_user.email || '').split('@')[0])}</div>`;
         }
         
         let activeDateLabel = '';
@@ -566,7 +577,9 @@ function renderTasksAsSyllabus(tasks) {
     // Group tasks by Semester and Block
     const grouped = {};
     tasks.forEach(t => {
-        const key = `SEMESTER ${t.semester || '-'} / ${t.block || '-'}`;
+        // "Semester 1 / Block 1.1": the values already carry their own words
+        const sem = String(t.semester || '–');
+        const key = `${/^semester/i.test(sem) ? sem : 'Semester ' + sem} / ${t.block || '–'}`;
         if(!grouped[key]) grouped[key] = [];
         grouped[key].push(t);
     });
@@ -576,22 +589,20 @@ function renderTasksAsSyllabus(tasks) {
     let html = '';
     sortedKeys.forEach(key => {
         // Group Header
-        html += `<tr class="syllabus-group-header-row"><td colspan="6" class="syllabus-group-header-td">${key} (${grouped[key].length} Tasks)</td></tr>`;
+        const n = grouped[key].length;
+        html += `<tr class="syllabus-group-header-row"><td colspan="6" class="syllabus-group-header-td">${sanitize(key)} <span class="adm-pill adm-pill-line">${n} TASK${n === 1 ? '' : 'S'}</span></td></tr>`;
         
         grouped[key].forEach(t => {
-            const badgeClass = 
-                t.status === 'open' ? 'badge-member' : 
-                (t.status === 'done' ? 'badge-admin' : 'badge-banned');
-            
-            const assignee = t.assigned_to_user ? (t.assigned_to_user.username || t.assigned_to_user.email.split('@')[0]) : '<span style="color:var(--text-muted); font-style:italic;">Unassigned</span>';
+            const st = window.taskStatusLabel(t.status);
+            const assignee = t.assigned_to_user ? sanitize(t.assigned_to_user.username || (t.assigned_to_user.email || '').split('@')[0]) : '<span class="adm-hint">Nobody yet</span>';
             
             html += `<tr class="syllabus-row" data-task-id="${t.id}">
                 <td style="white-space:nowrap; font-weight:700;">${sanitize(t.semester || '-')} / ${sanitize(t.block || '-')}</td>
                 <td style="font-weight:700; word-break:break-word; max-width:320px; color:var(--c3); font-family:var(--font-primary); font-size:14px;">${sanitize(t.title)}</td>
                 <td style="white-space:nowrap;"><span class="badge badge-division">${sanitize(t.category || '-')}</span></td>
-                <td style="white-space:nowrap;"><span class="badge ${badgeClass}">${sanitize((t.status || '').toUpperCase())}</span></td>
+                <td style="white-space:nowrap;"><span class="adm-pill adm-pill-${st.tone}">${st.label}</span></td>
                 <td style="word-break:break-all; max-width:180px; font-size:12.5px;">${assignee}</td>
-                <td style="white-space:nowrap; text-align:right;"><button class="btn-card primary" style="min-height:28px; padding:4px 10px; font-size:11px;">View Details</button></td>
+                <td style="white-space:nowrap; text-align:right;"><button class="btn-unified sm">Open</button></td>
             </tr>`;
         });
     });
@@ -658,7 +669,7 @@ function openTaskModal(task) {
     const acts = document.getElementById('contextActions');
     
     let details = `<div style="font-size:14px; margin-bottom:20px; padding:20px; background:var(--c1); border:var(--border-main); border-radius:var(--radius-card); line-height:1.6; min-width:0; overflow:hidden;">
-        <div style="margin-bottom:8px;"><b>Status:</b> <span class="badge" style="background:var(--bg-main); border:1px solid var(--border-light); padding:4px 8px; margin-left:4px;">${task.status.toUpperCase()}</span></div>
+        <div style="margin-bottom:8px;"><b>Status:</b> <span class="adm-pill adm-pill-${window.taskStatusLabel(task.status).tone}">${window.taskStatusLabel(task.status).label}</span></div>
         <div style="margin-bottom:8px;"><b>Category:</b> ${task.category || '-'}</div>
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px; flex-wrap:wrap; min-width:0;">
             <span style="min-width:0; overflow-wrap:break-word; word-break:break-all; flex:1;"><b>Developer:</b> ${task.assigned_to_user ? task.assigned_to_user.email : 'Unassigned'}</span>
@@ -864,8 +875,8 @@ window.selectDivision = function(divId) {
         if(btnAll) {
             btnAll.classList.add('active');
         }
-        if(document.getElementById('orgViewTitle')) document.getElementById('orgViewTitle').textContent = 'All Users';
-        if(document.getElementById('orgViewDesc')) document.getElementById('orgViewDesc').textContent = 'Manage all registered members in the system.';
+        if(document.getElementById('orgViewTitle')) document.getElementById('orgViewTitle').textContent = 'All users';
+        if(document.getElementById('orgViewDesc')) document.getElementById('orgViewDesc').textContent = 'Roles, teams and devices for everyone.';
         if(document.getElementById('btnAddDivisionMember')) document.getElementById('btnAddDivisionMember').style.display = 'none';
     } else {
         const btn = document.querySelector('.btn-div-item[data-id="' + divId + '"]');
@@ -876,7 +887,7 @@ window.selectDivision = function(divId) {
         const div = window.divisionData ? window.divisionData.find(d => d.id === divId) : null;
         if(div) {
             if(document.getElementById('orgViewTitle')) document.getElementById('orgViewTitle').textContent = div.name;
-            if(document.getElementById('orgViewDesc')) document.getElementById('orgViewDesc').textContent = 'Viewing members of ' + div.name;
+            if(document.getElementById('orgViewDesc')) document.getElementById('orgViewDesc').textContent = 'People in ' + div.name + '.';
         }
         if(document.getElementById('btnAddDivisionMember')) document.getElementById('btnAddDivisionMember').style.display = 'inline-block';
     }
@@ -897,11 +908,11 @@ async function loadDivisions() {
         const mobileDivSelect = document.getElementById('mobileDivisionSelect');
         
         if (mobileDivSelect) {
-            mobileDivSelect.innerHTML = '<option value="all">Division: All Members</option>';
+            mobileDivSelect.innerHTML = '<option value="all">All teams</option>';
             res.divisions.forEach(div => {
                 const opt = document.createElement('option');
                 opt.value = div.id;
-                opt.textContent = `Division: ${div.name} (${div.member_count})`;
+                opt.textContent = `${div.name} (${div.member_count})`;
                 mobileDivSelect.appendChild(opt);
             });
             if (window.currentDivisionId) {
@@ -1045,11 +1056,11 @@ window.renderAddMemberUserDropdown = function(targetDivId, usersList) {
     selectUser.innerHTML = '';
 
     if (filteredUsers.length === 0) {
-        selectUser.innerHTML = '<option value="">-- Tidak ada user baru (Semua user sudah bergabung divisi) --</option>';
+        selectUser.innerHTML = '<option value="">Everyone is already in a team</option>';
         return;
     }
 
-    selectUser.innerHTML = `<option value="">-- Pilih User (${filteredUsers.length} user belum join) --</option>`;
+    selectUser.innerHTML = `<option value="">Choose a person (${filteredUsers.length} without a team)</option>`;
 
     // Sort users alphabetically
     const sortedUsers = [...filteredUsers].sort((a, b) => {
@@ -1060,7 +1071,7 @@ window.renderAddMemberUserDropdown = function(targetDivId, usersList) {
 
     sortedUsers.forEach(u => {
         const username = u.user_metadata?.username || u.email.split('@')[0];
-        const currentDiv = u.user_metadata?.division ? ` [Divisi saat ini: ${u.user_metadata.division}]` : '';
+        const currentDiv = u.user_metadata?.division ? ` (now in ${u.user_metadata.division})` : '';
         const opt = document.createElement('option');
         opt.value = u.email;
         opt.textContent = `${username} (${u.email})${currentDiv}`;
@@ -1113,7 +1124,7 @@ window.submitAddMember = async function() {
     const divId = selectDiv ? selectDiv.value : 'development';
     const role = selectRole ? selectRole.value : 'member';
 
-    if (!email) return showToast('Pilih user terlebih dahulu', 'error');
+    if (!email) return showToast('Choose a person first', 'error');
 
     showToast('Assigning member...');
     const res = await apiCall('divisions', {
@@ -1124,7 +1135,7 @@ window.submitAddMember = async function() {
     });
 
     if (res && res.success) {
-        showToast(`Berhasil menambahkan ${email} ke divisi ${divId} (${role})!`, 'success');
+        showToast(`Added ${email} to ${divId} (${role})`, 'success');
         window.closeAddMemberModal();
         if (typeof loadDivisions === 'function') loadDivisions();
         if (typeof loadUsers === 'function') loadUsers();
@@ -1155,73 +1166,7 @@ window.removeMember = async function(email, divId) {
 // =======================
 // CONTRIBUTIONS
 // =======================
-window.loadContributions = async function() {
-    window.contributionsLoaded = true;
-    const resMe = await apiCall('contributions', { action: 'get_my_contributions' });
-    if(resMe.success) {
-        const total = resMe.contributions.reduce((sum, c) => sum + c.points, 0);
-        const myPointsEl = document.getElementById('myPoints');
-        if (myPointsEl) {
-            myPointsEl.textContent = total;
-        if (resMe.is_couple || resMe.couple_package) {
-                myPointsEl.title = resMe.couple_package || 'Couple Package Active';
-            }
-        }
-        
-        // check 30 days
-        const hasRecent = resMe.contributions.some(c => {
-            const cd = parseSafeDate(c.created_at);
-            return cd && cd.getTime() > (Date.now() - 30 * 24 * 60 * 60 * 1000);
-        });
-        const statusEl = document.getElementById('contributionStatus');
-        const isCouple = resMe.is_couple || resMe.couple_package;
-        if(hasRecent || isAdminUser) {
-            statusEl.innerHTML = isCouple 
-                ? '<span style="font-weight:bold; color:var(--text-main); display:inline-flex; align-items:center; gap:4px;"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color:var(--c2);"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>Couple Package Active (Access Granted)</span>' 
-                : 'Active Contributor (Access Granted)';
-            statusEl.style.color = 'var(--text-main)';
-        } else {
-            statusEl.textContent = isCouple
-                ? 'Couple Inactive for 30 days (Access Revoked)'
-                : 'Inactive for 30 days (Access Revoked)';
-            statusEl.style.color = 'var(--danger)';
-        }
-    } else {
-        console.error('Failed to get contributions:', resMe);
-        showToast('Error getting contributions: ' + (resMe.error || 'Unknown'), 'error');
-    }
-
-    const resLeader = await apiCall('contributions', { action: 'get_leaderboard' });
-    if(resLeader.success) {
-        window.latestLeaderboard = resLeader.leaderboard || [];
-        const list = document.getElementById('leaderboardList');
-        list.innerHTML = '';
-        if(!resLeader.leaderboard || resLeader.leaderboard.length === 0) {
-            list.innerHTML = '<li style="padding:16px 24px; text-align:center; color:var(--text-muted); font-size:13px;">Belum ada kontributor dengan poin.</li>';
-        } else {
-            resLeader.leaderboard.forEach((u, i) => {
-                const medal = i === 0 ? '1st' : (i === 1 ? '2nd' : (i === 2 ? '3rd' : `${i+1}.`));
-                const coupleBadge = u.is_couple ? ` <span class="badge badge-couple" style="font-size:9.5px; padding:1px 5px; vertical-align:middle;" title="${u.couple_label || 'Couple Package'}"><svg viewBox="0 0 24 24" width="9" height="9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>COUPLE</span>` : '';
-                list.innerHTML += `
-                    <li style="display:flex; justify-content:space-between; padding:12px 24px; border-bottom:1px solid var(--border-light); align-items:center; gap:12px; min-width:0;">
-                        <div style="display:flex; gap:16px; align-items:center; min-width:0; flex:1;">
-                            <span style="font-size:16px; font-weight:600; width:24px; flex-shrink:0;">${medal}</span>
-                            <span style="font-size:14px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${u.username || u.email.split('@')[0]}${coupleBadge}</span>
-                        </div>
-                        <div style="font-weight:700; color:var(--accent); flex-shrink:0;">${u.points} pts</div>
-                    </li>
-                `;
-            });
-        }
-    } else {
-        console.error('Failed to get leaderboard:', resLeader);
-        showToast('Error getting leaderboard: ' + (resLeader.error || 'Unknown'), 'error');
-    }
-
-    if (typeof window.loadCouplePackageStatus === 'function') {
-        window.loadCouplePackageStatus();
-    }
-}
+// Contributions load from contributions.js (one loader for the Overview, the leaderboard and the points tile).
 
 // =======================
 // CBT REVIEW SCRAPPER

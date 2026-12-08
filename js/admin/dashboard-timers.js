@@ -16,8 +16,8 @@
       el.textContent = fmtTime(window.lastKnownUptime + elapsed);
     }, 1000);
 
-    // Fetch real value every 30 seconds
-    window._uptimeFetchTimer = setInterval(async function() {
+    // Fetch the real value now, then every 30 seconds
+    async function fetchUptimeOnce() {
       try {
         var res = await fetch('/api/uptime', {
           method: 'POST',
@@ -29,8 +29,10 @@
           window.lastKnownUptime = data.total_uptime;
           window.lastFetchTime = Date.now();
         }
-      } catch(e) { console.error("Error fetching uptime logs:", e); }
-    }, 30000);
+      } catch(e) { console.warn('Uptime fetch failed:', e); }
+    }
+    window.addEventListener('adminReady', fetchUptimeOnce);
+    window._uptimeFetchTimer = setInterval(fetchUptimeOnce, 30000);
 
     /* ══ PERSONA ENGINE (Synced from Main Site) ══ */
     function applyAdminPersona(p) {

@@ -59,7 +59,7 @@
         };
         var ok = await safeCopyToClipboard(JSON.stringify(configObj, null, 2));
         var orig = btnModalCopyAntigravityConfig.innerText;
-        btnModalCopyAntigravityConfig.innerText = ok ? '✓ Config Tersalin!' : 'Gagal Salin';
+        btnModalCopyAntigravityConfig.innerText = ok ? 'COPIED' : 'COPY FAILED';
         setTimeout(function() { btnModalCopyAntigravityConfig.innerText = orig; }, 1800);
       };
     }
@@ -78,7 +78,7 @@
         };
         var ok = await safeCopyToClipboard(JSON.stringify(claudeConfig, null, 2));
         var orig = btnModalCopyClaudeConfig.innerText;
-        btnModalCopyClaudeConfig.innerText = ok ? '✓ Config Claude Tersalin!' : 'Gagal Salin';
+        btnModalCopyClaudeConfig.innerText = ok ? 'COPIED' : 'COPY FAILED';
         setTimeout(function() { btnModalCopyClaudeConfig.innerText = orig; }, 1800);
       };
     }
@@ -90,7 +90,7 @@
         var headerStr = 'Authorization: Bearer ' + k;
         var ok = await safeCopyToClipboard(headerStr);
         var orig = btnModalCopyBearerHeader.innerText;
-        btnModalCopyBearerHeader.innerText = ok ? '✓ Header Tersalin!' : 'Gagal Salin';
+        btnModalCopyBearerHeader.innerText = ok ? 'COPIED' : 'COPY FAILED';
         setTimeout(function() { btnModalCopyBearerHeader.innerText = orig; }, 1800);
       };
     }
@@ -134,7 +134,7 @@
         var ep = window.location.origin + '/api/mcp';
         var ok = await safeCopyToClipboard(ep);
         var orig = btnCopyClaudeEndpoint.innerText;
-        btnCopyClaudeEndpoint.innerText = ok ? '✓ URL Endpoint Tersalin!' : 'Gagal Salin';
+        btnCopyClaudeEndpoint.innerText = ok ? 'COPIED' : 'COPY FAILED';
         setTimeout(function() { btnCopyClaudeEndpoint.innerText = orig; }, 1500);
       };
     }
@@ -230,69 +230,52 @@
     return data.result;
   }
 
+  // Short dates for the key and session rows: "26 Nov 2026"
+  function shortDate(v) { return v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
+  function ago(v) { return v ? (window.timeAgo ? window.timeAgo(v) : shortDate(v)) : 'never'; }
+  function jsArg(v) { return sanitize(String(v == null ? '' : v)).replace(/'/g, "\\'"); }
+
   async function loadOAuthTokens() {
     var oauthListEl = document.getElementById('oauthTokensList');
     var statOauthSessions = document.getElementById('statOauthSessions');
     if (!oauthListEl) return;
-
-    oauthListEl.innerHTML = '<div style="color:var(--text-muted); font-size:14px; padding:24px; text-align:center;">Memuat sesi OAuth...</div>';
-
+    oauthListEl.innerHTML = '<div class="adm-empty">LOADING…</div>';
     try {
       var result = await mcpCall('oauth_tokens_list', {});
       var tokens = result.tokens || [];
-
-      if (statOauthSessions) {
-        statOauthSessions.textContent = tokens.length;
-      }
-
+      if (statOauthSessions) statOauthSessions.textContent = tokens.length;
       if (tokens.length === 0) {
-        oauthListEl.innerHTML = '<div style="color:var(--text-muted); font-size:13.5px; padding:20px; text-align:center; border:1px dashed var(--border-light); border-radius:10px;">Belum ada sesi OAuth aktif. Hubungkan melalui Antigravity, Claude, atau ChatGPT untuk membuat sesi OAuth.</div>';
+        oauthListEl.innerHTML = '<div class="adm-empty">NO APPS CONNECTED YET</div>';
         return;
       }
-
       oauthListEl.innerHTML = tokens.map(function(t) {
-        var created = new Date(t.created_at).toLocaleString();
-        var expires = t.expires_at ? new Date(t.expires_at).toLocaleString() : 'Tanpa batas waktu';
-        var cid = (t.client_id || '').toLowerCase();
-        var isAntigravity = cid.includes('antigravity') || cid.includes('gemini');
-        var isChatGPT = cid.includes('chatgpt') || cid.includes('openai');
-        var clientName = isAntigravity ? 'Google Antigravity Connector' : (isChatGPT ? 'ChatGPT Connector' : 'Claude AI Connector');
-        var badgeStyle = isAntigravity ? 'background:var(--c4); color:var(--c1);' : 'background:var(--accent-soft); color:var(--accent);';
-
-        return '<div class="api-key-item-card">' +
-          '<div style="flex:1; min-width:240px;">' +
-            '<div style="font-weight:700; font-size:14.5px; color:var(--text-main); margin-bottom:6px; display:flex; align-items:center; gap:8px;">' +
-              '<span style="color:var(--c4); font-weight:700;">' + clientName + '</span>' +
-              '<span style="font-size:11px; ' + badgeStyle + ' padding:3px 8px; border-radius:99px; font-weight:800;">ACTIVE</span>' +
-            '</div>' +
-            '<div style="font-size:13px; color:var(--text-main); margin-bottom:6px; word-break:break-all;">Akun: <strong>' + sanitize(t.user_email) + '</strong></div>' +
-            '<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">' +
-              '<code style="font-size:12px; background:var(--bg-inset); padding:3px 8px; border-radius:4px; color:var(--c4); font-weight:700;">' + sanitize(t.token_prefix) + '</code>' +
-              '<button class="btn-unified sm" onclick="window._copyKeyPrefix(\'' + sanitize(t.token_prefix).replace(/'/g, "\\'") + '\')" style="padding:2px 8px; font-size:11px;">📋 Salin</button>' +
-              '<span style="font-size:12.5px; color:var(--text-muted);">Diotorisasi: ' + created + '</span>' +
-              '<span style="font-size:12.5px; color:var(--text-muted);">&middot; Kadaluarsa: ' + expires + '</span>' +
-            '</div>' +
+        var cid = String(t.client_id || t.client_name || '').toLowerCase();
+        var name = (cid.includes('antigravity') || cid.includes('gemini')) ? 'Google Antigravity' : ((cid.includes('chatgpt') || cid.includes('openai')) ? 'ChatGPT' : 'Claude');
+        var meta = [sanitize(t.user_email || ''), 'connected ' + ago(t.created_at), t.expires_at ? 'expires ' + shortDate(t.expires_at) : 'no expiry'].filter(Boolean);
+        return '<div class="adm-key-row">' +
+          '<div class="adm-key-main">' +
+            '<div class="adm-key-title"><b>' + name + '</b><span class="adm-pill adm-pill-solid">CONNECTED</span></div>' +
+            '<div class="adm-log-meta">' + meta.join(' · ') + '</div>' +
+            (t.token_prefix ? '<code class="adm-code">' + sanitize(t.token_prefix) + '…</code>' : '') +
           '</div>' +
-          '<button class="btn-unified sm danger" style="flex-shrink:0;" onclick="window._revokeOAuthToken(\'' + sanitize(t.token_id).replace(/'/g, "\\'") + '\', \'' + sanitize(t.user_email).replace(/'/g, "\\'") + '\', \'' + clientName.replace(/'/g, "\\'") + '\')">Putuskan Koneksi</button>' +
+          '<button class="btn-unified sm danger" onclick="window._revokeOAuthToken(\'' + jsArg(t.token_id || t.id) + '\', \'' + jsArg(t.user_email) + '\', \'' + name + '\')">Disconnect</button>' +
         '</div>';
       }).join('');
-
     } catch (err) {
-      if (statOauthSessions) statOauthSessions.textContent = '-';
-      oauthListEl.innerHTML = '<div style="color:var(--danger); padding:16px;">Gagal memuat sesi OAuth: ' + sanitize(err.message) + '</div>';
+      if (statOauthSessions) statOauthSessions.textContent = '–';
+      oauthListEl.innerHTML = '<div class="adm-empty adm-empty-alert">COULDN’T LOAD: ' + sanitize(err.message) + '</div>';
     }
   }
 
   window._revokeOAuthToken = async function(tokenId, userEmail, clientName) {
-    var name = clientName || 'AI Connector';
-    var confirmed = await customConfirm('Putuskan koneksi ' + name + ' untuk akun "' + userEmail + '"? Sesi ini akan kehilangan akses tools MCP.');
-    if (!confirmed) return;
+    var name = clientName || 'This app';
+    if (!await customConfirm('Disconnect ' + name + (userEmail ? ' for ' + userEmail : '') + '? It loses access at once.')) return;
     try {
       await mcpCall('oauth_tokens_revoke', { token_id: tokenId });
-      showToast(name + ' berhasil diputuskan', 'success');
+      showToast(name + ' disconnected', 'success');
       loadOAuthTokens();
     } catch (err) {
-      showToast('Gagal: ' + err.message, 'error');
+      showToast("Couldn't disconnect: " + err.message, 'error');
     }
   };
 
@@ -301,64 +284,34 @@
     var statActiveKeys = document.getElementById('statActiveKeys');
     var quotaBadge = document.getElementById('apiKeysQuotaBadge');
     if (!listEl) return;
-
+    listEl.innerHTML = '<div class="adm-empty">LOADING…</div>';
     loadOAuthTokens();
-
-    listEl.innerHTML = '<div style="color:var(--text-muted); font-size:14px; padding:24px; text-align:center;">Memuat daftar kunci API...</div>';
-
     try {
       var result = await mcpCall('apikeys_list', {});
       var keys = result.keys || [];
-
-      if (statActiveKeys) {
-        statActiveKeys.textContent = keys.length + ' / 5';
-      }
-      if (quotaBadge) {
-        quotaBadge.textContent = keys.length + ' / 5 Aktif';
-      }
-
+      if (statActiveKeys) statActiveKeys.textContent = keys.length + ' / 5';
+      if (quotaBadge) quotaBadge.textContent = keys.length + ' / 5';
+      var gen = document.getElementById('btnGenerateApiKey');
+      if (gen) { gen.disabled = keys.length >= 5; gen.title = keys.length >= 5 ? 'You have 5 keys. Revoke one to make a new one.' : ''; }
       if (keys.length === 0) {
-        listEl.innerHTML = '<div style="text-align:center; padding:32px 16px; color:var(--text-muted); border:1px dashed var(--border-light); border-radius:10px;">' +
-          '<div style="font-size:32px; margin-bottom:8px;">🔑</div>' +
-          '<div style="font-weight:700; font-size:14.5px; color:var(--text-main); margin-bottom:4px;">Belum Ada Kunci API Developer</div>' +
-          '<div style="font-size:13px; margin-bottom:14px; color:var(--text-muted);">Buat kunci baru di atas untuk menghubungkan AI Assistant (Antigravity, Claude, ChatGPT) atau skrip Anda.</div>' +
-          '<button class="btn-unified primary sm" onclick="document.getElementById(\'newKeyName\')?.focus()">+ Buat Kunci Sekarang</button>' +
-        '</div>';
+        listEl.innerHTML = '<div class="adm-empty">NO KEYS YET · MAKE ONE ABOVE</div>';
         return;
       }
-
       listEl.innerHTML = keys.map(function(k) {
-        var created = new Date(k.created_at).toLocaleDateString('id-ID', { year: 'numeric', month: 'short', day: 'numeric' });
-        var lastUsed = k.last_used_at ? new Date(k.last_used_at).toLocaleDateString('id-ID', { year: 'numeric', month: 'short', day: 'numeric' }) : 'Belum pernah';
         var isExpired = k.expires_at && new Date(k.expires_at) < new Date();
-        var expiresInfo = k.expires_at ? (isExpired ? ('Kadaluarsa sejak ' + new Date(k.expires_at).toLocaleDateString('id-ID')) : ('Berlaku s/d ' + new Date(k.expires_at).toLocaleDateString('id-ID'))) : 'Tanpa batas waktu';
-        var statusBadge = isExpired ? '<span class="api-key-badge-expired">● KADALUARSA</span>' : '<span class="api-key-badge-active">● AKTIF</span>';
-
-        return '<div class="api-key-item-card">' +
-          '<div style="flex:1; min-width:240px;">' +
-            '<div style="display:flex; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">' +
-              '<strong style="font-size:15px; color:var(--text-main); word-break:break-word;">' + sanitize(k.name) + '</strong>' +
-              statusBadge +
-            '</div>' +
-            '<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">' +
-              '<code style="font-size:12.5px; background:var(--bg-inset); padding:3px 8px; border-radius:6px; color:var(--c4); font-weight:700;">' + sanitize(k.key_prefix) + '...</code>' +
-              '<button class="btn-unified sm" onclick="window._copyKeyPrefix(\'' + sanitize(k.key_prefix).replace(/'/g, "\\'") + '\')" title="Salin Prefix Identifier" style="padding:2px 8px; font-size:11px;">📋 Salin Prefix</button>' +
-            '</div>' +
-            '<div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; font-size:12.5px; color:var(--text-muted);">' +
-              '<span>📅 Dibuat: ' + created + '</span>' +
-              '<span>&middot; ⚡ Dipakai: ' + lastUsed + '</span>' +
-              '<span>&middot; 📊 ' + (k.request_count || 0) + ' req</span>' +
-              '<span>&middot; ⏳ ' + expiresInfo + '</span>' +
-            '</div>' +
+        var meta = ['made ' + shortDate(k.created_at), 'used ' + ago(k.last_used_at), k.expires_at ? (isExpired ? 'expired ' : 'expires ') + shortDate(k.expires_at) : 'no expiry'];
+        if (k.request_count != null) meta.push(Number(k.request_count) + ' requests');
+        return '<div class="adm-key-row' + (isExpired ? ' is-expired' : '') + '">' +
+          '<div class="adm-key-main">' +
+            '<div class="adm-key-title"><b>' + sanitize(k.name) + '</b><span class="adm-pill ' + (isExpired ? 'adm-pill-alert">EXPIRED' : 'adm-pill-solid">ACTIVE') + '</span></div>' +
+            '<div class="adm-log-meta">' + meta.join(' · ') + '</div>' +
+            '<button type="button" class="adm-code" title="Copy the key’s first characters" onclick="window._copyKeyPrefix(\'' + jsArg(k.key_prefix) + '\')">' + sanitize(k.key_prefix) + '…</button>' +
           '</div>' +
-          '<button class="btn-unified sm danger" style="flex-shrink:0;" onclick="window._revokeApiKey(\'' + k.id + '\', \'' + sanitize(k.name).replace(/'/g, "\\'") + '\')">🗑️ Cabut Kunci</button>' +
+          '<button class="btn-unified sm danger" onclick="window._revokeApiKey(\'' + jsArg(k.id) + '\', \'' + jsArg(k.name) + '\')">Revoke</button>' +
         '</div>';
       }).join('');
-
     } catch (err) {
-      if (statActiveKeys) statActiveKeys.textContent = '-';
-      if (quotaBadge) quotaBadge.textContent = 'Error';
-      listEl.innerHTML = '<div style="color:var(--danger); padding:16px;">Gagal memuat kunci API: ' + sanitize(err.message) + '</div>';
+      listEl.innerHTML = '<div class="adm-empty adm-empty-alert">COULDN’T LOAD: ' + sanitize(err.message) + '</div>';
     }
   }
 
@@ -369,7 +322,7 @@
 
     var name = nameInput ? nameInput.value.trim() : '';
     if (!name) {
-      showToast('Masukkan nama atau deskripsi kunci API', 'error');
+      showToast('Give the key a name', 'error');
       if (nameInput) nameInput.focus();
       return;
     }
@@ -402,12 +355,12 @@
         modal.classList.add('active');
       }
 
-      showToast('✓ Kunci API berhasil dibuat & disalin ke clipboard!', 'success');
+      showToast('Key made and copied', 'success');
       loadApiKeys();
     } catch (err) {
-      showToast('Gagal membuat API key: ' + err.message, 'error');
+      showToast("Couldn't make the key: " + err.message, 'error');
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = '+ Buat Kunci API'; }
+      if (btn) { btn.disabled = false; btn.textContent = 'Create key'; }
     }
   }
 
@@ -418,15 +371,15 @@
     var textEl = document.getElementById('btnCopyCreatedKeyText');
     var iconEl = document.getElementById('btnCopyCreatedKeyIcon');
     if (ok) {
-      if (textEl) textEl.textContent = '✓ Kunci Tersalin!';
+      if (textEl) textEl.textContent = 'COPIED';
       if (iconEl) iconEl.textContent = '✅';
-      showToast('Kunci API tersalin ke clipboard!', 'success');
+      showToast('Key copied', 'success');
       setTimeout(function() {
-        if (textEl) textEl.textContent = 'Salin Kunci';
+        if (textEl) textEl.textContent = 'Copy key';
         if (iconEl) iconEl.textContent = '📋';
       }, 2000);
     } else {
-      showToast('Gagal menyalin kunci', 'error');
+      showToast("Couldn't copy the key", 'error');
     }
   }
 
@@ -435,22 +388,22 @@
     if (!prefix) return;
     var ok = await safeCopyToClipboard(prefix);
     if (ok) {
-      showToast('Prefix "' + prefix + '" tersalin ke clipboard!', 'success');
+      showToast('Copied ' + prefix, 'success');
     } else {
-      showToast('Gagal menyalin prefix', 'error');
+      showToast("Couldn't copy", 'error');
     }
   };
 
   // Used by onclick= in rendered key cards. Must be global.
   window._revokeApiKey = async function(keyId, keyName) {
-    var confirmed = await customConfirm('Cabut kunci API "' + keyName + '"? Layanan atau AI yang menggunakan kunci ini akan kehilangan akses seketika.');
+    var confirmed = await customConfirm('Revoke “' + keyName + '”? Anything using it stops working at once.');
     if (!confirmed) return;
     try {
       await mcpCall('apikeys_revoke', { key_id: keyId });
-      showToast('Kunci API "' + keyName + '" berhasil dicabut', 'success');
+      showToast('“' + keyName + '” revoked', 'success');
       loadApiKeys();
     } catch (err) {
-      showToast('Gagal mencabut kunci: ' + err.message, 'error');
+      showToast("Couldn't revoke: " + err.message, 'error');
     }
   };
 })();

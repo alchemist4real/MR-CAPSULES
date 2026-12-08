@@ -21,7 +21,7 @@
       if (!klipyGrid) return;
       klipyGrid.innerHTML = '';
       if (klipyLoading) klipyLoading.style.display = 'block';
-      if (klipyStatusText) klipyStatusText.textContent = query ? `Searching Klipy for: "${query}"` : 'Memuat trending GIF Klipy...';
+      if (klipyStatusText) klipyStatusText.textContent = query ? `SEARCHING “${query}”…` : 'LOADING TRENDING GIFS…';
 
       try {
         const action = query ? 'search' : 'trending';
@@ -32,7 +32,7 @@
         if (klipyLoading) klipyLoading.style.display = 'none';
 
         if (!data.success || !data.items || data.items.length === 0) {
-          klipyGrid.innerHTML = `<div style="grid-column: 1/-1; text-align:center; padding:40px; color:var(--text-muted);">Tidak ada hasil GIF ditemukan untuk "${query}". Coba kata kunci lain.</div>`;
+          klipyGrid.innerHTML = `<div class="adm-empty" style="grid-column:1/-1">${query ? 'NO GIFS FOR “' + sanitize(query) + '”' : 'NO GIFS RIGHT NOW · TRY A SEARCH'}</div>`;
           if (klipyItemCount) klipyItemCount.textContent = '0 items';
           return;
         }
@@ -42,7 +42,7 @@
           klipyItemCount.textContent = `${data.items.length} items ${adsCount > 0 ? `(${adsCount} Ads)` : ''}`;
         }
         if (klipyStatusText) {
-          klipyStatusText.textContent = `Menampilkan ${data.items.length} GIF dari Klipy Global Edge CDN`;
+          klipyStatusText.textContent = `${data.items.length} GIFS · TAP ONE TO USE IT`;
         }
 
         data.items.forEach(item => {
@@ -77,7 +77,7 @@
             e.stopPropagation();
             const u = btn.getAttribute('data-url');
             navigator.clipboard.writeText(u);
-            showToast('URL GIF Klipy berhasil disalin ke clipboard!', 'success');
+            showToast('GIF link copied', 'success');
           };
         });
 
@@ -87,7 +87,7 @@
             const u = btn.getAttribute('data-url');
             if (window.selectedFiles && window.selectedFiles.size === 1) {
               const selectedPath = Array.from(window.selectedFiles)[0];
-              showToast(`Cover diset untuk ${selectedPath}! (URL: ${u})`, 'success');
+              showToast(`Cover set for ${selectedPath}`, 'success');
             } else {
               navigator.clipboard.writeText(u);
               showToast('URL Cover disalin! Buka modul atau tempel di pengaturan cover.', 'success');
@@ -97,7 +97,7 @@
 
       } catch(err) {
         if (klipyLoading) klipyLoading.style.display = 'none';
-        klipyGrid.innerHTML = `<div style="grid-column: 1/-1; text-align:center; padding:30px; color:#ef4444;">Gagal memuat Klipy: ${err.message}</div>`;
+        klipyGrid.innerHTML = `<div class="adm-empty adm-empty-alert" style="grid-column:1/-1">COULDN’T LOAD GIFS: ${sanitize(err.message)}</div>`;
       }
     }
 

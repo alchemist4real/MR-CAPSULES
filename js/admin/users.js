@@ -55,6 +55,14 @@
           
           const dashTotalUsers = document.getElementById('dashTotalUsers');
           if (dashTotalUsers) dashTotalUsers.textContent = data.users.length;
+          // get_users also carries the all-time usage total: start the uptime counter from it
+          if (data.globalStats && data.globalStats.total_uptime !== undefined) {
+            window.lastKnownUptime = Number(data.globalStats.total_uptime) || 0;
+            window.lastFetchTime = Date.now();
+            const uptimeEl = document.getElementById('dashTotalUptime');
+            if (uptimeEl) uptimeEl.textContent = fmtTime(window.lastKnownUptime);
+          }
+          window.dispatchEvent(new CustomEvent('admin:users', { detail: { users: data.users, bannedDevices: bannedDevs } }));
 
           if (window.applyUserFilters) {
             window.applyUserFilters();
@@ -138,14 +146,14 @@
       if (window.userViewMode === 'table') {
         gridEl.classList.add('hidden');
         tableEl.classList.remove('hidden');
-        if (labelEl) labelEl.textContent = 'Grid View';
+        if (labelEl) labelEl.textContent = 'Grid';
         if (iconEl) {
           iconEl.innerHTML = '<rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect>';
         }
       } else {
         gridEl.classList.remove('hidden');
         tableEl.classList.add('hidden');
-        if (labelEl) labelEl.textContent = 'Table View';
+        if (labelEl) labelEl.textContent = 'Table';
         if (iconEl) {
           iconEl.innerHTML = '<line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line>';
         }
@@ -347,7 +355,7 @@
       users.forEach(u => {
         const meta = u.user_metadata || {};
         const appMeta = u.app_metadata || {};
-        if (u.role === 'admin') adminCount++;
+        if (u.role === 'admin' || u.role === 'superadmin') adminCount++;
         if (appMeta.banned === true || meta.banned === true) bannedCount++;
         if (isUserGuest(u)) guestCount++;
       });
@@ -371,7 +379,8 @@
         const appMeta = u.app_metadata || {};
         const username = meta.username || email.split('@')[0] || 'Anonymous';
         const isBanned = appMeta.banned === true || meta.banned === true;
-        const isAdmin = u.role === 'admin';
+        const isOwner = u.role === 'superadmin';
+        const isAdmin = u.role === 'admin' || isOwner;
         const division = meta.division || '';
         const isGuest = isUserGuest(u);
         const isCoupleUser = window.couplePackageConfig && window.couplePackageConfig.enabled && isCoupleMember(u, window.couplePackageConfig);
@@ -385,7 +394,8 @@
         if (!initials.trim()) initials = 'U';
 
         let badgesHtml = '';
-        if (isAdmin) badgesHtml += '<span class="badge badge-admin">ADMIN</span>';
+        if (isOwner) badgesHtml += '<span class="badge badge-admin">OWNER</span>';
+        else if (isAdmin) badgesHtml += '<span class="badge badge-admin">ADMIN</span>';
         else if (isGuest) badgesHtml += '<span class="badge badge-guest">GUEST</span>';
         else badgesHtml += '<span class="badge badge-member">MEMBER</span>';
         if (isCoupleUser) badgesHtml += '<span class="badge badge-couple"><svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>COUPLE</span>';
@@ -445,7 +455,10 @@
         }
 
         let actionsHtml = '';
-        if (window.isSuperAdmin) {
+        if (window.isSuperAdmin && isOwner) {
+          // the owner can't be demoted, banned or deleted from here
+          actionsHtml += `<button class="btn-card btn-user-timeline" data-id="${sanitize(u.id)}" data-email="${sanitize(email)}" data-username="${sanitize(username)}">Timeline</button>`;
+        } else if (window.isSuperAdmin) {
           if (window.currentDivisionId && window.currentDivisionId !== 'all') {
             actionsHtml += `<button class="btn-card danger btn-remove-div" data-email="${sanitize(email)}">Remove Div</button>`;
           }
@@ -456,7 +469,7 @@
           }
           actionsHtml += `<button class="btn-card ${isBanned ? 'primary' : 'danger'} btn-ban" data-id="${sanitize(u.id)}" data-banned="${isBanned}">${isBanned ? 'Unban' : 'Ban'}</button>`;
           actionsHtml += `<button class="btn-card primary btn-reset-pwd" data-id="${sanitize(u.id)}">Reset Pwd</button>`;
-          actionsHtml += `<button class="btn-card btn-user-timeline" style="border:1px solid var(--c3); color:var(--c3);" data-id="${sanitize(u.id)}" data-email="${sanitize(email)}" data-username="${sanitize(username)}">Timeline</button>`;
+          actionsHtml += `<button class="btn-card btn-user-timeline" data-id="${sanitize(u.id)}" data-email="${sanitize(email)}" data-username="${sanitize(username)}">Timeline</button>`;
           actionsHtml += `<button class="btn-card danger btn-del-user" data-id="${sanitize(u.id)}">Delete</button>`;
         }
 
@@ -571,8 +584,9 @@
           if (window.loadContributions) await window.loadContributions();
           if (window.loadUsers) await window.loadUsers();
           if (window.loadCouplePackageStatus) await window.loadCouplePackageStatus();
-          showToast('Dashboard analytics refreshed', 'success');
-        }, 'Refreshing...');
+          if (window.refreshOverview) await window.refreshOverview();
+          showToast('Overview refreshed', 'success');
+        }, 'REFRESHING…');
       };
     }
 
