@@ -210,7 +210,25 @@ function info(){
   if (item.type === 'file') typeLabel = "FILE";
   const mArtist = document.getElementById('mArtist');
   if (mArtist) mArtist.textContent = typeLabel;
-  
+  // the dock's CRT shows where in the rack you are, as a channel number
+  const crtCh = document.getElementById('crtCh');
+  if (crtCh) crtCh.textContent = (cur + 1) + ' / ' + catalog.length;
+  // and "changes channel" when the selection moves: the picture collapses to a line and opens again
+  const crt = document.getElementById('mThumb');
+  const chKey = (item.cover || '') + '|' + item.title;
+  if (crt && crt.dataset.ch !== chKey) {
+    const first = crt.dataset.ch === undefined;
+    crt.dataset.ch = chKey;
+    if (!first && crt.animate && !document.documentElement.classList.contains('perf-lite')
+        && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      crt.querySelectorAll('.crt-screen > *').forEach(el => el.animate(
+        [{ transform: 'scale(1.15, 0.03)', opacity: 0.6 },
+         { transform: 'scale(1, 1.05)', opacity: 1, offset: 0.55 },
+         { transform: 'none', opacity: 1 }],
+        { duration: 320, easing: 'cubic-bezier(.2,.8,.3,1)' }));
+    }
+  }
+
   const mImg = document.getElementById('mImg');
   if (item.cover) {
     mImg.dataset.triedRaw = '';

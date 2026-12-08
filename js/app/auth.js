@@ -443,6 +443,9 @@ try {
         syncDeviceId(session);
         setupGuestRestrictions(session);
         authOverlay.classList.add('hidden');
+        // the page loader waits for this before it fades out (js/app/loader.js)
+        window.__mxSession = true;
+        window.dispatchEvent(new Event('mx:session'));
         await checkOnboarding(session);
         startTracking();
       } else {
@@ -510,6 +513,7 @@ try {
           startTracking();
         }
         authOverlay.classList.add('hidden');
+        if (!window.__mxSession) { window.__mxSession = true; window.dispatchEvent(new Event('mx:session')); }
         await checkOnboarding(session);
       } else if (event === 'SIGNED_OUT') {
         window.location.href = '/?logout=true';
