@@ -61,11 +61,11 @@
       </div>
 
       <!-- Logged Out Form -->
-      <form class="auth-form" id="authForm" onsubmit="return false;">
+      <form class="auth-form" id="authForm" method="post" action="/">
         <input type="email" class="auth-input" id="authEmail" name="email" placeholder="EMAIL ADDRESS" required autocomplete="username" spellcheck="false">
         <input type="password" class="auth-input" id="authPassword" name="password" placeholder="PASSWORD" required autocomplete="current-password">
-        <button type="button" class="auth-btn" id="btnSignIn">LOG IN</button>
-        <button type="button" class="auth-btn auth-btn-outline" id="btnSignUp">SIGN UP</button>
+        <button type="submit" class="auth-btn" id="btnSignIn">LOG IN</button>
+        <button type="submit" class="auth-btn auth-btn-outline" id="btnSignUp">SIGN UP</button>
         <a href="https://wa.me/6281372406462?text=halo%2C%20alchemist4real%20ganteng%20%2B99999%20aura%2C%20pls%20buatin%20akun%20dong%2C%20semoga%20ujianya%20lancar%20terus%20ya%20ganteng" target="_blank" rel="noopener" class="auth-btn lp-wa-register" id="btnWaRegister">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/></svg>
           <span>BUAT AKUN (HUBUNGI ALCHEMIST4REAL)</span>
@@ -117,7 +117,7 @@
   <div class="lp-modal-card">
     <div class="lp-modal-title" id="contactModalTitle">ACCOUNT RECOVERY</div>
     <div class="lp-modal-sub" id="contactModalSubtitle">
-      Forgot your password? Contact the Administrator via WhatsApp (+62 813-7240-6462) or Email, or send an automated reset link.
+      Forgot your password? Contact the Administrator via WhatsApp (+62 813-7240-6462) or Email. The admin will set a new password for your account.
     </div>
     
     <div class="lp-modal-stack">
@@ -148,18 +148,6 @@
             <span id="copyAdminEmailText">COPY EMAIL</span>
           </button>
         </div>
-
-        <div id="autoResetSection">
-          <div class="lp-or-row">
-            <div class="lp-or-line"></div>
-            <span class="lp-or-text">OR AUTO-RESET LINK</span>
-            <div class="lp-or-line"></div>
-          </div>
-
-          <button type="button" id="btnSendResetLink" class="auth-btn auth-btn-outline lp-modal-btn lp-w-full">
-            SEND RESET LINK TO EMAIL
-          </button>
-        </div>
       </div>
       
       <div id="forgotModalMsg" class="auth-msg lp-modal-msg"></div>
@@ -171,17 +159,73 @@
   </div>
 </div>
 
-<!-- Loaded here, not in <head>, so the landing page paints before it arrives (preloaded above). -->
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<!-- Loaded async (preloaded above): log in, sign up and guest pass use plain fetch below and never
+     wait for it. It is only used to detect an existing session and to verify email-link codes. -->
+<script async id="supabaseLib" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
 <script>
 (function() {
   const SUPABASE_URL = 'https://hdhvrlkizorscvehttzd.supabase.co';
   const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhkaHZybGtpem9yc2N2ZWh0dHpkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyNjMwNzIsImV4cCI6MjA5MjgzOTA3Mn0.m6L3oEVAfyp2TjYmBCfDRo_30rdsWLEsGVZzRZIy3MU';
-  
-  const supabase = (window.supabase && typeof window.supabase.createClient === 'function')
-    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
-    : (window.supabaseClient || null);
-  window.supabaseClient = supabase;
+  // Same key supabase-js uses, so /app picks up a session saved here.
+  const SESSION_KEY = 'sb-' + new URL(SUPABASE_URL).hostname.split('.')[0] + '-auth-token';
+
+  let supabase = null;
+  // Runs cb with the supabase-js client once the async script has loaded (never if it fails to load).
+  function withSupabase(cb) {
+    if (supabase) { cb(supabase); return; }
+    const init = () => {
+      if (!supabase && window.supabase && typeof window.supabase.createClient === 'function') {
+        supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        window.supabaseClient = supabase;
+      }
+      if (supabase) cb(supabase);
+    };
+    if (window.supabase) { init(); return; }
+    const tag = document.getElementById('supabaseLib');
+    if (tag) tag.addEventListener('load', init, { once: true });
+  }
+
+  // ── Native auth: fetch to the Supabase Auth REST API (no library needed) ──
+  async function authRequest(path, body, accessToken) {
+    let res;
+    try {
+      res = await fetch(SUPABASE_URL + '/auth/v1' + path, {
+        method: 'POST',
+        headers: {
+          'apikey': SUPABASE_KEY,
+          'Authorization': 'Bearer ' + (accessToken || SUPABASE_KEY),
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(body || {})
+      });
+    } catch (e) {
+      throw new Error('NETWORK ERROR. CHECK YOUR CONNECTION AND TRY AGAIN.');
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.msg || data.error_description || data.message || data.error || ('REQUEST FAILED (' + res.status + ')'));
+    }
+    return data;
+  }
+
+  function saveSession(session) {
+    if (!session.expires_at && session.expires_in) {
+      session.expires_at = Math.floor(Date.now() / 1000) + session.expires_in;
+    }
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  }
+
+  function signInWithPassword(email, password) {
+    return authRequest('/token?grant_type=password', { email, password });
+  }
+
+  // Resolves to a session when the account is usable right away (auto-confirm on), otherwise null.
+  async function signUpWithPassword(email, password, metadata) {
+    const data = await authRequest('/signup', { email, password, data: metadata });
+    if (data.access_token) return data;
+    if (data.identities && data.identities.length === 0) throw new Error('Email already in use. Please log in.');
+    return null;
+  }
 
   // Elements
   const authForm = document.getElementById('authForm');
@@ -221,7 +265,6 @@
   const footerContactAdmin = document.getElementById('footerContactAdmin');
   const forgotModalEmail = document.getElementById('forgotModalEmail');
   const forgotModalMsg = document.getElementById('forgotModalMsg');
-  const btnSendResetLink = document.getElementById('btnSendResetLink');
   const btnCopyAdminWa = document.getElementById('btnCopyAdminWa');
   const btnCopyAdminEmail = document.getElementById('btnCopyAdminEmail');
   const copyAdminWaText = document.getElementById('copyAdminWaText');
@@ -230,7 +273,6 @@
   const btnContactEmail = document.getElementById('btnContactEmail');
   const contactModalTitle = document.getElementById('contactModalTitle');
   const contactModalSubtitle = document.getElementById('contactModalSubtitle');
-  const autoResetSection = document.getElementById('autoResetSection');
 
   const ADMIN_WA_RAW = '081372406462';
   const ADMIN_WA_INTL = '6281372406462';
@@ -249,6 +291,7 @@
             btnSignUp.textContent = 'REQUEST ACCESS (SIGN UP CLOSED)';
             btnSignUp.style.opacity = '0.9';
             btnSignUp.title = 'Sign up is closed. Click to contact admin for access.';
+            btnSignUp.formNoValidate = true; // opens the contact dialog even with empty fields
           }
         }
         if (cfg.allowGuest === false && btnGuest) {
@@ -275,57 +318,34 @@
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   }
 
-  // ── Sign In ──
-  if (btnSignIn) {
-    btnSignIn.addEventListener('click', async () => {
-      if (!supabase) return;
-      if (authPassword) authPassword.setAttribute('autocomplete', 'current-password');
-      const email = authEmail.value ? authEmail.value.trim().toLowerCase() : '';
-      const password = authPassword.value ? authPassword.value.trim() : '';
-
-      if (!email || !password) {
-        showAuthMsg('EMAIL AND PASSWORD REQUIRED', true);
-        return;
-      }
-      if (!isValidEmail(email)) {
-        showAuthMsg('INVALID EMAIL FORMAT', true);
-        return;
-      }
-
-      btnSignIn.textContent = '...';
-      btnSignIn.disabled = true;
-      clearAuthMsg();
-
-      try {
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) {
-          showAuthMsg(error.message, true);
-        } else if (data.session) {
-          window.location.href = '/app';
-        }
-      } catch (err) {
-        showAuthMsg(err.message || 'Login error occurred', true);
-      } finally {
-        btnSignIn.textContent = 'LOG IN';
-        btnSignIn.disabled = false;
-      }
-    });
+  function setBusy(btn, busyText) {
+    btn.dataset.label = btn.textContent;
+    btn.textContent = busyText;
+    btn.disabled = true;
+  }
+  function clearBusy(btn) {
+    btn.textContent = btn.dataset.label || btn.textContent;
+    btn.disabled = false;
   }
 
-  // ── Sign Up ──
-  if (btnSignUp) {
-    btnSignUp.addEventListener('click', async () => {
-      if (!supabase) return;
-      if (authPassword) authPassword.setAttribute('autocomplete', 'new-password');
-      if (!isSignupAllowed) {
+  // ── Log In / Sign Up: one native form, two submit buttons ──
+  // Enter in either field submits with the first submit button (LOG IN). The browser checks
+  // `required` and `type=email` before this handler runs.
+  if (authForm) {
+    authForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const isSignUp = e.submitter === btnSignUp;
+      const btn = isSignUp ? btnSignUp : btnSignIn;
+      if (btn.disabled) return;
+
+      if (isSignUp && !isSignupAllowed) {
         showAuthMsg('Public registration is restricted. Opening admin contact...', false);
         openContactModal('request_access');
         return;
       }
 
-      const email = authEmail.value ? authEmail.value.trim().toLowerCase() : '';
-      const password = authPassword.value ? authPassword.value.trim() : '';
-
+      const email = authEmail.value.trim().toLowerCase();
+      const password = authPassword.value.trim();
       if (!email || !password) {
         showAuthMsg('EMAIL AND PASSWORD REQUIRED', true);
         return;
@@ -334,61 +354,47 @@
         showAuthMsg('INVALID EMAIL FORMAT', true);
         return;
       }
-      if (password.length < 6) {
+      if (isSignUp && password.length < 6) {
         showAuthMsg('PASSWORD MUST BE AT LEAST 6 CHARACTERS', true);
+        authPassword.focus();
         return;
       }
 
-      btnSignUp.textContent = 'SIGNING UP...';
-      btnSignUp.disabled = true;
+      setBusy(btn, isSignUp ? 'SIGNING UP...' : '...');
       clearAuthMsg();
-
       try {
-        const defaultUsername = email.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase();
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: {
-            data: { username: defaultUsername }
+        let session;
+        if (isSignUp) {
+          const defaultUsername = email.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase();
+          session = await signUpWithPassword(email, password, { username: defaultUsername });
+          if (!session) {
+            showAuthMsg('ACCOUNT CREATED. IT MUST BE ACTIVATED BEFORE YOU CAN LOG IN — CONTACT THE ADMIN.', false);
+            return;
           }
-        });
-
-        if (error) {
-          showAuthMsg(error.message, true);
-        } else if (data.user && data.user.identities && data.user.identities.length === 0) {
-          showAuthMsg('Email already in use. Please log in.', true);
-        } else if (data.session) {
-          window.location.href = '/app';
         } else {
-          showAuthMsg('Success! Please check your email for a confirmation link.', false);
+          session = await signInWithPassword(email, password);
         }
+        saveSession(session);
+        window.location.href = '/app';
       } catch (err) {
-        showAuthMsg(err.message || 'Registration error occurred', true);
+        let text = err.message || (isSignUp ? 'Registration error occurred' : 'Login error occurred');
+        if (!isSignUp && /invalid login credentials/i.test(text)) {
+          text = 'WRONG EMAIL OR PASSWORD. FORGOT IT? CONTACT THE ADMIN BELOW.';
+        } else if (isSignUp && /already registered|already exists/i.test(text)) {
+          text = 'Email already in use. Please log in.';
+        }
+        showAuthMsg(text, true);
       } finally {
-        btnSignUp.textContent = 'SIGN UP';
-        btnSignUp.disabled = false;
+        clearBusy(btn);
       }
     });
   }
 
-  // ── Enter Key Navigation ──
-  [authEmail, authPassword].forEach(input => {
-    if (input) {
-      input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          if (btnSignIn) btnSignIn.click();
-        }
-      });
-    }
-  });
-
   // ── Guest Mode ──
   if (btnGuest) {
     btnGuest.addEventListener('click', async () => {
-      if (!supabase) return;
-      btnGuest.textContent = 'GENERATING PASS...';
-      btnGuest.disabled = true;
+      if (btnGuest.disabled) return;
+      setBusy(btnGuest, 'GENERATING PASS...');
       clearAuthMsg();
 
       try {
@@ -396,47 +402,17 @@
         const email = `guest_${Date.now()}_${randomId}@mrcapsules.com`;
         // Unique random password per guest (a shared password let anyone log into any guest account)
         const password = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('') + 'Aa1!';
-
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: {
-            data: {
-              username: 'Guest_' + randomId,
-              division_selected: true,
-              tour_completed: true,
-              is_guest: true
-            }
-          }
+        const session = await signUpWithPassword(email, password, {
+          username: 'Guest_' + randomId,
+          division_selected: true,
+          tour_completed: true,
+          is_guest: true
         });
-
-        if (error) {
-          showAuthMsg('Guest Mode unavailable: ' + error.message, true);
-          btnGuest.textContent = 'GUEST MODE';
-          btnGuest.disabled = false;
+        if (!session) {
+          showAuthMsg('Guest Mode requires auto-confirm. Contact admin.', true);
           return;
         }
-
-        let activeSession = data.session;
-
-        if (!activeSession) {
-          const { data: signInData, error: signInErr } = await supabase.auth.signInWithPassword({ email, password });
-          if (signInErr || !signInData.session) {
-            showAuthMsg('Guest Mode requires auto-confirm. Contact admin.', true);
-            btnGuest.textContent = 'GUEST MODE';
-            btnGuest.disabled = false;
-            return;
-          }
-          activeSession = signInData.session;
-          await supabase.auth.updateUser({
-            data: {
-              username: 'Guest_' + randomId,
-              division_selected: true,
-              tour_completed: true,
-              is_guest: true
-            }
-          });
-        }
+        saveSession(session);
 
         // Guests are read-only: they are not placed in any division.
         try {
@@ -446,9 +422,9 @@
 
         window.location.href = '/app';
       } catch (err) {
-        showAuthMsg(err.message || 'Error generating guest pass', true);
-        btnGuest.textContent = 'GUEST PASS (LIMITED PREVIEW)';
-        btnGuest.disabled = false;
+        showAuthMsg('Guest Mode unavailable: ' + (err.message || 'error generating guest pass'), true);
+      } finally {
+        clearBusy(btnGuest);
       }
     });
   }
@@ -458,14 +434,14 @@
     if (session && session.user) {
       if (session.user.user_metadata?.banned || session.user.app_metadata?.banned) {
         alert('YOUR ACCOUNT HAS BEEN SUSPENDED BY THE ADMINISTRATOR.');
-        if (supabase) supabase.auth.signOut();
+        signOutLocal();
         renderSessionIndicator(null);
         return;
       }
 
       const urlParams = new URLSearchParams(window.location.search);
       if (urlParams.get('logout') === 'true') {
-        if (supabase) supabase.auth.signOut();
+        signOutLocal();
         renderSessionIndicator(null);
         return;
       }
@@ -507,15 +483,27 @@
     }
   }
 
+  // Revokes the session server-side when possible, and always clears it locally.
+  async function signOutLocal() {
+    let token = null;
+    try { token = (JSON.parse(localStorage.getItem(SESSION_KEY) || 'null') || {}).access_token; } catch(e) {}
+    if (supabase) {
+      try { await supabase.auth.signOut(); } catch(e) {}
+    } else if (token) {
+      try { await authRequest('/logout', {}, token); } catch(e) {}
+    }
+    try {
+      localStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(SESSION_KEY + '-user');
+    } catch(e) {}
+  }
+
   async function handleSignOut() {
-    if (!supabase) return;
     if (btnLogoutSession) {
       btnLogoutSession.textContent = '...';
       btnLogoutSession.disabled = true;
     }
-    try {
-      await supabase.auth.signOut();
-    } catch(e) {}
+    await signOutLocal();
     renderSessionIndicator(null);
     if (btnLogoutSession) {
       btnLogoutSession.textContent = 'LOG OUT';
@@ -580,12 +568,10 @@
       if (contactModalTitle) contactModalTitle.textContent = 'BUAT AKUN (HUBUNGI ALCHEMIST4REAL)';
       if (contactModalSubtitle) contactModalSubtitle.textContent = `Registrasi publik dibatasi. Hubungi alchemist4real via WhatsApp (${ADMIN_WA_RAW}) untuk pembuatan akun baru.`;
       if (btnContactWaText) btnContactWaText.textContent = 'HUBUNGI ALCHEMIST4REAL VIA WHATSAPP';
-      if (autoResetSection) autoResetSection.style.display = 'none';
     } else {
       if (contactModalTitle) contactModalTitle.textContent = 'ACCOUNT RECOVERY';
-      if (contactModalSubtitle) contactModalSubtitle.textContent = `Forgot your password? Contact the Administrator via WhatsApp (${ADMIN_WA_RAW}) or Email, or send an automated reset link to your email.`;
+      if (contactModalSubtitle) contactModalSubtitle.textContent = `Forgot your password? Contact the Administrator via WhatsApp (${ADMIN_WA_RAW}) or Email. The admin will set a new password for your account.`;
       if (btnContactWaText) btnContactWaText.textContent = `CONTACT ADMIN (WA: ${ADMIN_WA_RAW})`;
-      if (autoResetSection) autoResetSection.style.display = 'block';
     }
 
     updateContactLinks();
@@ -624,77 +610,27 @@
     });
   }
 
-  if (btnCopyAdminWa) {
-    btnCopyAdminWa.addEventListener('click', () => {
-      navigator.clipboard.writeText(ADMIN_WA_RAW).then(() => {
-        if (copyAdminWaText) {
-          const orig = copyAdminWaText.textContent;
-          copyAdminWaText.textContent = 'COPIED!';
-          setTimeout(() => { copyAdminWaText.textContent = orig; }, 2000);
-        }
-      });
-    });
-  }
-
-  if (btnCopyAdminEmail) {
-    btnCopyAdminEmail.addEventListener('click', () => {
-      navigator.clipboard.writeText(ADMIN_EMAIL_ADDR).then(() => {
-        if (copyAdminEmailText) {
-          const orig = copyAdminEmailText.textContent;
-          copyAdminEmailText.textContent = 'COPIED!';
-          setTimeout(() => { copyAdminEmailText.textContent = orig; }, 2000);
-        }
-      });
-    });
-  }
-
-  if (btnSendResetLink) {
-    btnSendResetLink.addEventListener('click', async () => {
-      if (!supabase) return;
-      const email = forgotModalEmail ? forgotModalEmail.value.trim().toLowerCase() : '';
-      if (!email || !isValidEmail(email)) {
-        if (forgotModalMsg) {
-          forgotModalMsg.style.display = 'block';
-          forgotModalMsg.style.color = 'var(--c4)';
-          forgotModalMsg.textContent = 'PLEASE PROVIDE A VALID EMAIL ADDRESS.';
-        }
-        return;
+  // Copies to the clipboard; if the browser refuses (permission, non-HTTPS), shows the value to copy by hand.
+  function copyWithFeedback(value, labelEl, label) {
+    const fallback = () => {
+      if (!forgotModalMsg) return;
+      forgotModalMsg.style.display = 'block';
+      forgotModalMsg.style.color = 'var(--text-modal)';
+      forgotModalMsg.textContent = label + ': ' + value;
+    };
+    if (!navigator.clipboard || !window.isSecureContext) { fallback(); return; }
+    navigator.clipboard.writeText(value).then(() => {
+      if (labelEl) {
+        const orig = labelEl.dataset.label || labelEl.textContent;
+        labelEl.dataset.label = orig;
+        labelEl.textContent = 'COPIED!';
+        setTimeout(() => { labelEl.textContent = orig; }, 2000);
       }
-
-      btnSendResetLink.textContent = 'SENDING...';
-      btnSendResetLink.disabled = true;
-
-      try {
-        const { error } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: window.location.origin + '/app'
-        });
-
-        if (error) {
-          if (forgotModalMsg) {
-            forgotModalMsg.style.display = 'block';
-            forgotModalMsg.style.color = 'var(--c4)';
-            forgotModalMsg.textContent = error.message.toUpperCase();
-          }
-        } else {
-          if (forgotModalMsg) {
-            forgotModalMsg.style.display = 'block';
-            forgotModalMsg.style.color = 'var(--text-modal)';
-            forgotModalMsg.textContent = 'PASSWORD RESET LINK DISPATCHED TO YOUR EMAIL.';
-          }
-          if (forgotModalEmail) forgotModalEmail.value = '';
-        }
-      } catch (err) {
-        if (forgotModalMsg) {
-          forgotModalMsg.style.display = 'block';
-          forgotModalMsg.style.color = 'var(--c4)';
-          forgotModalMsg.textContent = 'ERROR SENDING RESET LINK.';
-        }
-      } finally {
-        btnSendResetLink.textContent = 'SEND RESET LINK TO EMAIL';
-        btnSendResetLink.disabled = false;
-      }
-    });
+    }, fallback);
   }
+
+  if (btnCopyAdminWa) btnCopyAdminWa.addEventListener('click', () => copyWithFeedback(ADMIN_WA_RAW, copyAdminWaText, 'ADMIN WHATSAPP'));
+  if (btnCopyAdminEmail) btnCopyAdminEmail.addEventListener('click', () => copyWithFeedback(ADMIN_EMAIL_ADDR, copyAdminEmailText, 'ADMIN EMAIL'));
 
   // ── URL Query Param Routing (PKCE, OTP, Alerts) ──
   try {
@@ -710,30 +646,28 @@
     }
     if (logoutFlag === 'true') {
       showAuthMsg('YOU HAVE BEEN SIGNED OUT SUCCESSFULLY.', false);
-      if (supabase) {
-        try { supabase.auth.signOut(); } catch(e) {}
-      }
+      signOutLocal();
       window.history.replaceState({}, document.title, window.location.pathname);
     }
 
-    if (authCode && supabase) {
+    if (authCode) {
       showAuthMsg('VERIFYING ACTIVATION CODE...', false);
-      supabase.auth.exchangeCodeForSession(authCode).then(({ data, error }) => {
+      withSupabase(supabase => supabase.auth.exchangeCodeForSession(authCode).then(({ data, error }) => {
         if (error) {
           showAuthMsg('CONFIRMATION LINK EXPIRED OR INVALID.', true);
         } else {
           window.location.href = '/app';
         }
-      });
-    } else if (tokenHash && authType && supabase) {
+      }));
+    } else if (tokenHash && authType) {
       showAuthMsg('VERIFYING ACTIVATION TOKEN...', false);
-      supabase.auth.verifyOtp({ token_hash: tokenHash, type: authType }).then(({ error }) => {
+      withSupabase(supabase => supabase.auth.verifyOtp({ token_hash: tokenHash, type: authType }).then(({ error }) => {
         if (error) {
           showAuthMsg('ACTIVATION LINK EXPIRED OR INVALID.', true);
         } else {
           window.location.href = '/app';
         }
-      });
+      }));
     }
   } catch(e) {}
 
@@ -748,11 +682,14 @@
     if (brandName) brandName.textContent = mrText;
     const authBrand = document.querySelector('.auth-brand-title');
     if (authBrand) authBrand.textContent = mrText;
+    // Rewrite text nodes only: replacing innerHTML would recreate the footer links and
+    // drop their click handlers (CONTACT ADMIN stopped working that way).
     document.querySelectorAll('.credit-footer').forEach(el => {
-      if (isMrs) {
-        el.innerHTML = el.innerHTML.replace(/\bMr\.\s*Capsules\b/g, 'Mrs. Capsules');
-      } else {
-        el.innerHTML = el.innerHTML.replace(/\bMrs\.\s*Capsules\b/g, 'Mr. Capsules');
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        n.nodeValue = isMrs
+          ? n.nodeValue.replace(/\bMr\.\s*Capsules\b/g, 'Mrs. Capsules')
+          : n.nodeValue.replace(/\bMrs\.\s*Capsules\b/g, 'Mr. Capsules');
       }
     });
   }
@@ -761,8 +698,8 @@
     if (e.key === 'mr_persona') applyLandingPersona();
   });
 
-  // ── Initial Session Detection ──
-  if (supabase) {
+  // ── Initial Session Detection (once supabase-js has loaded) ──
+  withSupabase(supabase => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user?.user_metadata?.persona) {
         try { localStorage.setItem('mr_persona', session.user.user_metadata.persona); } catch(e) {}
@@ -782,7 +719,7 @@
         renderSessionIndicator(null);
       }
     });
-  }
+  });
 })();
 </script>
 <script>if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){});});}</script>

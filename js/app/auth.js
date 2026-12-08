@@ -834,7 +834,6 @@ try {
     const forgotModalEmail = document.getElementById('forgotModalEmail');
     const contactModalTitle = document.getElementById('contactModalTitle');
     const contactModalSubtitle = document.getElementById('contactModalSubtitle');
-    const autoResetSection = document.getElementById('autoResetSection');
     const btnContactWa = document.getElementById('btnContactWa');
     const btnContactWaText = document.getElementById('btnContactWaText');
     const btnContactEmail = document.getElementById('btnContactEmail');
@@ -842,7 +841,6 @@ try {
     const copyAdminWaText = document.getElementById('copyAdminWaText');
     const btnCopyAdminEmail = document.getElementById('btnCopyAdminEmail');
     const copyAdminEmailText = document.getElementById('copyAdminEmailText');
-    const btnSendResetLink = document.getElementById('btnSendResetLink');
     const forgotModalMsg = document.getElementById('forgotModalMsg');
     const btnCloseForgotModal = document.getElementById('btnCloseForgotModal');
     const footerContactAdmin = document.getElementById('footerContactAdmin');
@@ -899,12 +897,10 @@ try {
         if (contactModalTitle) contactModalTitle.textContent = 'BUAT AKUN (HUBUNGI ALCHEMIST4REAL)';
         if (contactModalSubtitle) contactModalSubtitle.textContent = `Registrasi publik dibatasi. Hubungi alchemist4real via WhatsApp (${ADMIN_WA_RAW}) untuk pembuatan akun baru.`;
         if (btnContactWaText) btnContactWaText.textContent = 'HUBUNGI ALCHEMIST4REAL VIA WHATSAPP';
-        if (autoResetSection) autoResetSection.style.display = 'none';
       } else {
         if (contactModalTitle) contactModalTitle.textContent = 'ACCOUNT RECOVERY';
-        if (contactModalSubtitle) contactModalSubtitle.textContent = `Forgot your password? Contact the Administrator via WhatsApp (${ADMIN_WA_RAW}) or Email, or send an automated reset link to your email.`;
+        if (contactModalSubtitle) contactModalSubtitle.textContent = `Forgot your password? Contact the Administrator via WhatsApp (${ADMIN_WA_RAW}) or Email. The admin will set a new password for your account.`;
         if (btnContactWaText) btnContactWaText.textContent = `CONTACT ADMIN (WA: ${ADMIN_WA_RAW})`;
-        if (autoResetSection) autoResetSection.style.display = 'block';
       }
 
       updateContactLinks();
@@ -1003,55 +999,6 @@ try {
       });
     }
 
-    if (btnSendResetLink) {
-      btnSendResetLink.addEventListener('click', async () => {
-        const email = (forgotModalEmail ? forgotModalEmail.value : '').trim();
-        if (!email) {
-          if (forgotModalMsg) {
-            forgotModalMsg.style.color = 'var(--danger)';
-            forgotModalMsg.textContent = "PLEASE ENTER YOUR EMAIL ADDRESS";
-          }
-          return;
-        }
-        if (!isValidEmail(email)) {
-          if (forgotModalMsg) {
-            forgotModalMsg.style.color = 'var(--danger)';
-            forgotModalMsg.textContent = "INVALID EMAIL FORMAT";
-          }
-          return;
-        }
-        if (forgotModalMsg) {
-          forgotModalMsg.style.color = 'var(--text-main)';
-          forgotModalMsg.textContent = "Sending reset link...";
-        }
-        btnSendResetLink.disabled = true;
-        try {
-          const { error } = await supabase.auth.resetPasswordForEmail(email, {
-            redirectTo: window.location.origin + window.location.pathname
-          });
-          if (error) {
-            if (forgotModalMsg) {
-              forgotModalMsg.style.color = 'var(--danger)';
-              forgotModalMsg.textContent = `${error.message}. Hubungi admin via WhatsApp (${ADMIN_WA_RAW}) / Email jika kendala berlanjut.`;
-            }
-          } else {
-            if (forgotModalMsg) {
-              forgotModalMsg.style.color = 'var(--accent)';
-              forgotModalMsg.textContent = "Password reset link sent! Check your inbox/spam or contact admin.";
-            }
-          }
-        } catch(e) {
-          if (forgotModalMsg) {
-            forgotModalMsg.style.color = 'var(--danger)';
-            forgotModalMsg.textContent = "Request failed. Please contact admin directly.";
-          }
-        } finally {
-          btnSendResetLink.disabled = false;
-        }
-      });
-    }
-    
-    
     btnLogout.addEventListener('click', async () => {
       try {
          const { data: { session } } = await supabase.auth.getSession();
