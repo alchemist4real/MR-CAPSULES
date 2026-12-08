@@ -90,11 +90,26 @@ graph TD
 ```
 
 ### Core Technologies
-- **Frontend Layer:** HTML5, CSS3 (Tokens architecture via `tokens.css`, `global-styles.css`), Vanilla JS, CodeMirror 5.
+- **Frontend Layer:** HTML5, CSS3 (Tokens architecture via `tokens.css`, `index-styles.css`, `admin-styles.css`), Vanilla JS, CodeMirror 5.
 - **Backend / API Layer:** Vercel Serverless Functions (`api/mcp.js`, `api/admin.js`, `api/tasks.js`, `api/divisions.js`, etc.).
 - **Database & Storage:** Supabase Database (PostgreSQL) + Supabase Storage (Covers & Content).
 - **AI Infrastructure:** Model Context Protocol (MCP 2025-06-18) + OAuth 2.0 PKCE Auto-Discovery (RFC 8414/7591).
 - **Hosting & CI/CD:** Vercel Platform.
+
+### 📁 Project Structure
+
+| Path | Contents |
+| :--- | :--- |
+| `index.html`, `app.html`, `admin.html`, `docs.html` | Pages: landing, study app, admin portal, documentation. |
+| `tokens.css`, `index-styles.css`, `admin-styles.css`, `app-styles.css`, `docs-styles.css` | Stylesheets: design tokens first, then per-page styles. |
+| `js/app/`, `js/admin/` | Client modules for the study app and the admin portal. |
+| `api/` | Vercel Serverless Functions (12 files). Vercel's Hobby plan caps the project at 12, so do not add more; extend an existing function or put shared code in `lib/`. |
+| `lib/` | Shared server code imported by `api/` functions. |
+| `sw.js` | Service worker. |
+| `build.js` | Builds the catalog and copies an allowlist of files into `public/`, minifying JS/CSS. Only allowlisted files are published. |
+| `scripts/` | Local development servers (`dev_server.js`, `mock_server.js`). Not deployed. |
+| `supabase/` | Database migrations (`migrations/`) and legacy SQL (`legacy/`). |
+| `docs/` | Project documentation, e.g. `docs/upgrade-plan.md`. |
 
 ---
 
