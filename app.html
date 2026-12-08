@@ -16,7 +16,7 @@
 <link rel="preload" href="/assets/fonts/OffBit-DotBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/OffBit-Dot.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/tokens.css?v=2.2">
-<link rel="stylesheet" href="/index-styles.css?v=2.2">
+<link rel="stylesheet" href="/index-styles.css?v=3.8">
 <link rel="stylesheet" href="/app-styles.css?v=1">
 <script type="speculationrules">
 {"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/api/*"}},{"not":{"href_matches":"/authorize*"}},{"not":{"href_matches":"/token*"}},{"not":{"href_matches":"/register*"}},{"not":{"href_matches":"/*\\?*logout*"}},{"not":{"selector_matches":".no-prefetch, [target=_blank]"}}]},"eagerness":"moderate"}]}
@@ -43,32 +43,25 @@
 <!-- Global Toast Container -->
 <div id="toastContainer" style="position:fixed; top:24px; left:50%; transform:translateX(-50%); z-index:9999999; display:flex; flex-direction:column; gap:12px; pointer-events:none;"></div>
 
-<!-- AUTH OVERLAY -->
+<!-- AUTH OVERLAY: the landing panel -->
 <div class="auth-overlay" id="authOverlay">
-  <div class="auth-container">
-    <div class="auth-brand-left">
-      <img src="/logo.svg" alt="logo">
-      <div class="auth-brand-title">Mr. Capsules</div>
-      <div class="auth-brand-subtitle">OPEN SOURCE LEARNING CENTER</div>
-    </div>
-    <div class="auth-box">
-      <div>
-        <div class="auth-title">AUTHENTICATION</div>
-        <div class="auth-subtitle">SECURE ACCESS REQUIRED</div>
-      </div>
-      <form class="auth-form" id="authForm" onsubmit="return false;">
-        <input type="email" class="auth-input" id="authEmail" placeholder="EMAIL ADDRESS" required>
-        <input type="password" class="auth-input" id="authPassword" placeholder="PASSWORD" required>
+  <div class="mx-page">
+    <img src="/logo.svg" alt="Mr. Capsules" width="116" height="98">
+    <div class="mx-card" role="dialog" aria-labelledby="authTitle">
+      <div class="mx-head" id="authTitle">WELCOME</div>
+      <form class="mx-stack" id="authForm" onsubmit="return false;">
+        <input type="email" class="auth-input" id="authEmail" name="email" placeholder="EMAIL" required autocomplete="username" spellcheck="false">
+        <input type="password" class="auth-input" id="authPassword" name="password" placeholder="PASSWORD" required autocomplete="current-password">
         <button type="button" class="auth-btn" id="btnSignIn">LOG IN</button>
         <button type="button" class="auth-btn auth-btn-outline" id="btnSignUp">SIGN UP</button>
-        <button type="button" class="auth-btn auth-btn-outline" id="btnGuest" style="margin-top: 8px; border-color: var(--accent); color: var(--accent);">GUEST MODE</button>
-        <button type="button" class="btn-text" id="btnForgotPwd" style="font-size: 12px; margin-top: 8px; opacity: 0.85; justify-content: center; width: 100%;">FORGOT PASSWORD? CONTACT ADMIN</button>
+        <button type="button" class="auth-btn auth-btn-outline" id="btnGuest">TRY AS GUEST</button>
+        <button type="button" class="mx-link" id="btnForgotPwd">FORGOT PASSWORD?</button>
         <div class="auth-msg" id="authMsg"></div>
       </form>
     </div>
   </div>
   <div class="credit-footer">
-    Maintained by Mr. Capsules Community • <a class="as-7" href="/">LANDING PAGE</a> • <a class="as-7" href="/docs" target="_blank">READ DOCS</a> • <a href="javascript:void(0)" id="footerContactAdmin" style="color: inherit; text-decoration: underline;">CONTACT ADMIN</a>
+    Maintained by Mr. Capsules Community
   </div>
 </div>
 
@@ -83,8 +76,7 @@
   </button>
   <div class="brand">
     <a class="as-8" href="/" title="Back to Landing Page">
-      <img src="/logo.svg" alt="logo">
-      <span>Mr. Capsules</span>
+      <img src="/logo.svg" alt="Mr. Capsules">
     </a>
   </div>
   <div class="greeting" id="greetingText"></div>
@@ -100,24 +92,16 @@
     <div id="cf"></div>
   </div>
 
-  <div class="now-title">
-    <div class="t-s" id="nowSong">Mr. Capsules</div>
-    <div class="t-a" id="nowArtist">Loading content</div>
-  </div>
-
   <div class="player-bar">
+    <div class="dock-well">
     <div class="left-ctrl">
       <div class="mini-thumb" id="mThumb"><img id="mImg" src="" style="display:none;"></div>
-      <div class="mini-info">
-        <div class="mini-s" id="mSong">Mr. Capsules</div>
-        <div class="mini-a" id="mArtist">Select a block</div>
-      </div>
-    </div>
-
-    <div class="transport">
       <button class="btn" id="btnToggleMode" title="Toggle List Mode" aria-label="Toggle List Mode">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
       </button>
+    </div>
+
+    <div class="transport">
       <button class="btn" id="btnPrev" aria-label="Previous">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
       </button>
@@ -138,132 +122,61 @@
       <button class="btn sm" title="Settings" id="btnSettings" aria-label="Settings">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.06-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61 l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41 h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.73,8.87 C2.62,9.08,2.66,9.34,2.86,9.48l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12s0.02,0.64,0.06,0.94l-2.03,1.58 c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54 c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.43-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96 c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.49-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6 s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z"/></svg>
       </button>
-
-      <!-- BACK BUTTON -->
-      <button class="btn sm" title="Back" id="btnBack" aria-label="Back">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
-      </button>
+    </div>
     </div>
   </div>
   <div class="credit-footer">Maintained by Mr. Capsules Community</div>
 </div>
 
 <!-- SETTINGS MODAL -->
-<div class="settings-overlay" id="settingsModal">
-  <div class="settings-box">
-    <div class="settings-header">
-      <span>SETTINGS & STATUS</span>
-      <button class="btn-text" id="btnSettingsClose">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg> CLOSE
-      </button>
+<div class="settings-overlay mx-overlay" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="mx-card mx-settings">
+    <div class="mx-head"><span id="settingsTitle">SETTINGS</span>
+      <button type="button" class="mx-x" id="btnSettingsClose" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
     </div>
-    <div class="settings-body">
-      <div>
-        <div class="settings-section-title">NETWORK</div>
-        <div class="stat-block">
-          <div class="stat-item">
-            <span class="stat-label">CURRENTLY ONLINE</span>
-            <span class="stat-val" id="onlineCount">1</span>
-          </div>
-          <div class="stat-divider"></div>
-          <div class="stat-item">
-            <span class="stat-label">YOUR TOTAL TIME</span>
-            <span class="stat-val" id="valLocal">00:00:00</span>
-          </div>
-          <div class="stat-divider"></div>
-          <div class="stat-item">
-            <span class="stat-label">GLOBAL ENGAGEMENT</span>
-            <span class="stat-val" id="valGlobal">Loading...</span>
-          </div>
+
+    <div class="mx-stats">
+      <div class="mx-stat"><span class="mx-stat-val" id="onlineCount">1</span><span class="mx-stat-lbl">ONLINE</span></div>
+      <div class="mx-stat"><span class="mx-stat-val" id="valLocal">00:00:00</span><span class="mx-stat-lbl">YOUR TIME</span></div>
+      <div class="mx-stat"><span class="mx-stat-val" id="valGlobal">--:--:--</span><span class="mx-stat-lbl">EVERYONE</span></div>
+    </div>
+
+    <div class="mx-list">
+      <div class="mx-row">
+        <span class="mx-row-lbl">TITLE</span>
+        <div class="mx-seg" id="personaToggles" role="group" aria-label="Title">
+          <button type="button" class="persona-btn active" data-persona="mr">MR.</button>
+          <button type="button" class="persona-btn" data-persona="mrs">MRS.</button>
         </div>
       </div>
-      <div>
-        <div class="settings-section-title">PREFERENCES</div>
-        <div class="stat-block as-12">
-          <div class="stat-item as-13">
-            <span class="stat-label">PERSONA<br><span class="as-14">Mr. / Mrs. Title</span></span>
-            <div style="display:flex; gap:6px;" id="personaToggles">
-              <button class="auth-btn auth-btn-outline persona-btn active as-15" data-persona="mr">Mr.</button>
-              <button class="auth-btn auth-btn-outline persona-btn as-15" data-persona="mrs">Mrs.</button>
-            </div>
-          </div>
-          <div class="stat-divider as-16"></div>
-          <div class="stat-item as-13">
-            <span class="stat-label">LOW PERF MODE<br><span class="as-14">DISABLE COVERS</span></span>
-            <label class="toggle-switch">
-              <input type="checkbox" id="perfToggleCb">
-              <span class="slider"></span>
-            </label>
-          </div>
-          <div class="stat-divider as-16"></div>
-          <div class="stat-item as-13">
-            <span class="stat-label">KLIPY LIVE GIFS<br><span class="as-14">ANIMATED ADS &amp; COVERS</span></span>
-            <label class="toggle-switch">
-              <input type="checkbox" id="klipyToggleCb" checked>
-              <span class="slider"></span>
-            </label>
-          </div>
-          <div class="stat-divider as-16"></div>
-          <div class="stat-item as-13">
-            <span class="stat-label">GUIDED TOUR<br><span class="as-14">LEARN THE SYSTEM</span></span>
-            <button class="auth-btn auth-btn-outline as-15" onclick="document.getElementById('settingsModal').classList.remove('active'); document.getElementById('interactionModeModal').classList.add('active');">LAUNCH</button>
-          </div>
-          <div class="stat-divider as-16"></div>
-          <div class="stat-item as-13">
-            <span class="stat-label">SYNC CATALOG<br><span class="as-14">PULL LATEST MODULES</span></span>
-            <button class="auth-btn auth-btn-outline" id="btnManualSyncCatalog" style="min-height:34px; padding:6px 14px; font-size:12.5px; display:flex; align-items:center; gap:6px;">
-              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
-              <span>SYNC NOW</span>
-            </button>
-          </div>
-        </div>
+      <div class="mx-row">
+        <label class="mx-row-lbl" for="perfToggleCb">LITE MODE</label>
+        <label class="toggle-switch"><input type="checkbox" id="perfToggleCb"><span class="slider"></span></label>
       </div>
-      <div>
-        <div class="settings-section-title">DOCUMENTATION</div>
-        <div class="stat-block as-17">
-          <div class="stat-item as-13">
-            <span class="stat-label">Mr. Capsules Docs<br><span class="as-14">VIEW GUIDE & INFO</span></span>
-            <a class="as-18" href="/docs" target="_blank">
-              <button class="auth-btn auth-btn-outline as-19">
-                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
-                OPEN
-              </button>
-            </a>
-          </div>
-        </div>
-      </div>
-      <div>
-        <div class="settings-section-title">ACCOUNT</div>
-        <div class="stat-block as-12">
-          <div class="stat-item as-20">
-            <span class="stat-label">USERNAME</span>
-            <div class="as-21">
-              <input type="text" id="authUsername" class="auth-input" style="flex:1; padding:6px 10px;" placeholder="YOUR NAME">
-              <button id="btnSaveUsername" class="auth-btn auth-btn-outline" style="min-height:36px; padding:6px 14px; font-size:12.5px;">SAVE</button>
-            </div>
-          </div>
-          <div class="stat-item as-22">
-            <span class="stat-label">CHANGE PASSWORD</span>
-            <div class="as-21">
-              <input type="password" id="settingsNewPassword" class="auth-input" style="flex:1; padding:6px 10px;" placeholder="NEW PASSWORD">
-              <button id="btnUpdatePassword" class="auth-btn auth-btn-outline" style="min-height:36px; padding:6px 14px; font-size:12.5px; white-space:nowrap;">UPDATE</button>
-            </div>
-          </div>
-          <div class="as-23">
-            <button class="btn-text" id="btnLogout" style="opacity:1; background:color-mix(in srgb, var(--c4) 10%, transparent); min-height:36px; padding:8px 16px; border-radius:var(--radius-pill); color:var(--danger); border:1.5px solid var(--danger); font-size:12.5px;">SIGN OUT</button>
-            
-            <a href="/admin" id="adminSection" style="display:none; text-decoration:none;">
-              <button class="btn-text as-24">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>
-                ADMIN
-              </button>
-            </a>
-          </div>
-          
-          <button id="btnForceReload" class="auth-btn" style="display:none; background:color-mix(in srgb, var(--c3) 12%, transparent); color:var(--c3); border:1px solid var(--c3); font-weight:bold; margin-top:24px; text-align:center;">FORCE GLOBAL RELOAD</button>
-        </div>
+      <div class="mx-row">
+        <label class="mx-row-lbl" for="klipyToggleCb">LIVE GIFS</label>
+        <label class="toggle-switch"><input type="checkbox" id="klipyToggleCb" checked><span class="slider"></span></label>
       </div>
     </div>
+
+    <div class="mx-tools">
+      <button type="button" class="mx-tool" id="btnLaunchTour" title="Guided tour"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg></i>TOUR</button>
+      <button type="button" class="mx-tool" id="btnManualSyncCatalog" title="Get the newest modules"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/></svg></i>SYNC</button>
+      <a class="mx-tool" href="/docs" target="_blank" rel="noopener" title="Read the docs"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg></i>DOCS</a>
+      <a class="mx-tool" href="/admin" id="adminSection" style="display:none" title="Admin panel"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></i>ADMIN</a>
+      <button type="button" class="mx-tool mx-tool-danger" id="btnForceReload" style="display:none" title="Reload every open device"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></i>RELOAD</button>
+    </div>
+
+    <div class="mx-field">
+      <input type="text" id="authUsername" class="auth-input" placeholder="USERNAME" autocomplete="nickname" spellcheck="false" aria-label="Username">
+      <button type="button" class="mx-key" id="btnSaveUsername" aria-label="Save username" title="Save username"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
+    </div>
+    <div class="mx-field">
+      <input type="password" id="settingsNewPassword" class="auth-input" placeholder="NEW PASSWORD" autocomplete="new-password" aria-label="New password">
+      <button type="button" class="mx-key" id="btnUpdatePassword" aria-label="Change password" title="Change password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
+    </div>
+
+    <button type="button" class="auth-btn mx-danger" id="btnLogout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></svg><span>SIGN OUT</span></button>
   </div>
 </div>
 
@@ -317,158 +230,114 @@
 </div>
 
 <script src="data.js?v=2.5"></script>
-<script src="/js/app/persona.js?v=1"></script>
+<script src="/js/app/persona.js?v=2"></script>
 <script src="/js/app/perf.js?v=1"></script>
 <script src="/js/app/klipy.js?v=1"></script>
-<script src="/js/app/catalog.js?v=1"></script>
-<script src="/js/app/coverflow.js?v=1"></script>
-<script src="/js/app/guest.js?v=1"></script>
-<script src="/js/app/coverflow-controls.js?v=1"></script>
-<script src="/js/app/viewer.js?v=1"></script>
-<script src="/js/app/auth.js?v=1"></script>
+<script src="/js/app/catalog.js?v=3"></script>
+<script src="/js/app/coverflow.js?v=9"></script>
+<script src="/js/app/guest.js?v=2"></script>
+<script src="/js/app/coverflow-controls.js?v=10"></script>
+<script src="/js/app/viewer.js?v=2"></script>
+<script src="/js/app/auth.js?v=2"></script>
 <script src="/js/app/admin-check.js?v=1"></script>
 
 <!-- Forgot Password / Contact Admin Modal -->
-<div id="forgotPasswordModal">
-  <div class="as-26">
-    <div id="contactModalTitle" style="font-size:22px; color:var(--text-main); margin-bottom:8px; font-family:var(--font-sans); letter-spacing:0.5px;">ACCOUNT RECOVERY</div>
-    <div id="contactModalSubtitle" style="font-size:13px; color:var(--text-muted); opacity:0.9; margin-bottom:18px; line-height:1.5; font-family:var(--font-mono);">
-      Forgot your password? Hubungi Admin via WhatsApp (081372406462) atau Email untuk bantuan akun Anda.
-    </div>
-    
-    <div class="as-27">
-      <div>
-        <label class="as-28" for="forgotModalEmail">YOUR REGISTERED / TARGET EMAIL</label>
-        <input type="email" id="forgotModalEmail" class="auth-input" placeholder="ENTER YOUR EMAIL" style="width:100%;">
+<div id="forgotPasswordModal" class="mx-overlay" role="dialog" aria-modal="true" aria-labelledby="contactModalTitle">
+  <div class="mx-card">
+    <div class="mx-head" id="contactModalTitle">FORGOT PASSWORD</div>
+    <p class="mx-sub" id="contactModalSubtitle">Ask the admin to set a new password for you.</p>
+    <div class="mx-stack">
+      <input type="email" id="forgotModalEmail" name="email" class="auth-input" placeholder="YOUR EMAIL" autocomplete="email" spellcheck="false" aria-label="Your email">
+      <a id="btnContactWa" href="https://wa.me/6281372406462?text=Hi%2C%20I%20need%20help%20with%20my%20Mr.%20Capsules%20account." target="_blank" rel="noopener" class="auth-btn"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2zm.01 1.67c2.2 0 4.26.86 5.82 2.42a8.225 8.225 0 0 1 2.41 5.83c0 4.54-3.7 8.24-8.24 8.24-1.44 0-2.85-.38-4.09-1.11l-.29-.17-3.04.8 1.01-2.96-.19-.3a8.21 8.21 0 0 1-1.26-4.5c0-4.54 3.69-8.24 8.24-8.24zm4.52 11.66c-.25-.12-1.47-.72-1.7-.81-.23-.08-.39-.12-.56.12-.17.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.39-1.72-.14-.25-.02-.38.11-.5.11-.11.25-.29.37-.43.12-.14.17-.25.25-.41.08-.17.04-.31-.02-.43s-.56-1.34-.76-1.84c-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.44.06-.67.31-.23.25-.88.86-.88 2.1s.9 2.44 1.02 2.61c.12.17 1.77 2.7 4.28 3.79.6.26 1.07.41 1.43.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.18.21-.58.21-1.07.14-1.18-.06-.11-.22-.18-.47-.3z"/></svg><span id="btnContactWaText">ASK ON WHATSAPP</span></a>
+      <a id="btnContactEmail" href="mailto:muqorroben@gmail.com?subject=Account%20help%20-%20Mr.%20Capsules" class="auth-btn auth-btn-outline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg><span>ASK BY EMAIL</span></a>
+      <div class="mx-grid2">
+        <button type="button" id="btnCopyAdminWa" class="auth-btn auth-btn-outline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span id="copyAdminWaText">NUMBER</span></button>
+        <button type="button" id="btnCopyAdminEmail" class="auth-btn auth-btn-outline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span id="copyAdminEmailText">EMAIL</span></button>
       </div>
-      
-      <div class="as-29">
-        <a id="btnContactWa" href="https://wa.me/6281372406462?text=Halo%20Admin%20Mr.%20Capsules%2C%20saya%20lupa%20password%20akun%20saya.%20Mohon%20bantuan%20reset%20password." target="_blank" class="auth-btn" style="text-decoration:none; display:flex; align-items:center; justify-content:center; gap:8px; background:var(--text-main); color:var(--bg-main); font-family:var(--font-sans); font-size:12px; padding:10px; cursor:pointer;">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2zm.01 1.67c2.2 0 4.26.86 5.82 2.42a8.225 8.225 0 0 1 2.41 5.83c0 4.54-3.7 8.24-8.24 8.24-1.44 0-2.85-.38-4.09-1.11l-.29-.17-3.04.8 1.01-2.96-.19-.3a8.21 8.21 0 0 1-1.26-4.5c0-4.54 3.69-8.24 8.24-8.24zm4.52 11.66c-.25-.12-1.47-.72-1.7-.81-.23-.08-.39-.12-.56.12-.17.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.39-1.72-.14-.25-.02-.38.11-.5.11-.11.25-.29.37-.43.12-.14.17-.25.25-.41.08-.17.04-.31-.02-.43s-.56-1.34-.76-1.84c-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.44.06-.67.31-.23.25-.88.86-.88 2.1s.9 2.44 1.02 2.61c.12.17 1.77 2.7 4.28 3.79.6.26 1.07.41 1.43.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.18.21-.58.21-1.07.14-1.18-.06-.11-.22-.18-.47-.3z"/></svg>
-          <span id="btnContactWaText">CONTACT ADMIN (WA: 081372406462)</span>
-        </a>
-        
-        <a id="btnContactEmail" href="mailto:muqorroben@gmail.com?subject=Password%20Reset%20Request%20-%20Mr.%20Capsules&body=Halo%20Admin%2C%0A%0ASaya%20lupa%20password%20untuk%20akun%20Mr.%20Capsules%20saya.%0AMohon%20bantuan%20reset%20password.%0ATerima%20kasih." class="auth-btn auth-btn-outline" style="text-decoration:none; display:flex; align-items:center; justify-content:center; gap:8px; font-family:var(--font-sans); font-size:12px; padding:10px; cursor:pointer;">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
-          EMAIL ADMIN (muqorroben@gmail.com)
-        </a>
-
-        <div class="as-30">
-          <button type="button" id="btnCopyAdminWa" class="auth-btn auth-btn-outline" style="display:flex; align-items:center; justify-content:center; gap:6px; font-family:var(--font-sans); font-size:12px; padding:10px 8px; min-height:38px; opacity:0.9; cursor:pointer;">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-            <span id="copyAdminWaText">COPY WA NUMBER</span>
-          </button>
-          
-          <button type="button" id="btnCopyAdminEmail" class="auth-btn auth-btn-outline" style="display:flex; align-items:center; justify-content:center; gap:6px; font-family:var(--font-sans); font-size:12px; padding:10px 8px; min-height:38px; opacity:0.9; cursor:pointer;">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-            <span id="copyAdminEmailText">COPY EMAIL</span>
-          </button>
-        </div>
-
-        <div id="autoResetSection">
-          <div class="as-31">
-            <div class="as-32"></div>
-            <span class="as-33">OR AUTO-RESET LINK</span>
-            <div class="as-32"></div>
-          </div>
-
-          <button type="button" id="btnSendResetLink" class="auth-btn auth-btn-outline" style="display:flex; align-items:center; justify-content:center; gap:8px; font-family:var(--font-sans); font-size:12px; padding:10px; cursor:pointer; width:100%;">
-            SEND RESET LINK TO EMAIL
-          </button>
-        </div>
+      <div id="autoResetSection" class="mx-stack">
+        <div class="mx-or"><span>OR</span></div>
+        <button type="button" id="btnSendResetLink" class="auth-btn auth-btn-outline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg><span>EMAIL ME A RESET LINK</span></button>
       </div>
-      
-      <div id="forgotModalMsg" class="auth-msg" style="text-align:center; min-height:16px;"></div>
-      
-      <button type="button" id="btnCloseForgotModal" class="btn-text" style="font-size:12px; margin-top:4px; opacity:0.85; justify-content:center; width:100%; font-family:var(--font-sans); cursor:pointer;">
-        CANCEL / BACK TO LOGIN
-      </button>
+      <div id="forgotModalMsg" class="auth-msg"></div>
+      <button type="button" id="btnCloseForgotModal" class="mx-link">BACK</button>
     </div>
   </div>
 </div>
 
 <!-- Reset Password Modal -->
-<div id="resetPasswordModal">
-  <div class="as-34">
-    <div class="as-35">RESET PASSWORD</div>
-    <div class="as-36">Please enter your new password below.</div>
-    <div class="as-37">
-      <input type="password" id="newPasswordInput" class="auth-input" placeholder="NEW PASSWORD">
-      <button id="btnSubmitNewPassword" class="auth-btn" style="background:var(--text-main); color:var(--c1);">UPDATE PASSWORD</button>
-      <button id="btnCancelNewPassword" class="auth-btn" style="background:transparent; color:var(--text-main); border:1px solid var(--text-main);">CANCEL</button>
-      <div id="resetPasswordMsg" class="auth-msg" style="margin-top:8px;"></div>
+<div id="resetPasswordModal" class="mx-overlay" role="dialog" aria-modal="true" aria-labelledby="resetPwTitle">
+  <div class="mx-card">
+    <div class="mx-head" id="resetPwTitle">NEW PASSWORD</div>
+    <div class="mx-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3M17 6l3 3M14 9l2 2"/></svg></div>
+    <p class="mx-sub">Type your new password.</p>
+    <div class="mx-stack">
+      <input type="password" id="newPasswordInput" class="auth-input" placeholder="NEW PASSWORD" autocomplete="new-password" aria-label="New password">
+      <button type="button" id="btnSubmitNewPassword" class="auth-btn">SAVE PASSWORD</button>
+      <div id="resetPasswordMsg" class="auth-msg"></div>
+      <button type="button" id="btnCancelNewPassword" class="mx-link">CANCEL</button>
     </div>
   </div>
 </div>
 
 <!-- Guest Restriction / Upgrade Modal -->
-<div id="guestLimitModal">
-  <div class="as-38">
-    <div class="as-39">
-      ⚠️
-    </div>
-    <div id="guestLimitTitle" style="font-size:20px; color:var(--c3); margin-bottom:8px; font-family:var(--font-sans); letter-spacing:0.5px;">GUEST PREVIEW QUOTA REACHED</div>
-    <div id="guestLimitSubtitle" style="font-size:13px; color:var(--text-muted); opacity:0.95; margin-bottom:20px; line-height:1.5; font-family:var(--font-mono);">
-      You have used all 3 preview passes available in Guest Mode. To unlock unlimited access to all 1,600+ questions, past exam archives, and CBT modules, please create a free student account.
-    </div>
-    
-    <div class="as-40">
-      <a href="https://wa.me/6281372406462?text=halo%2C%20alchemist4real%20ganteng%20%2B99999%20aura%2C%20pls%20buatin%20akun%20dong%2C%20semoga%20ujianya%20lancar%20terus%20ya%20ganteng" target="_blank" rel="noopener" class="auth-btn as-41">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/></svg>
-        <span>BUAT AKUN GRATIS (HUBUNGI ALCHEMIST4REAL)</span>
-      </a>
-      <a href="/?auth=signup" class="auth-btn auth-btn-outline as-42">
-        DAFTAR SENDIRI (FORM REGISTRASI) &rarr;
-      </a>
-      <a href="/?auth=login" class="auth-btn auth-btn-outline as-43">
-        LOG IN DENGAN AKUN LAIN
-      </a>
-      <button type="button" id="btnCloseGuestLimit" class="btn-text" style="font-size:12.5px; margin-top:4px; opacity:0.85; justify-content:center; width:100%; font-family:var(--font-mono); background:none; border:none; color:var(--c3); cursor:pointer; min-height:36px;">
-        CLOSE / RETURN TO CATALOG
-      </button>
+<div id="guestLimitModal" class="mx-overlay" role="dialog" aria-modal="true" aria-labelledby="guestLimitTitle">
+  <div class="mx-card">
+    <div class="mx-head" id="guestLimitTitle">GUEST LIMIT</div>
+    <div class="mx-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+    <p class="mx-sub" id="guestLimitSubtitle">Make a free account to open everything.</p>
+    <div class="mx-stack">
+      <a href="https://wa.me/6281372406462?text=Hi%2C%20I%27d%20like%20a%20Mr.%20Capsules%20account%2C%20please." target="_blank" rel="noopener" class="auth-btn"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2zm.01 1.67c2.2 0 4.26.86 5.82 2.42a8.225 8.225 0 0 1 2.41 5.83c0 4.54-3.7 8.24-8.24 8.24-1.44 0-2.85-.38-4.09-1.11l-.29-.17-3.04.8 1.01-2.96-.19-.3a8.21 8.21 0 0 1-1.26-4.5c0-4.54 3.69-8.24 8.24-8.24zm4.52 11.66c-.25-.12-1.47-.72-1.7-.81-.23-.08-.39-.12-.56.12-.17.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.39-1.72-.14-.25-.02-.38.11-.5.11-.11.25-.29.37-.43.12-.14.17-.25.25-.41.08-.17.04-.31-.02-.43s-.56-1.34-.76-1.84c-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.44.06-.67.31-.23.25-.88.86-.88 2.1s.9 2.44 1.02 2.61c.12.17 1.77 2.7 4.28 3.79.6.26 1.07.41 1.43.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.18.21-.58.21-1.07.14-1.18-.06-.11-.22-.18-.47-.3z"/></svg><span>GET AN ACCOUNT</span></a>
+      <div class="mx-grid2">
+        <a href="/?auth=signup" class="auth-btn auth-btn-outline">SIGN UP</a>
+        <a href="/?auth=login" class="auth-btn auth-btn-outline">LOG IN</a>
+      </div>
+      <button type="button" id="btnCloseGuestLimit" class="mx-link">NOT NOW</button>
     </div>
   </div>
 </div>
+
 <!-- Username Setup Modal -->
-<div id="usernameSetupModal">
-  <div class="as-34">
-    <div class="as-35">SET YOUR USERNAME</div>
-    <div class="as-36">Welcome to MR-CAPSULES. Please choose a username to identify yourself on the platform.</div>
-    <div class="as-37">
-      <input type="text" id="setupUsernameInput" class="auth-input" placeholder="USERNAME (e.g. Neo)">
-      <button id="btnSubmitSetupUsername" class="auth-btn" style="background:var(--text-main); color:var(--bg-main);">SAVE & CONTINUE</button>
-      <div id="setupUsernameMsg" class="auth-msg" style="margin-top:8px;"></div>
+<div id="usernameSetupModal" class="mx-overlay" role="dialog" aria-modal="true" aria-labelledby="setupNameTitle">
+  <div class="mx-card">
+    <div class="mx-head" id="setupNameTitle">YOUR NAME</div>
+    <div class="mx-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></div>
+    <p class="mx-sub">Pick a name. Others will see it.</p>
+    <div class="mx-stack">
+      <input type="text" id="setupUsernameInput" class="auth-input" placeholder="USERNAME" autocomplete="nickname" spellcheck="false" aria-label="Username">
+      <button type="button" id="btnSubmitSetupUsername" class="auth-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg><span>CONTINUE</span></button>
+      <div id="setupUsernameMsg" class="auth-msg"></div>
     </div>
   </div>
 </div>
 
 <!-- Division Setup Modal -->
-<div id="divisionSetupModal">
-  <div class="as-34">
-    <div class="as-35">CHOOSE DIVISION</div>
-    <div class="as-36">Please select your primary division and provide your WhatsApp number for team communications.</div>
-    <div class="as-37">
-      <select id="setupDivisionSelect" class="auth-input" style="width:100%; padding:8px; background:transparent; color:var(--text-main); border:1px solid var(--border-medium);">
-        <option value="" disabled selected>Select Division...</option>
-        <option value="development">Development</option>
-        <option value="management" disabled>Management (ditugaskan admin)</option>
-        <option value="review" disabled>Review (ditugaskan admin)</option>
+<div id="divisionSetupModal" class="mx-overlay" role="dialog" aria-modal="true" aria-labelledby="setupDivTitle">
+  <div class="mx-card">
+    <div class="mx-head" id="setupDivTitle">YOUR TEAM</div>
+    <div class="mx-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></svg></div>
+    <p class="mx-sub">Pick your team and add your WhatsApp number.</p>
+    <div class="mx-stack">
+      <select id="setupDivisionSelect" class="auth-input" aria-label="Team">
+        <option value="" disabled selected>CHOOSE A TEAM</option>
+        <option value="development">DEVELOPMENT</option>
+        <option value="management" disabled>MANAGEMENT (ADMIN ONLY)</option>
+        <option value="review" disabled>REVIEW (ADMIN ONLY)</option>
       </select>
-      <input type="text" id="setupWhatsappInput" class="auth-input" placeholder="WHATSAPP NUMBER (e.g. 628...)">
-      <button id="btnSubmitSetupDivision" class="auth-btn" style="background:var(--text-main); color:var(--bg-main);">SAVE & CONTINUE</button>
-      <div id="setupDivisionMsg" class="auth-msg" style="margin-top:8px;"></div>
+      <input type="tel" id="setupWhatsappInput" class="auth-input" placeholder="WHATSAPP (628...)" autocomplete="tel" inputmode="tel" aria-label="WhatsApp number">
+      <button type="button" id="btnSubmitSetupDivision" class="auth-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg><span>CONTINUE</span></button>
+      <div id="setupDivisionMsg" class="auth-msg"></div>
     </div>
   </div>
 </div>
 
 <!-- Interaction Mode Intercept -->
-<div id="interactionModeModal">
-  <div class="as-34">
-    <div class="as-35">WELCOME TO MR CAPSULES</div>
-    <div class="as-36">To personalize your guided tour, please select your primary interaction mode:</div>
-    <div class="as-37">
-      <button class="auth-btn as-44" onclick="startGuide('keyboard')">[ KEYBOARD & MOUSE ]</button>
-      <button class="auth-btn as-45" onclick="startGuide('touch')">[ TOUCHSCREEN ]</button>
+<div id="interactionModeModal" class="mx-overlay" role="dialog" aria-modal="true" aria-labelledby="interactionModeTitle">
+  <div class="mx-card">
+    <div class="mx-head" id="interactionModeTitle">WELCOME</div>
+    <p class="mx-sub">How do you use this device?</p>
+    <div class="mx-stack">
+      <button type="button" class="auth-btn" onclick="startGuide('keyboard')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg><span>KEYBOARD &amp; MOUSE</span></button>
+      <button type="button" class="auth-btn auth-btn-outline" onclick="startGuide('touch')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11V5a2 2 0 0 1 4 0v6"/><path d="M13 10a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0v4a7 7 0 0 1-7 7h-1a7 7 0 0 1-6-3.4L4.3 15a2 2 0 0 1 3.4-2L9 15"/></svg><span>TOUCHSCREEN</span></button>
     </div>
   </div>
 </div>

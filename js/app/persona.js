@@ -65,9 +65,9 @@ function applyPersona(p, updateStorage = true, notify = false) {
   }
 
   // 7. Modals
-  const welcomeTitle = document.querySelector('#interactionModeModal div[style*="font-size:24px"]');
+  const welcomeTitle = document.getElementById('interactionModeTitle');
   if (welcomeTitle) {
-    welcomeTitle.textContent = isMrs ? 'WELCOME TO MRS CAPSULES' : 'WELCOME TO MR CAPSULES';
+    welcomeTitle.textContent = isMrs ? 'WELCOME, MRS.' : 'WELCOME, MR.';
   }
 
   // 8. Contact Links

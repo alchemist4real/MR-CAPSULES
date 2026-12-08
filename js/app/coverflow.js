@@ -16,9 +16,9 @@ function buildCoverflow(startIndex) {
     el.className = 'card type-' + item.type + (item.isAd ? ' is-ad' : '');
     
     let metaText = '';
-    if (item.isAd) metaText = "Sponsored Advertisement";
-    else if (item.type === 'semester') metaText = `${item.blocks ? item.blocks.length : 0} Blocks`;
-    else if (item.type === 'block') metaText = `${item.categories ? item.categories.length : 0} Categories`;
+    if (item.isAd) metaText = "Sponsored";
+    else if (item.type === 'semester') metaText = `${item.blocks ? item.blocks.length : 0} Blocks • ${item.totalFiles || 0} Files`;
+    else if (item.type === 'block') metaText = `${item.categories ? item.categories.length : 0} Categories • ${item.totalFiles || 0} Files`;
     else if (item.type === 'category') metaText = `${item.files ? item.files.length : 0} Files`;
     else if (item.type === 'file') metaText = "HTML File";
 
@@ -45,14 +45,32 @@ function buildCoverflow(startIndex) {
       `;
     }
 
+    const esc = (v) => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const typeWord = item.isAd ? 'SPONSORED' : String(item.type || '').toUpperCase();
     el.innerHTML = `
-      <div class="art">
-        ${artHtml}
-        ${item.isAd ? `<div class="klipy-ad-badge" style="position:absolute; top:8px; right:8px; background:#eab308; color:#000; font-size:9px; font-weight:800; padding:2px 6px; border-radius:4px; z-index:5;">SPONSORED</div>` : ''}
+      <div class="tape-box">
+      <div class="tape-face tape-back"></div>
+      <div class="tape-face tape-side tape-side-l"></div><div class="tape-face tape-side tape-side-r"></div>
+      <div class="tape-face tape-cap tape-cap-t"></div><div class="tape-face tape-cap tape-cap-b"></div>
+      <div class="art tape-case">
+        <div class="tape-shell">
+          <div class="tape-top">
+            <span class="tape-type">${esc(typeWord)}</span>
+            <span class="tape-top-meta">${esc(metaText)}</span>
+            <span class="tape-brand">MR. CAPSULES</span>
+          </div>
+          <div class="tape-window">
+            <div class="tape-print">${artHtml}</div>
+            <div class="tape-reel tape-reel-l"></div><div class="tape-reel tape-reel-r"></div>
+          </div>
+        </div>
+        <div class="tape-spine card-label">
+          <span class="tape-spine-brand">MR. CAPSULES</span>
+          <span class="tape-spine-meta a">${esc(metaText)}</span>
+          <span class="tape-spine-band"><span class="s">${esc(item.title)}</span></span>
+        </div>
       </div>
-      <div class="card-label">
-        <div class="s">${item.title}</div>
-        <div class="a">${metaText}</div>
+        ${item.isAd ? `<div class="klipy-ad-badge" style="position:absolute; top:8px; right:8px; background:#eab308; color:#000; font-size:9px; font-weight:800; padding:2px 6px; border-radius:4px; z-index:5;">SPONSORED</div>` : ''}
       </div>`;
     
     el.addEventListener('click', () => { 
@@ -77,10 +95,13 @@ function buildCoverflow(startIndex) {
     for (; built < end; built++) cards.push(makeCard(items[built], built));
     if (built < N) return yieldToMain().then(buildChunk);
     if (catalog.length > 0) {
-      go(initialCur);
+      cfGeom = null;
+      cur = initialCur;
+      lastActive = null;
+      introCoverflow();
+      info();
     } else {
-      document.getElementById('nowSong').textContent = "No Content Found";
-      document.getElementById('nowArtist').textContent = "Empty directory";
+      cf.innerHTML = '<div class="cf-empty">No content here yet</div>';
     }
   };
   buildChunk();
@@ -92,12 +113,10 @@ function updateBackButton() {
   const btnBack = document.getElementById('btnBack');
   const btnTopBack = document.getElementById('btnTopBack');
   if (navHistory.length > 0) {
-    btnBack.style.opacity = '1';
-    btnBack.style.pointerEvents = 'auto';
+    if (btnBack) { btnBack.style.opacity = '1'; btnBack.style.pointerEvents = 'auto'; }
     if (btnTopBack) btnTopBack.style.display = 'flex';
   } else {
-    btnBack.style.opacity = '0.2';
-    btnBack.style.pointerEvents = 'none';
+    if (btnBack) { btnBack.style.opacity = '0.2'; btnBack.style.pointerEvents = 'none'; }
     if (btnTopBack) btnTopBack.style.display = 'none';
   }
 }

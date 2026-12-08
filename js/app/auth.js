@@ -286,7 +286,7 @@ try {
       greetingText.textContent = msg;
 
       if (currentUsername === 'alchemist4real') {
-        btnForceReload.style.display = 'block';
+        btnForceReload.style.display = '';
       } else {
         btnForceReload.style.display = 'none';
       }
@@ -635,22 +635,30 @@ try {
       }
     });
 
+    // Icon keys in the settings card show their state instead of changing text.
+    function keyState(btn, state, ms = 2000) {
+      if (!btn) return;
+      btn.dataset.state = state;
+      btn.disabled = state === 'busy';
+      clearTimeout(btn._stateTimer);
+      if (state !== 'busy') btn._stateTimer = setTimeout(() => { delete btn.dataset.state; btn.disabled = false; }, ms);
+    }
+    window.keyState = keyState;
+
     btnSaveUsername.addEventListener('click', async () => {
       const val = authUsername.value.trim().toLowerCase();
       if (!val) return;
-      btnSaveUsername.textContent = '...';
+      keyState(btnSaveUsername, 'busy');
       const { error } = await supabase.auth.updateUser({
         data: { username: val }
       });
       if (!error) {
         currentUsername = val;
         updateGreeting();
-        btnSaveUsername.textContent = 'SAVED';
-        setTimeout(() => btnSaveUsername.textContent = 'SAVE', 2000);
+        keyState(btnSaveUsername, 'ok');
       } else {
-        btnSaveUsername.textContent = 'ERROR';
+        keyState(btnSaveUsername, 'err');
         console.error(error);
-        setTimeout(() => btnSaveUsername.textContent = 'SAVE', 2000);
       }
     });
 
@@ -660,16 +668,14 @@ try {
       btnUpdatePassword.addEventListener('click', async () => {
         const val = settingsNewPassword.value;
         if (!val) return;
-        btnUpdatePassword.textContent = '...';
+        keyState(btnUpdatePassword, 'busy');
         const { error } = await supabase.auth.updateUser({ password: val });
         if (!error) {
           settingsNewPassword.value = '';
-          btnUpdatePassword.textContent = 'UPDATED';
-          setTimeout(() => btnUpdatePassword.textContent = 'UPDATE', 2000);
+          keyState(btnUpdatePassword, 'ok');
         } else {
-          btnUpdatePassword.textContent = 'ERROR';
+          keyState(btnUpdatePassword, 'err');
           console.error(error);
-          setTimeout(() => btnUpdatePassword.textContent = 'UPDATE', 2000);
         }
       });
     }
@@ -858,11 +864,13 @@ try {
       if (btnContactWa) {
         let text = '';
         if (currentContactMode === 'request_access') {
-          text = 'halo, alchemist4real ganteng +99999 aura, pls buatin akun dong, semoga ujianya lancar terus ya ganteng';
+          text = email
+            ? `Hi, I'd like a Mr. Capsules account, please. My email: ${email}`
+            : `Hi, I'd like a Mr. Capsules account, please.`;
         } else {
-          text = email 
-            ? `Hello Administrator, I forgot the password for my MR-CAPSULES account (${email}). Please assist with resetting my password. Thank you.`
-            : `Hello Administrator, I forgot the password for my MR-CAPSULES account. Please assist with resetting my password. Thank you.`;
+          text = email
+            ? `Hi, I forgot my Mr. Capsules password. Please set a new one. My email: ${email}`
+            : `Hi, I forgot my Mr. Capsules password. Please set a new one.`;
         }
         btnContactWa.href = `https://wa.me/${ADMIN_WA_INTL}?text=${encodeURIComponent(text)}`;
       }
@@ -870,15 +878,15 @@ try {
         let subject = '';
         let body = '';
         if (currentContactMode === 'request_access') {
-          subject = `Permintaan Akun - MR-CAPSULES`;
+          subject = `Mr. Capsules account request`;
           body = email
-            ? `Halo alchemist4real,\n\nMohon bantu buatkan akun MR-CAPSULES.\nEmail: ${email}\n\nTerima kasih.`
-            : `Halo alchemist4real,\n\nMohon bantu buatkan akun MR-CAPSULES.\n\nTerima kasih.`;
+            ? `Hi,\n\nI'd like a Mr. Capsules account, please.\nMy email: ${email}\n\nThanks!`
+            : `Hi,\n\nI'd like a Mr. Capsules account, please.\n\nThanks!`;
         } else {
-          subject = `Password Reset Request - MR-CAPSULES`;
+          subject = `Mr. Capsules password reset`;
           body = email
-            ? `Hello Administrator,\n\nI forgot the password for my MR-CAPSULES account:\nEmail: ${email}\n\nPlease assist with resetting my password.\n\nThank you.`
-            : `Hello Administrator,\n\nI forgot the password for my MR-CAPSULES account.\nPlease assist with resetting my password.\n\nThank you.`;
+            ? `Hi,\n\nI forgot my Mr. Capsules password. Please set a new one.\nMy email: ${email}\n\nThanks!`
+            : `Hi,\n\nI forgot my Mr. Capsules password. Please set a new one.\n\nThanks!`;
         }
         btnContactEmail.href = `mailto:${ADMIN_EMAIL_ADDR}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
       }
@@ -896,15 +904,15 @@ try {
 
       const btnContactWaText = document.getElementById('btnContactWaText');
       if (mode === 'request_access') {
-        if (contactModalTitle) contactModalTitle.textContent = 'BUAT AKUN (HUBUNGI ALCHEMIST4REAL)';
-        if (contactModalSubtitle) contactModalSubtitle.textContent = `Registrasi publik dibatasi. Hubungi alchemist4real via WhatsApp (${ADMIN_WA_RAW}) untuk pembuatan akun baru.`;
-        if (btnContactWaText) btnContactWaText.textContent = 'HUBUNGI ALCHEMIST4REAL VIA WHATSAPP';
+        if (contactModalTitle) contactModalTitle.textContent = 'GET AN ACCOUNT';
+        if (contactModalSubtitle) contactModalSubtitle.textContent = 'Sign up is closed. Ask the admin to make an account for you.';
+        if (btnContactWaText) btnContactWaText.textContent = 'ASK ON WHATSAPP';
         if (autoResetSection) autoResetSection.style.display = 'none';
       } else {
-        if (contactModalTitle) contactModalTitle.textContent = 'ACCOUNT RECOVERY';
-        if (contactModalSubtitle) contactModalSubtitle.textContent = `Forgot your password? Contact the Administrator via WhatsApp (${ADMIN_WA_RAW}) or Email, or send an automated reset link to your email.`;
-        if (btnContactWaText) btnContactWaText.textContent = `CONTACT ADMIN (WA: ${ADMIN_WA_RAW})`;
-        if (autoResetSection) autoResetSection.style.display = 'block';
+        if (contactModalTitle) contactModalTitle.textContent = 'FORGOT PASSWORD';
+        if (contactModalSubtitle) contactModalSubtitle.textContent = 'Ask the admin to set a new password for you.';
+        if (btnContactWaText) btnContactWaText.textContent = 'ASK ON WHATSAPP';
+        if (autoResetSection) autoResetSection.style.display = '';
       }
 
       updateContactLinks();
@@ -1078,30 +1086,31 @@ try {
       settingsModal.classList.add('active');
     });
     
-    document.getElementById('btnSettingsClose').addEventListener('click', () => {
-      settingsModal.classList.remove('active');
+    const closeSettings = () => settingsModal.classList.remove('active');
+    document.getElementById('btnSettingsClose').addEventListener('click', closeSettings);
+    // click outside the card, or Escape, closes it too
+    settingsModal.addEventListener('click', (e) => { if (e.target === settingsModal) closeSettings(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && settingsModal.classList.contains('active')) closeSettings();
+    });
+    const btnLaunchTour = document.getElementById('btnLaunchTour');
+    if (btnLaunchTour) btnLaunchTour.addEventListener('click', () => {
+      closeSettings();
+      document.getElementById('interactionModeModal').classList.add('active');
     });
 
     const btnManualSync = document.getElementById('btnManualSyncCatalog');
     if (btnManualSync) {
       btnManualSync.addEventListener('click', async () => {
-        const origText = btnManualSync.innerHTML;
-        btnManualSync.disabled = true;
-        btnManualSync.innerHTML = '<span class="spin-inline" style="display:inline-block;width:12px;height:12px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:s 0.8s linear infinite;"></span> SYNCING...';
+        keyState(btnManualSync, 'busy');
         try {
           const fresh = await backgroundSync(true, true);
           const totalFiles = fresh?.files?.length || 0;
-          btnManualSync.innerHTML = `? SYNCED (${totalFiles})`;
-          setTimeout(() => {
-            btnManualSync.disabled = false;
-            btnManualSync.innerHTML = origText;
-          }, 2000);
+          btnManualSync.title = `Up to date: ${totalFiles} files`;
+          keyState(btnManualSync, 'ok');
         } catch(e) {
-          btnManualSync.innerHTML = 'SYNC FAILED';
-          setTimeout(() => {
-            btnManualSync.disabled = false;
-            btnManualSync.innerHTML = origText;
-          }, 2000);
+          btnManualSync.title = 'Sync failed. Try again.';
+          keyState(btnManualSync, 'err');
         }
       });
     }
@@ -1198,13 +1207,13 @@ try {
 
       btnForceReload.addEventListener('click', async () => {
         if (confirm("WARNING: This will reload MR CAPSULES on all active devices globally. Proceed?")) {
-          btnForceReload.textContent = "SENDING SGNL...";
+          keyState(btnForceReload, 'busy');
           await sessionRoom.send({
             type: 'broadcast',
             event: 'force_reload',
             payload: {}
           });
-          btnForceReload.textContent = "FORCE GLOBAL RELOAD";
+          keyState(btnForceReload, 'ok');
         }
       });
 

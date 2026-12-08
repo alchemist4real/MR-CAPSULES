@@ -58,7 +58,7 @@ function setupGuestRestrictions(session) {
       try { localStorage.setItem('mr_guest_expiry', expiry); } catch(e) {}
     }
     if (Date.now() > expiry) {
-      openGuestLimitModal('GUEST SESSION EXPIRED (15 MIN)', 'Your 15-minute guest preview session has ended. To continue reviewing modules and save your progress, please create a free student account.');
+      openGuestLimitModal('GUEST TIME IS UP', 'Guest visits last 15 minutes. Make a free account to keep going.');
       if (window.supabaseClient) window.supabaseClient.auth.signOut();
       return;
     }
@@ -68,7 +68,7 @@ function setupGuestRestrictions(session) {
         if (isCurrentUserGuest) {
           let exp = parseInt(localStorage.getItem('mr_guest_expiry') || '0', 10);
           if (exp && Date.now() > exp) {
-            openGuestLimitModal('GUEST SESSION EXPIRED (15 MIN)', 'Your 15-minute guest preview session has ended. To continue reviewing modules and save your progress, please create a free student account.');
+            openGuestLimitModal('GUEST TIME IS UP', 'Guest visits last 15 minutes. Make a free account to keep going.');
             if (window.supabaseClient) window.supabaseClient.auth.signOut();
           }
         }
