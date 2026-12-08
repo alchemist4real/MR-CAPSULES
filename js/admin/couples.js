@@ -65,7 +65,7 @@ window.updateCoupleSelectionPreview = function() {
         </div>
       `;
     } else {
-      p1Box.innerHTML = `<span style="color:var(--text-muted); font-size:11.5px;">Pilih user di atas</span>`;
+      p1Box.innerHTML = `<span style="color:var(--text-muted); font-size:11.5px;">Choose above</span>`;
     }
   }
 
@@ -85,7 +85,7 @@ window.updateCoupleSelectionPreview = function() {
         </div>
       `;
     } else {
-      p2Box.innerHTML = `<span style="color:var(--text-muted); font-size:11.5px;">Pilih user di atas</span>`;
+      p2Box.innerHTML = `<span style="color:var(--text-muted); font-size:11.5px;">Choose above</span>`;
     }
   }
 
@@ -111,13 +111,13 @@ window.swapCoupleRoles = async function(coupleId) {
     });
     const data = await res.json();
     if (res.ok && data.success) {
-      showToast('Peran Partner 1 & 2 berhasil ditukar.', 'success');
+      showToast('Partners swapped', 'success');
       await loadCouplePackageStatus();
       if (typeof window.loadContributions === 'function') {
         window.loadContributions();
       }
     } else {
-      showToast('Gagal menukar peran: ' + (data.error || 'Server error'), 'error');
+      showToast("Couldn't swap: " + (data.error || 'server error'), 'error');
     }
   } catch (err) {
     showToast('Network error: ' + err.message, 'error');
@@ -131,8 +131,8 @@ window.swapCouplePartners = function() {
 
 window.unlinkSpecificCouple = async function(coupleId, name) {
   const token = sessionToken || window.sessionToken;
-  const label = name ? `"${name}"` : 'ini';
-  const confirmed = await customConfirm(`Yakin ingin melepas (unlink) paket pasangan ${label}? Poin kontribusi akan kembali ke skor individu masing-masing tanpa ada data yang hilang.`);
+  const label = name ? `"${name}"` : 'this couple';
+  const confirmed = await customConfirm(`Unlink ${label}? Each person keeps their own points.`);
   if (!confirmed) return;
 
   try {
@@ -150,13 +150,13 @@ window.unlinkSpecificCouple = async function(coupleId, name) {
     });
     const data = await res.json();
     if (res.ok && data.success) {
-      showToast('Paket pasangan berhasil dilepas.', 'success');
+      showToast('Couple unlinked', 'success');
       await loadCouplePackageStatus();
       if (typeof window.loadContributions === 'function') {
         window.loadContributions();
       }
     } else {
-      showToast('Gagal melepas paket pasangan: ' + (data.error || 'Server error'), 'error');
+      showToast("Couldn't unlink: " + (data.error || 'server error'), 'error');
     }
   } catch (err) {
     showToast('Network error: ' + err.message, 'error');
@@ -222,7 +222,7 @@ async function loadCouplePackageStatus() {
           const isActive = !!pkg.has_active_access;
           const lastContribFormatted = pkg.last_contributed_at 
             ? new Date(pkg.last_contributed_at).toLocaleDateString('id-ID', { year: 'numeric', month: 'short', day: 'numeric' })
-            : 'Belum Ada';
+            : 'None yet';
           const pkgTitle = pkg.package_name || `${name1} & ${name2}`;
 
           return `
@@ -274,11 +274,11 @@ async function loadCouplePackageStatus() {
               <!-- Card Bottom Bar -->
               <div style="display:flex; justify-content:space-between; align-items:center; padding-top:10px; border-top:1px solid var(--border-light); font-size:11.5px; flex-wrap:wrap; gap:8px;">
                 <div style="color:var(--text-muted); font-size:11px;">
-                  <span>Aktivitas Terakhir: <strong>${lastContribFormatted}</strong></span>
+                  <span>Last points: <strong>${lastContribFormatted}</strong></span>
                 </div>
                 <div style="display:flex; gap:6px;">
-                  <button class="btn-unified" style="font-size:11px; padding:3px 8px;" onclick="window.swapCoupleRoles(${pkg.id})" title="Tukar posisi Partner 1 &amp; Partner 2">Swap Roles</button>
-                  <button class="btn-unified" style="font-size:11px; padding:3px 8px; color:var(--danger); border-color:color-mix(in srgb, var(--danger) 35%, transparent);" onclick="window.unlinkSpecificCouple(${pkg.id}, '${sanitize(pkgTitle)}')" title="Hapus paket pasangan ini">Unlink</button>
+                  <button class="btn-unified" style="font-size:11px; padding:3px 8px;" onclick="window.swapCoupleRoles(${pkg.id})" title="Swap partner 1 and 2">Swap</button>
+                  <button class="btn-unified" style="font-size:11px; padding:3px 8px; color:var(--danger); border-color:color-mix(in srgb, var(--danger) 35%, transparent);" onclick="window.unlinkSpecificCouple(${pkg.id}, '${sanitize(pkgTitle)}')" title="Unlink this couple">Unlink</button>
                 </div>
               </div>
             </div>
@@ -290,7 +290,7 @@ async function loadCouplePackageStatus() {
       if (namesEl) namesEl.textContent = `${packages.length} Active Couple${packages.length > 1 ? 's' : ''}`;
       if (statusEl) {
         statusEl.innerHTML = `<span style="font-weight:600; color:var(--text-main);">${packages.length} Pasangan Terdaftar</span><br>` +
-          `<span style="color:var(--c2); font-weight:600;">Sinergi Leaderboard Aktif</span>`;
+          `<span style="color:var(--c3); font-weight:600;">On the leaderboard together</span>`;
       }
     } else {
       if (activeContainer) {
@@ -300,10 +300,10 @@ async function loadCouplePackageStatus() {
       if (emptyContainer) emptyContainer.style.display = 'block';
 
       if (widget) widget.style.display = 'none';
-      if (namesEl) namesEl.textContent = 'Belum Dikonfigurasi';
+      if (namesEl) namesEl.textContent = 'Not set up';
       if (statusEl) {
-        statusEl.innerHTML = `<span id="coupleSidebarNames" style="font-weight:600; color:var(--text-muted);">Belum Dikonfigurasi</span><br>` +
-          `<span style="color:var(--text-muted);">Klik Configure untuk menghubungkan</span>`;
+        statusEl.innerHTML = `<span id="coupleSidebarNames" style="font-weight:600; color:var(--text-muted);">Not set up</span><br>` +
+          `<span style="color:var(--text-muted);">Press Configure to link two people</span>`;
       }
     }
 
@@ -339,8 +339,8 @@ window.openManageCoupleModal = async function() {
         return nameA.localeCompare(nameB);
       });
 
-    let opts1 = '<option value="">-- Pilih Partner 1 --</option>';
-    let opts2 = '<option value="">-- Pilih Partner 2 --</option>';
+    let opts1 = '<option value="">Choose partner 1</option>';
+    let opts2 = '<option value="">Choose partner 2</option>';
 
     users.forEach(u => {
       const email = u.email || '';
@@ -394,7 +394,7 @@ window.saveCouplePackage = async function() {
   }
 
   if (p1Email.toLowerCase() === p2Email.toLowerCase()) {
-    customAlert('Partner 1 dan Partner 2 tidak boleh orang yang sama!');
+    customAlert('Partner 1 and partner 2 must be different people.');
     return;
   }
 
@@ -416,7 +416,7 @@ window.saveCouplePackage = async function() {
 
       const data = await res.json();
       if (res.ok && data.success) {
-        showToast('Paket pasangan baru berhasil ditambahkan!', 'success');
+        showToast('Couple linked', 'success');
         if (pkgNameInput) pkgNameInput.value = '';
         if (p1Select) p1Select.value = '';
         if (p2Select) p2Select.value = '';
@@ -426,8 +426,8 @@ window.saveCouplePackage = async function() {
           window.loadContributions();
         }
       } else {
-        showToast('Gagal menambahkan pasangan: ' + (data.error || 'Server error'), 'error');
-        customAlert(data.error || 'Gagal menambahkan pasangan.');
+        showToast("Couldn't link: " + (data.error || 'server error'), 'error');
+        customAlert(data.error || "Couldn't link the couple.");
       }
     } catch (err) {
       showToast('Network error: ' + err.message, 'error');

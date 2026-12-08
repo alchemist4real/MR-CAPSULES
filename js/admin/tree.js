@@ -25,6 +25,7 @@
         if (!opts.silent) selectedFiles.clear();
         renderBrowser();
         updateBulkDeleteUI();
+        window.dispatchEvent(new CustomEvent('admin:tree', { detail: { tree: currentTree, mount: data.mount || mode, mountConfig: data.mountConfig || null } }));
         if (!opts.silent) statusText.textContent = `Repository loaded (${data.mount || mode}).`;
         const statusTag = document.getElementById('mountStatusTag');
         if (statusTag) {
@@ -187,7 +188,7 @@
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
           </div>
           <div style="font-size:14px; font-weight:700; color:var(--text-main); margin-bottom:4px;">Folder is Empty</div>
-          <div style="font-size:12px; margin-bottom:16px;">Folder ini kosong. Tarik file ke sini atau buat file/folder baru.</div>
+          <div style="font-size:12px; margin-bottom:16px;">This folder is empty. Drop files here, or make a new file or folder.</div>
           <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">
             <button class="btn-unified primary" id="btnEmptyUpload">Upload File</button>
             <button class="btn-unified" id="btnEmptyNewFile">New File</button>

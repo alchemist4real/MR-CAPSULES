@@ -152,6 +152,7 @@
           const existingTransient = (window.hybridLogs || []).filter(l => l.isLive);
           window.hybridLogs = uniqueLogs.concat(existingTransient);
           window.renderHybridLogs();
+          window.dispatchEvent(new CustomEvent('admin:logs'));
         }
       } catch(e) { console.error("Error formatting hybrid logs:", e); }
     };
@@ -336,7 +337,7 @@
     window.exportLogsCsv = function() {
       var logs = window.getFilteredLogs();
       if (!logs || logs.length === 0) {
-        showToast('Tidak ada log untuk diekspor', 'info');
+        showToast('No logs to export', 'info');
         return;
       }
 
@@ -345,7 +346,7 @@
 
       logs.forEach(function(l) {
         var iso = new Date(l.time).toISOString();
-        var wib = new Date(l.time).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'medium' });
+        var wib = new Date(l.time).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'medium' });
         var cat = l.category || 'general';
         var typ = l.action ? ('admin:' + l.action) : (l.type || '-');
         var usr = (l.user || '-').replace(/"/g, '""');
@@ -377,7 +378,7 @@
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      showToast(`${logs.length} baris log berhasil diekspor ke CSV`, 'success');
+      showToast(`Exported ${logs.length} rows to CSV`, 'success');
     };
 
     var safeNum = function(v) { var n = Number(v); return isFinite(n) ? n : 0; };
@@ -387,25 +388,8 @@
       
       var raw = (window.hybridLogs || []).slice().sort(function(a, b) { return b.time - a.time; });
       
-      // Update Dashboard Hub preview snippet
-      if (snippetEl) {
-        if (raw.length > 0) {
-          var first = raw[0];
-          var firstTimeStr = new Date(first.time).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
-          var eventLabel = first.type === 'cbt:exam_submitted' ? `CBT Ujian Selesai (${safeNum(first.payload?.score_pct)}%)` :
-                           (first.type === 'cbt:exam_started' ? 'Memulai CBT Ujian' :
-                           (first.type === 'module:view' ? `Membaca Modul ${sanitize(first.payload?.title || '')}` :
-                           (first.type === 'admin_action' ? `Admin Aksi: ${sanitize(first.action || '')}` :
-                           (first.type === 'signup' ? 'Registered' :
-                           (first.type === 'guest_signup' ? 'Guest Joined' :
-                           (first.type === 'login' ? 'Logged In' :
-                           (first.type === 'online' ? 'Online' :
-                           (first.type === 'device_seen' ? 'Device Active' : sanitize(first.type)))))))));
-          snippetEl.innerHTML = `<span style="color:var(--c4); font-weight:700;">${sanitize(first.user)}:</span> ${eventLabel} <span style="color:var(--text-muted); font-size:11px;">(${firstTimeStr})</span>`;
-        } else {
-          snippetEl.textContent = 'Belum ada aktivitas tercatat.';
-        }
-      }
+      // the Overview card shows the newest few, drawn by overview.js
+      if (snippetEl && window.renderOverviewActivity) window.renderOverviewActivity();
 
       if (!logList) return;
       logList.innerHTML = '';
@@ -415,113 +399,36 @@
       var filtered = window.getFilteredLogs();
 
       if (filtered.length === 0) {
-        logList.innerHTML = '<div style="padding:48px 24px; color:var(--text-muted); text-align:center; font-family:var(--font-primary); font-size:13.5px;">TIDAK ADA LOG SESUAI FILTER/PENCARIAN</div>';
+        logList.innerHTML = '<div class="adm-empty">NOTHING MATCHES THIS FILTER</div>';
         return;
       }
 
       var logFrag = document.createDocumentFragment();
       var renderLogRow = function(log) {
         var item = document.createElement('div');
-        item.style.cssText = 'padding:14px 20px; border-bottom:1px solid var(--border-light); display:flex; justify-content:space-between; align-items:flex-start; gap:16px; transition:background 0.2s ease;';
-        item.onmouseenter = function() { item.style.background = 'rgba(255,255,255,0.02)'; };
-        item.onmouseleave = function() { item.style.background = ''; };
-
-        var timeStr = new Date(log.time).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }) + ' WIB';
-
-        var badgeHtml = '';
-        var mainTitle = '';
-        var metaHtml = '';
-
-        // Rich Event Rendering
-        if (log.type === 'cbt:exam_submitted') {
-          var p = log.payload || {};
-          var pct = safeNum(p.score_pct);
-          var isPassed = pct >= 75;
-          var badgeBg = isPassed ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)';
-          var badgeCol = isPassed ? '#22c55e' : 'var(--danger)';
-          badgeHtml = `<span class="badge" style="background:${badgeBg}; color:${badgeCol}; border:1px solid ${badgeCol}; font-size:10px; font-weight:700;">CBT SELESAI (${pct}%)</span>`;
-          mainTitle = `<span style="font-weight:700; color:var(--text-main); font-size:14px;">${sanitize(log.user)}</span> <span style="font-size:13px; color:var(--text-muted);">menyelesaikan ujian <b>${sanitize(p.module_id || 'Modul CBT')}</b></span>`;
-          var incText = (p.incorrect_questions && p.incorrect_questions.length > 0) ? `<span style="color:var(--danger); margin-left:8px;">Salah No: ${sanitize(p.incorrect_questions.slice(0, 10).map(safeNum).join(', '))}${p.incorrect_questions.length > 10 ? '...' : ''}</span>` : '';
-          metaHtml = `<div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">Skor: <b>${safeNum(p.score)}/${safeNum(p.total_questions)}</b> (${pct}%) &bull; Durasi: ${Math.round(safeNum(p.duration_seconds)/60)} menit ${incText}</div>`;
-        } else if (log.type === 'cbt:exam_started') {
-          var p = log.payload || {};
-          badgeHtml = '<span class="badge" style="background:rgba(6,182,212,0.15); color:var(--c3); border:1px solid rgba(6,182,212,0.3); font-size:10px;">CBT STARTED</span>';
-          mainTitle = `<span style="font-weight:700; color:var(--text-main); font-size:14px;">${sanitize(log.user)}</span> <span style="font-size:13px; color:var(--text-muted);">memulai ujian CBT: <b>${sanitize(p.module_id || 'Modul')}</b> (${safeNum(p.total_questions)} soal)</span>`;
-          metaHtml = log.email ? `<div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">${sanitize(log.email)}</div>` : '';
-        } else if (log.type === 'module:view') {
-          var p = log.payload || {};
-          badgeHtml = '<span class="badge" style="background:rgba(168,85,247,0.15); color:#c084fc; border:1px solid rgba(168,85,247,0.3); font-size:10px;">MODULE OPEN</span>';
-          mainTitle = `<span style="font-weight:700; color:var(--text-main); font-size:14px;">${sanitize(log.user)}</span> <span style="font-size:13px; color:var(--text-muted);">membaca modul <b>${sanitize(p.title || p.path || '')}</b></span>`;
-          metaHtml = log.email ? `<div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">${sanitize(log.email)}</div>` : '';
-        } else if (log.type === 'module:dwell') {
-          var p = log.payload || {};
-          badgeHtml = '<span class="badge" style="background:rgba(20,184,166,0.15); color:#2dd4bf; border:1px solid rgba(20,184,166,0.3); font-size:10px;">STUDY DWELL</span>';
-          mainTitle = `<span style="font-weight:700; color:var(--text-main); font-size:14px;">${sanitize(log.user)}</span> <span style="font-size:13px; color:var(--text-muted);">aktif belajar modul (${safeNum(p.active_minutes) || 1} menit)</span>`;
-          metaHtml = `<div style="font-size:12px; color:var(--text-muted); margin-top:2px;">Path: ${sanitize(p.path || '')}</div>`;
-        } else if (log.type === 'admin_action') {
-          badgeHtml = '<span class="badge" style="background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.3); font-size:10px; font-weight:700;">ADMIN AUDIT</span>';
-          mainTitle = `<span style="font-weight:700; color:#f59e0b; font-size:14px;">${sanitize(log.user)}</span> <span style="font-size:13px; color:var(--text-main);">menjalankan aksi <b>${sanitize(log.action || '')}</b></span>`;
-          var detailsStr = log.details ? JSON.stringify(log.details) : '';
-          metaHtml = detailsStr ? `<div style="font-size:11.5px; color:var(--text-muted); font-family:var(--font-mono); margin-top:2px; word-break:break-all;">${sanitize(detailsStr.slice(0, 160))}</div>` : '';
-        } else if (log.severity === 'security' || log.type.startsWith('sec:')) {
-          badgeHtml = '<span class="badge" style="background:rgba(239,68,68,0.2); color:var(--danger); border:1px solid var(--danger); font-size:10px; font-weight:700;">SECURITY ALERT</span>';
-          mainTitle = `<span style="font-weight:700; color:var(--danger); font-size:14px;">${sanitize(log.user)}</span> <span style="font-size:13px; color:var(--danger);">Peringatan Keamanan (${sanitize(log.type)})</span>`;
-          metaHtml = log.email ? `<div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">${sanitize(log.email)}</div>` : '';
-        } else if (log.type === 'search:query') {
-          var p = log.payload || {};
-          badgeHtml = '<span class="badge" style="background:rgba(234,179,8,0.15); color:#eab308; border:1px solid rgba(234,179,8,0.3); font-size:10px;">PENCARIAN</span>';
-          mainTitle = `<span style="font-weight:700; color:var(--text-main); font-size:14px;">${sanitize(log.user)}</span> <span style="font-size:13px; color:var(--text-muted);">mencari: <b>"${sanitize(p.query || '')}"</b> (${safeNum(p.results_count)} hasil)</span>`;
-          metaHtml = log.email ? `<div style="font-size:12px; color:var(--text-muted); margin-top:2px;">${sanitize(log.email)}</div>` : '';
-        } else if (log.type === 'auth:logout') {
-          badgeHtml = '<span class="badge" style="background:rgba(148,163,184,0.15); color:#94a3b8; border:1px solid rgba(148,163,184,0.3); font-size:10px;">LOGOUT</span>';
-          mainTitle = `<span style="font-weight:700; color:var(--text-main); font-size:14px;">${sanitize(log.user)}</span> <span style="font-size:13px; color:var(--text-muted);">keluar dari sesi</span>`;
-          metaHtml = log.email ? `<div style="font-size:12px; color:var(--text-muted); margin-top:2px;">${sanitize(log.email)}</div>` : '';
-        } else if (log.type === 'signup') {
-          badgeHtml = '<span class="badge" style="background:rgba(6,182,212,0.15); color:var(--c3); border:1px solid rgba(6,182,212,0.3); font-size:10px;">NEW ACCOUNT</span>';
-          mainTitle = `<span style="font-weight:700; color:var(--text-main); font-size:14px;">${sanitize(log.user)}</span> <span style="font-size:13px; color:var(--text-muted);">mendaftar akun baru</span>`;
-          metaHtml = log.email ? `<div style="font-size:12.5px; color:var(--text-muted); margin-top:2px; word-break:break-all;">${sanitize(log.email)}</div>` : '';
-        } else if (log.type === 'guest_signup') {
-          badgeHtml = '<span class="badge" style="background:rgba(230,126,34,0.15); color:#e67e22; border:1px dashed #e67e22; font-size:10px;">GUEST JOINED</span>';
-          mainTitle = `<span style="font-weight:700; color:#e67e22; font-size:14px;">${sanitize(log.user)}</span> <span style="font-size:13px; color:var(--text-muted);">membuat sesi guest</span>`;
-          metaHtml = log.email ? `<div style="font-size:12.5px; color:var(--text-muted); margin-top:2px; word-break:break-all;">${sanitize(log.email)}</div>` : '';
-        } else if (log.type === 'login') {
-          badgeHtml = `<span class="badge" style="background:rgba(14,165,233,0.15); color:var(--c4); border:1px solid rgba(14,165,233,0.3); font-size:10px;">USER LOGIN</span>`;
-          mainTitle = `<span style="font-weight:700; color:var(--text-main); font-size:14px;">${sanitize(log.user)}</span> ${log.isGuest ? '<span class="badge badge-guest" style="font-size:9px;">GUEST</span>' : ''}`;
-          metaHtml = (log.email ? `<div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">${sanitize(log.email)}</div>` : '') +
-                     (log.devStr ? `<div style="font-size:11.5px; color:var(--text-muted); opacity:0.85; margin-top:2px;">${sanitize(log.devStr)}</div>` : '');
-        } else if (log.type === 'online') {
-          var countBadge = (log.count > 1) ? `<span style="font-size:10px; font-weight:700; background:rgba(34,197,94,0.18); color:#22c55e; padding:1px 6px; border-radius:10px; border:1px solid rgba(34,197,94,0.3); margin-left:6px;">${Number(log.count) || 0}x Online</span>` : '';
-          badgeHtml = `<span class="badge" style="background:rgba(34,197,94,0.15); color:#22c55e; border:1px solid rgba(34,197,94,0.3); font-size:10px;">LIVE ONLINE 🟢</span>${countBadge}`;
-          mainTitle = `<span style="font-weight:700; color:var(--text-main); font-size:14px;">${sanitize(log.user)}</span> <span style="font-size:13px; color:var(--text-muted);">sedang aktif</span>`;
-          metaHtml = (log.email ? `<div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">${sanitize(log.email)}</div>` : '') +
-                     (log.count > 1 ? `<div style="font-size:11px; color:var(--text-muted); opacity:0.85; margin-top:2px;">Terdeteksi aktif berulang kali hari ini</div>` : '');
-        } else if (log.type === 'offline') {
-          badgeHtml = `<span class="badge" style="background:rgba(239,68,68,0.15); color:var(--danger); border:1px solid rgba(239,68,68,0.3); font-size:10px;">DISCONNECTED</span>`;
-          mainTitle = `<span style="font-weight:700; color:var(--danger); font-size:14px;">${sanitize(log.user)}</span> <span style="font-size:13px; color:var(--text-muted);">koneksi terputus</span>`;
-          metaHtml = log.email ? `<div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">${sanitize(log.email)}</div>` : '';
-        } else if (log.type === 'device_seen') {
-          badgeHtml = `<span class="badge" style="background:rgba(168,85,247,0.15); color:#a855f7; border:1px solid rgba(168,85,247,0.3); font-size:10px;">DEVICE ACTIVE</span>`;
-          mainTitle = `<span style="font-weight:700; color:var(--text-main); font-size:14px;">${sanitize(log.user)}</span>`;
-          metaHtml = (log.email ? `<div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">${sanitize(log.email)}</div>` : '') +
-                     (log.devStr ? `<div style="font-size:11.5px; color:var(--text-muted); opacity:0.85; margin-top:2px;">${sanitize(log.devStr)}</div>` : '');
-        } else {
-          badgeHtml = `<span class="badge" style="font-size:10px;">${sanitize(log.type.toUpperCase())}</span>`;
-          mainTitle = `<span style="font-weight:700; font-size:14px;">${sanitize(log.user)}</span>`;
-          metaHtml = log.email ? `<div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">${sanitize(log.email)}</div>` : '';
+        item.className = 'adm-log-row';
+        var d = window.describeLog ? window.describeLog(log) : { label: String(log.type || '').toUpperCase(), text: '', tone: 'line' };
+        var p = log.payload || {};
+        var meta = [];
+        if (log.email) meta.push(sanitize(log.email));
+        if (log.devStr) meta.push(sanitize(log.devStr));
+        if (log.type === 'cbt:exam_submitted' && p.incorrect_questions && p.incorrect_questions.length) {
+          meta.push('Wrong: ' + sanitize(p.incorrect_questions.slice(0, 10).map(safeNum).join(', ')) + (p.incorrect_questions.length > 10 ? '…' : ''));
         }
-
-        item.innerHTML = `
-          <div style="flex:1; min-width:0;">
-            <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px; flex-wrap:wrap;">
-              ${badgeHtml}
-            </div>
-            <div>${mainTitle}</div>
-            ${metaHtml}
-          </div>
-          <div style="font-size:12px; font-weight:600; color:var(--text-muted); font-family:var(--font-mono); white-space:nowrap; text-align:right;">
-            ${timeStr}
-          </div>
-        `;
+        if (log.type === 'cbt:exam_submitted') meta.push(Math.round(safeNum(p.duration_seconds) / 60) + ' min');
+        if (log.type === 'module:dwell' && p.path) meta.push(sanitize(p.path));
+        if (log.type === 'admin_action' && log.details) meta.push(sanitize(JSON.stringify(log.details).slice(0, 160)));
+        if (log.type === 'online' && log.count > 1) meta.push((Number(log.count) || 0) + '× today');
+        var when = new Date(log.time);
+        item.innerHTML =
+          '<span class="adm-pill adm-pill-' + d.tone + '">' + sanitize(d.label) + '</span>' +
+          '<div class="adm-log-main">' +
+            '<div><b>' + sanitize(log.user || 'Someone') + '</b> ' + sanitize(d.text) +
+              (log.isGuest && log.type === 'login' ? ' <span class="adm-pill adm-pill-line">GUEST</span>' : '') + '</div>' +
+            (meta.length ? '<div class="adm-log-meta">' + meta.join(' · ') + '</div>' : '') +
+          '</div>' +
+          '<time class="adm-feed-time" datetime="' + when.toISOString() + '" title="' + when.toLocaleString('en-GB') + '">' +
+            sanitize(window.timeAgo ? window.timeAgo(log.time) : when.toLocaleString('en-GB')) + '</time>';
         logFrag.appendChild(item);
       };
 
@@ -551,10 +458,10 @@
       const statsEl = document.getElementById('userTimelineStats');
       const listEl = document.getElementById('userTimelineList');
 
-      if (titleEl) titleEl.textContent = `USER 360° TIMELINE // ${(userName || userEmail || 'USER').toUpperCase()}`;
-      if (subEl) subEl.textContent = `Mengambil rekam jejak untuk ${userEmail || userId}...`;
+      if (titleEl) titleEl.textContent = (userName || userEmail || 'USER').toUpperCase();
+      if (subEl) subEl.textContent = userEmail || userId || '';
       if (statsEl) statsEl.textContent = '';
-      if (listEl) listEl.innerHTML = '<div style="padding:48px 24px; text-align:center; color:var(--text-muted);">Memuat aktivitas telemetri...</div>';
+      if (listEl) listEl.innerHTML = '<div class="adm-empty">LOADING…</div>';
 
       try {
         const sessionRes = await supabaseClient.auth.getSession();
@@ -624,76 +531,35 @@
         combinedStream.sort((a, b) => b.time - a.time);
 
         const avgScore = totalExams > 0 ? Math.round(totalScoreSum / totalExams) : 0;
-        if (subEl) subEl.textContent = `Akun: ${userEmail} &bull; ID: ${(userId || '').slice(0, 8)}...`;
+        if (subEl) subEl.textContent = `${userEmail || ''} · ID ${(userId || '').slice(0, 8)}`;
         if (statsEl) {
-          statsEl.innerHTML = `<span style="background:rgba(6,182,212,0.15); color:var(--c3); padding:2px 8px; border-radius:10px; font-weight:700;">Ujian CBT: ${totalExams}x (Avg ${avgScore}%)</span> &bull; <span style="background:rgba(20,184,166,0.15); color:#2dd4bf; padding:2px 8px; border-radius:10px; font-weight:700;">Belajar: ${dwellMinutes} Menit</span>`;
+          statsEl.innerHTML = `<span class="adm-pill adm-pill-solid">CBT ${totalExams}× · AVG ${avgScore}%</span> <span class="adm-pill adm-pill-soft">STUDIED ${dwellMinutes} MIN</span>`;
         }
 
         if (combinedStream.length === 0) {
-          listEl.innerHTML = '<div style="padding:48px 24px; text-align:center; color:var(--text-muted);">Belum ada rekam jejak telemetri tercatat untuk user ini.</div>';
+          listEl.innerHTML = '<div class="adm-empty">NO ACTIVITY FOR THIS PERSON YET</div>';
           return;
         }
 
-        listEl.innerHTML = '';
-        combinedStream.forEach(ev => {
-          const row = document.createElement('div');
-          row.style.cssText = 'padding:14px 20px; border-bottom:1px solid var(--border-light); display:flex; justify-content:space-between; align-items:flex-start; gap:16px;';
-          const timeStr = new Date(ev.created_at).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }) + ' WIB';
-          
-          let badge = '';
-          let text = '';
-          let sub = '';
-
-          if (ev.event_type === 'cbt:exam_submitted') {
-            const p = ev.payload || {};
-            const pct = Number(p.score_pct) || 0;
-            badge = `<span class="badge" style="background:${pct >= 75 ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)'}; color:${pct >= 75 ? '#22c55e' : 'var(--danger)'}; border:1px solid ${pct >= 75 ? '#22c55e' : 'var(--danger)'}; font-size:10px;">CBT SELESAI (${pct}%)</span>`;
-            text = `Menyelesaikan modul <b>${sanitize(p.module_id || 'CBT')}</b> - Skor: ${Number(p.score) || 0}/${Number(p.total_questions) || 0}`;
-            sub = `Durasi pengerjaan: ${Math.round((Number(p.duration_seconds) || 0)/60)} menit &bull; Geo: ${sanitize(ev.geo_city || 'Indonesia')}`;
-          } else if (ev.event_type === 'auth:signup') {
-            badge = '<span class="badge" style="background:rgba(6,182,212,0.15); color:var(--c3); border:1px solid rgba(6,182,212,0.3); font-size:10px;">REGISTRASI AKUN</span>';
-            text = `Akun berhasil didaftarkan ${ev.payload?.isGuest ? '(Mode Guest)' : '(Mahasiswa)'}`;
-            sub = 'Pendaftaran pengguna baru';
-          } else if (ev.event_type === 'auth:login') {
-            badge = '<span class="badge" style="background:rgba(14,165,233,0.15); color:var(--c4); border:1px solid rgba(14,165,233,0.3); font-size:10px;">LOGIN</span>';
-            text = 'Login sesi ke aplikasi';
-            sub = 'Otentikasi berhasil';
-          } else if (ev.event_type === 'auth:device_seen') {
-            const p = ev.payload || {};
-            badge = '<span class="badge" style="background:rgba(168,85,247,0.15); color:#a855f7; border:1px solid rgba(168,85,247,0.3); font-size:10px;">PERANGKAT AKTIF</span>';
-            text = `Perangkat: ${sanitize(p.device_name || 'Browser')}`;
-            sub = `Lokasi: ${sanitize(p.city ? p.city + ', ' : '')}${sanitize(p.country || 'Indonesia')} ${p.ip_hash ? '#' + sanitize(String(p.ip_hash).slice(0, 8)) : ''}`;
-          } else if (ev.event_type === 'cbt:exam_started') {
-            badge = '<span class="badge" style="background:rgba(6,182,212,0.15); color:var(--c3); border:1px solid rgba(6,182,212,0.3); font-size:10px;">CBT START</span>';
-            text = `Memulai pengerjaan modul <b>${sanitize(ev.payload?.module_id || 'Modul')}</b>`;
-            sub = `Jumlah soal: ${Number(ev.payload?.total_questions) || 0} butir`;
-          } else if (ev.event_type === 'module:view') {
-            badge = '<span class="badge" style="background:rgba(168,85,247,0.15); color:#c084fc; border:1px solid rgba(168,85,247,0.3); font-size:10px;">BACA MODUL</span>';
-            text = `Membuka modul <b>${sanitize(ev.payload?.title || ev.payload?.path || '')}</b>`;
-            sub = `Lokasi: ${sanitize(ev.payload?.path || '')}`;
-          } else if (ev.event_type === 'module:dwell') {
-            badge = '<span class="badge" style="background:rgba(20,184,166,0.15); color:#2dd4bf; border:1px solid rgba(20,184,166,0.3); font-size:10px;">DWELL TIME</span>';
-            text = `Durasi belajar aktif: <b>${Number(ev.payload?.active_minutes) || 1} menit</b>`;
-            sub = `Modul: ${sanitize(ev.payload?.path || '')}`;
-          } else {
-            badge = `<span class="badge" style="font-size:10px;">${sanitize(ev.event_type.toUpperCase())}</span>`;
-            text = `Aktivitas: ${sanitize(ev.event_type)}`;
-            sub = ev.payload ? sanitize(JSON.stringify(ev.payload).slice(0, 300)) : '';
-          }
-
-          row.innerHTML = `
-            <div style="flex:1; min-width:0;">
-              <div style="margin-bottom:4px;">${badge}</div>
-              <div style="font-size:13.5px; color:var(--text-main);">${text}</div>
-              <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">${sub}</div>
-            </div>
-            <div style="font-size:11.5px; color:var(--text-muted); font-family:var(--font-mono); white-space:nowrap;">${timeStr}</div>
-          `;
-          listEl.appendChild(row);
-        });
+        // Same row as the activity list: timeline events map onto the shared event names.
+        const TYPE_MAP = { 'auth:signup': 'signup', 'auth:login': 'login', 'auth:device_seen': 'device_seen' };
+        listEl.innerHTML = combinedStream.map(ev => {
+          const p = ev.payload || {};
+          const log = { type: TYPE_MAP[ev.event_type] || ev.event_type, payload: p, user: userName || (userEmail || '').split('@')[0], time: ev.time || new Date(ev.created_at).getTime(),
+            devStr: ev.event_type === 'auth:device_seen' ? [p.device_name, [p.city, p.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ') : '' };
+          const d = window.describeLog(log);
+          const meta = [];
+          if (ev.event_type === 'cbt:exam_submitted') meta.push(Math.round((Number(p.duration_seconds) || 0) / 60) + ' min');
+          if (ev.event_type === 'module:view' || ev.event_type === 'module:dwell') meta.push(sanitize(p.path || ''));
+          if (ev.event_type === 'cbt:exam_started') meta.push((Number(p.total_questions) || 0) + ' questions');
+          const when = new Date(log.time);
+          return '<div class="adm-log-row"><span class="adm-pill adm-pill-' + d.tone + '">' + sanitize(d.label) + '</span>' +
+            '<div class="adm-log-main"><div>' + sanitize(d.text) + '</div>' + (meta.filter(Boolean).length ? '<div class="adm-log-meta">' + meta.filter(Boolean).join(' · ') + '</div>' : '') + '</div>' +
+            '<time class="adm-feed-time" title="' + when.toLocaleString('en-GB') + '">' + sanitize(window.timeAgo(log.time)) + '</time></div>';
+        }).join('');
 
       } catch(err) {
-        if (listEl) listEl.innerHTML = `<div style="padding:48px 24px; text-align:center; color:var(--danger);">Gagal memuat timeline: ${sanitize(err.message)}</div>`;
+        if (listEl) listEl.innerHTML = `<div class="adm-empty adm-empty-alert">COULDN'T LOAD: ${sanitize(err.message)}</div>`;
       }
     };
 
