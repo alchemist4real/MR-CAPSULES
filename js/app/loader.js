@@ -91,13 +91,20 @@
       // shown from first paint (app.html): hide once the coverflow has cards,
       // or after a fallback so it can never block the page
       hideTimer = setTimeout(hide, 9000);
+      // The loader stays until BOTH are true: the session is confirmed (auth.js sends
+      // 'mx:session') and the coverflow has cards. Showing the page before the session is
+      // known would flash a screen that a redirect or an onboarding step then replaces.
       const cf = document.getElementById('cf');
+      let cards = !cf, session = !!window.__mxSession;
+      const maybeHide = () => { if (cards && session) requestAnimationFrame(() => setTimeout(hide, 120)); };
+      window.addEventListener('mx:session', () => { session = true; maybeHide(); }, { once: true });
       if (cf) {
-        const done = () => { if (cf.children.length) { obs.disconnect(); requestAnimationFrame(() => setTimeout(hide, 120)); } };
+        const done = () => { if (cf.children.length) { obs.disconnect(); cards = true; maybeHide(); } };
         const obs = new MutationObserver(done);
         obs.observe(cf, { childList: true });
         done();
       }
+      maybeHide();
     }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

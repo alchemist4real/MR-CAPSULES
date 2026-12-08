@@ -700,27 +700,33 @@ html.perf-lite .mini-thumb img{ animation:none; }
      Eight half-key columns: a key spans two, row 1 starts one column in.
      K = the biggest key that fits 4 across: 62–64 px on 320–430 px phones.
      Plate = 2K + gap + well 2·4 + plate 2·12 → 2·64 + 6 + 8 + 24 = 166 px. */
+  /* Two rows of three keys, the LCD beside them as tall as both rows:
+       [      ]  prev · PLAY · next
+       [ LCD  ]  list · docs · settings
+     The LCD is square (2K + gap), so the plate is 5K + 4 gaps wide.
+     K = the biggest key that fits: 60–62 px on 375–430 px phones. */
   .player-bar{
     --g: 6px;
-    --key: clamp(52px, calc((100vw - 20px - 24px - 8px - 3 * var(--g)) / 4), 64px);
+    --key: clamp(46px, calc((100vw - 20px - 24px - 8px - 4 * var(--g)) / 5), 62px);
     padding:12px; border-radius:22px;
   }
   .dock-well{
     display:grid;
-    grid-template-columns: repeat(8, calc((var(--key) - var(--g)) / 2));
+    grid-template-columns: calc(2 * var(--key) + var(--g)) repeat(3, var(--key));
     grid-auto-rows: var(--key);
     column-gap: var(--g); row-gap: var(--g);
     padding:4px; border-radius:12px;
   }
   .dock-well > div{ display:contents; }
-  .dock-well .btn, .dock-well .mini-thumb{ width:auto; min-width:0; }
-  #btnPrev      { grid-area: 1 / 2 / 2 / 4; }
-  #btnPlay      { grid-area: 1 / 4 / 2 / 6; }
-  #btnNext      { grid-area: 1 / 6 / 2 / 8; }
-  #mThumb       { grid-area: 2 / 1 / 3 / 3; }
-  #btnToggleMode{ grid-area: 2 / 3 / 3 / 5; }
-  #btnDockDocs  { grid-area: 2 / 5 / 3 / 7; }
-  #btnSettings  { grid-area: 2 / 7 / 3 / 9; }
+  .dock-well .btn{ width:auto; min-width:0; }
+  #mThumb       { grid-area: 1 / 1 / 3 / 2; }
+  #btnPrev      { grid-area: 1 / 2 / 2 / 3; }
+  #btnPlay      { grid-area: 1 / 3 / 2 / 4; }
+  #btnNext      { grid-area: 1 / 4 / 2 / 5; }
+  #btnToggleMode{ grid-area: 2 / 2 / 3 / 3; }
+  #btnDockDocs  { grid-area: 2 / 3 / 3 / 4; }
+  #btnSettings  { grid-area: 2 / 4 / 3 / 5; }
+
 
   /* dock 166 px (+8 px plate edge), its edge clears the credit line;
      the coverflow stops 12 px above the dock */
@@ -1774,3 +1780,98 @@ body .mx-card select.auth-input { text-overflow: ellipsis; }
 
 /* text links that sit under the pills get a pill hover too */
 .mx-link, body.landing-page .lp-link-btn.btn-text { border-radius: 999px; }
+
+
+/* ══ DOCK CRT ══
+   A display set into the keypad, not a key: a small old TV in the keycaps'
+   plastic with a bulging glass tube that shows the selected cover. The glass
+   reads as convex from its shading alone: curved tube corners, edges falling
+   off into shadow, scanlines, and a soft highlight on the bulge. On phones it
+   spans both key rows, and the title and the position glow on the glass like a
+   TV's on-screen readout. Desktop keeps it one key wide so the row stays 2·3·2. */
+.dock-crt{
+  --crt-inset: 9% 10% 24% 10%;            /* where the tube sits in the cabinet: top right bottom left */
+  --crt-round: 26% / 22%;                 /* tube corners: rounder across than down */
+  position:relative; box-sizing:border-box; flex:none;
+  width:var(--key); height:var(--key);
+  border-radius:9px;
+  background: linear-gradient(var(--cap-top), var(--cap-skirt));
+  box-shadow:
+    inset 0 -5px 0 var(--cap-lip),
+    inset 0 0 0 1px color-mix(in srgb, var(--c3) 20%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--c1) 50%, #fff);
+  cursor:default; user-select:none; -webkit-user-select:none;
+}
+/* the bezel the tube is set into (drawn behind it, so the tube itself can be masked) */
+.dock-crt::before{
+  content:""; position:absolute; inset:var(--crt-inset); border-radius:var(--crt-round);
+  box-shadow:
+    0 0 0 2px var(--c4),
+    0 2px 0 2px color-mix(in srgb, var(--c1) 55%, #fff);
+}
+/* the tube: dark glass with faint snow, for a cover that has not loaded or does not exist */
+.crt-screen{
+  position:absolute; inset:var(--crt-inset); overflow:hidden; border-radius:var(--crt-round);
+  /* Safari does not clip a filtered or animated picture to border-radius; a rounded clip-path it does */
+  -webkit-clip-path:inset(0 round var(--crt-round)); clip-path:inset(0 round var(--crt-round));
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .86 0 0 0 0 .96 0 0 0 0 .64 1 0 0 0 -.45'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--c3) 75%, var(--c4)), color-mix(in srgb, var(--c4) 70%, #000) 80%);
+}
+/* the picture overscans a little, as on a real set */
+.crt-screen img{
+  position:absolute; left:-4%; top:-4%; width:108%; height:108%;
+  object-fit:cover; filter:saturate(1.25) contrast(1.08);
+}
+/* scanlines */
+.crt-screen::before{
+  content:""; position:absolute; inset:0; z-index:2; pointer-events:none;
+  background:repeating-linear-gradient(0deg, rgb(0 0 0 / .26) 0 1px, transparent 1px 3px);
+}
+/* the convex glass: a highlight on the bulge, edges falling off into shadow */
+.crt-screen::after{
+  content:""; position:absolute; inset:0; z-index:3; pointer-events:none; border-radius:inherit;
+  background:
+    radial-gradient(46% 28% at 30% 13%, rgb(255 255 255 / .34), rgb(255 255 255 / .08) 60%, transparent 85%),
+    radial-gradient(transparent 56%, color-mix(in srgb, var(--c4) 28%, transparent) 82%, color-mix(in srgb, var(--c4) 62%, transparent));
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / .22),                        /* the glass edge, so the picture never merges into the bezel */
+    inset 0 0 8px color-mix(in srgb, var(--c4) 55%, transparent),
+    inset 0 2px 3px rgb(255 255 255 / .3);
+}
+/* on-screen readout, phones only */
+.crt-osd, .crt-ch{ display:none; }
+.crt-osd b, .crt-osd small{
+  max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-transform:uppercase;
+}
+/* phones: the TV spans both key rows; a lower chin with a speaker grille and a power light,
+   and the title and position glowing on the glass. Placed after the base rules so it wins. */
+@media (max-width:600px){
+  .dock-crt{ --crt-inset: 8% 9% 21% 9%; width:auto; height:auto; border-radius:12px; }
+  .dock-crt::after{
+    content:""; position:absolute; left:13%; right:13%; bottom:calc(5px + 5%); height:6px; pointer-events:none;
+    background:
+      radial-gradient(circle at calc(100% - 3px) 50%, var(--c3) 0 2.5px, color-mix(in srgb, var(--c3) 30%, transparent) 3px, transparent 5px),
+      repeating-linear-gradient(90deg, color-mix(in srgb, var(--c3) 45%, transparent) 0 2px, transparent 2px 5px);
+    background-size: 100% 100%, 42% 4px;
+    background-position: 0 0, left center;
+    background-repeat: no-repeat;
+  }
+  .crt-osd{
+    display:flex; flex-direction:column; align-items:center; gap:1px;
+    position:absolute; left:0; right:0; bottom:0; z-index:1;
+    padding:16px 12% 9%;
+    background:linear-gradient(transparent, color-mix(in srgb, var(--c4) 80%, #000) 65%);
+    color:var(--c1); text-align:center;
+    text-shadow: 0 0 5px color-mix(in srgb, var(--c1) 65%, transparent), 0 0 1px var(--c1);
+  }
+  .crt-osd b{ font-family:var(--font-sans); font-weight:normal; font-size:11.5px; letter-spacing:0.06em; line-height:1.1; }
+  .crt-osd small{ font-family:var(--font-mono); font-size:9px; letter-spacing:0.14em; line-height:1.1; opacity:0.85; }
+  .crt-ch{
+    display:block; position:absolute; top:12%; right:14%; z-index:1;
+    font-family:var(--font-mono); font-size:10px; letter-spacing:0.06em; line-height:1; white-space:nowrap;
+    color:var(--c1);
+    text-shadow: 0 0 5px color-mix(in srgb, var(--c1) 65%, transparent), 0 0 2px #000, 0 0 4px #000, 0 1px 2px #000;
+  }
+  .crt-ch::before{ content:"CH "; }
+}
