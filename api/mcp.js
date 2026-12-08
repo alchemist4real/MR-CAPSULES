@@ -4,7 +4,8 @@ import { getMcpToolsList } from '../lib/mcp/tools/index.js';
 import { routeMethod } from '../lib/mcp/dispatch.js';
 import { authenticateApiKey, authenticateJWT, authenticateOAuthAccessToken, checkRateLimit } from '../lib/mcp/auth.js';
 import { resolveRoles } from '../lib/supabase.js';
-import { getActiveCustomTools } from '../lib/mcp/tools/custom.js';
+import { listToolsForCaller } from '../lib/mcp/catalog.js';
+import { SERVER_INSTRUCTIONS } from '../lib/mcp/meta.js';
 import { handleMcpStreamableGet, handleDirectUpload } from '../lib/mcp/transport.js';
 
 // api/mcp.js
@@ -37,6 +38,8 @@ export default async function handler(req, res) {
   const MAX_KEYS_PER_USER = 5;
 
   const initUrlObj = new URL(req.url, `https://${req.headers.host || 'mr-capsules.vercel.app'}`);
+  // ?profile=lite: tools/list returns only the meta-tools (search/describe/call) and core read tools
+  const toolProfile = initUrlObj.searchParams.get('profile') === 'lite' ? 'lite' : 'full';
   if (initUrlObj.searchParams.get('upload') === 'true') {
     return handleDirectUpload(req, res, SUPABASE_URL, SB_SERVICE_KEY, GITHUB_TOKEN, SUPERADMIN_EMAIL);
   }
@@ -105,7 +108,8 @@ export default async function handler(req, res) {
             prompts: { listChanged: false },
             logging: {}
           },
-          serverInfo: { name: 'mr-capsules', version: '1.2.0' }
+          serverInfo: { name: 'mr-capsules', version: '1.2.0' },
+          instructions: SERVER_INSTRUCTIONS
         }
       });
     }
@@ -209,7 +213,7 @@ export default async function handler(req, res) {
       docs: 'https://mr-capsules.vercel.app/docs'
     };
     if (isMcpJsonRpc) {
-      return res.status(200).json({ jsonrpc: '2.0', id: mcpRequestId, result: { content: [{ type: 'text', text: JSON.stringify(healthResult, null, 2) }] } });
+      return res.status(200).json({ jsonrpc: '2.0', id: mcpRequestId, result: { content: [{ type: 'text', text: JSON.stringify(healthResult) }] } });
     }
     return res.status(200).json({ success: true, result: healthResult });
   }
@@ -291,32 +295,20 @@ export default async function handler(req, res) {
   const roles = await resolveRoles(authResult.userId, authResult.email, SUPABASE_URL, SB_SERVICE_KEY, SUPERADMIN_EMAIL);
 
   // ── MCP tools/list — return tool list only for verified authenticated callers ──
+  // Only the tools this caller's role can use (tools/call keeps its own permission checks).
   if (method === 'tools/list') {
-    const staticTools = getMcpToolsList().map(t => ({
-      ...t,
-      name: t.name.replace(/\./g, '_')
-    }));
-    let customTools = [];
-    try {
-      customTools = (await getActiveCustomTools(SUPABASE_URL, SB_SERVICE_KEY)).map(ct => ({
-        name: ct.name,
-        description: `[Custom Tool] ${ct.description}`,
-        inputSchema: ct.inputSchema || { type: 'object', properties: {} }
-      }));
-    } catch (e) {
-      customTools = [];
-    }
+    const tools = await listToolsForCaller(roles, toolProfile, SUPABASE_URL, SB_SERVICE_KEY);
     if (isMcpJsonRpc) {
       return res.status(200).json({
         jsonrpc: '2.0',
         id: mcpRequestId,
         result: {
-          tools: [...staticTools, ...customTools],
+          tools,
           nextCursor: null
         }
       });
     }
-    return res.status(200).json({ success: true, tools: [...staticTools, ...customTools] });
+    return res.status(200).json({ success: true, tools });
   }
 
   // ── Route to handler ──────────────────────────────────────────────────────
@@ -328,8 +320,8 @@ export default async function handler(req, res) {
 
     // Respond in the correct format: MCP JSON-RPC or plain REST
     if (isMcpJsonRpc) {
-      // MCP tools/call response wraps result in content array
-      const textContent = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+      // MCP tools/call response wraps result in content array (compact JSON: no indentation)
+      const textContent = typeof result === 'string' ? result : JSON.stringify(result);
       return res.status(200).json({
         jsonrpc: '2.0',
         id: mcpRequestId,
