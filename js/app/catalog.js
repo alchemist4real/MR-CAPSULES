@@ -69,22 +69,20 @@ function applyData(data) {
   
   if (isFlatMode) {
     navHistory = [];
-    document.getElementById('btnBack').style.display = 'none';
+    { const b = document.getElementById('btnBack'); if (b) b.style.display = 'none'; }
     const topBack = document.getElementById('btnTopBack');
     if (topBack) topBack.style.display = 'none';
-    document.getElementById('btnToggleMode').style.color = 'var(--bg-main)';
-    document.getElementById('btnToggleMode').style.background = 'var(--text-main)';
+    document.getElementById('btnToggleMode').setAttribute('aria-pressed', 'true');
     loadCatalog(data.files || []);
   } else {
-    document.getElementById('btnToggleMode').style.color = 'var(--text-main)';
-    document.getElementById('btnToggleMode').style.background = 'transparent';
+    document.getElementById('btnToggleMode').setAttribute('aria-pressed', 'false');
     if (navHistory.length === 0) {
-      document.getElementById('btnBack').style.display = 'none';
+      { const b = document.getElementById('btnBack'); if (b) b.style.display = 'none'; }
       const topBack = document.getElementById('btnTopBack');
       if (topBack) topBack.style.display = 'none';
       loadCatalog(data.semesters);
     } else {
-      document.getElementById('btnBack').style.display = 'flex';
+      { const b = document.getElementById('btnBack'); if (b) b.style.display = 'flex'; }
       const topBack = document.getElementById('btnTopBack');
       if (topBack) topBack.style.display = 'flex';
       if (!catalog.length) loadCatalog(data.semesters);

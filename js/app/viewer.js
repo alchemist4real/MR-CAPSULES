@@ -22,7 +22,7 @@ async function openFile(path, name, index = -1) {
   if (isCurrentUserGuest) {
     let views = parseInt(localStorage.getItem('mr_guest_views') || '0', 10);
     if (views >= 3) {
-      openGuestLimitModal('GUEST PREVIEW QUOTA REACHED (3/3)', 'You have used all 3 module previews allowed in Guest Mode. Register for a free student account to enjoy unlimited access to all 1,600+ questions.');
+      openGuestLimitModal('3 OF 3 PREVIEWS USED', 'Guests can open 3 modules. Make a free account to open all of them.');
       return;
     }
   }
