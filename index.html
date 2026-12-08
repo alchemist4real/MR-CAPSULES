@@ -117,7 +117,7 @@
   <div class="lp-modal-card">
     <div class="lp-modal-title" id="contactModalTitle">ACCOUNT RECOVERY</div>
     <div class="lp-modal-sub" id="contactModalSubtitle">
-      Forgot your password? Contact the Administrator via WhatsApp (+62 813-7240-6462) or Email. The admin will set a new password for your account.
+      Forgot your password? Contact the Administrator via WhatsApp (+62 813-7240-6462) or Email, or send an automated reset link.
     </div>
     
     <div class="lp-modal-stack">
@@ -199,7 +199,7 @@
         body: JSON.stringify(body || {})
       });
     } catch (e) {
-      throw new Error('NETWORK ERROR. CHECK YOUR CONNECTION AND TRY AGAIN.');
+      throw new Error('No connection. Try again.');
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -368,7 +368,7 @@
           const defaultUsername = email.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase();
           session = await signUpWithPassword(email, password, { username: defaultUsername });
           if (!session) {
-            showAuthMsg('ACCOUNT CREATED. IT MUST BE ACTIVATED BEFORE YOU CAN LOG IN — CONTACT THE ADMIN.', false);
+            showAuthMsg('Account made. Ask the admin to turn it on.', false);
             return;
           }
         } else {
@@ -379,7 +379,7 @@
       } catch (err) {
         let text = err.message || (isSignUp ? 'Registration error occurred' : 'Login error occurred');
         if (!isSignUp && /invalid login credentials/i.test(text)) {
-          text = 'WRONG EMAIL OR PASSWORD. FORGOT IT? CONTACT THE ADMIN BELOW.';
+          text = 'Wrong email or password.';
         } else if (isSignUp && /already registered|already exists/i.test(text)) {
           text = 'Email already in use. Please log in.';
         }
@@ -570,7 +570,7 @@
       if (btnContactWaText) btnContactWaText.textContent = 'HUBUNGI ALCHEMIST4REAL VIA WHATSAPP';
     } else {
       if (contactModalTitle) contactModalTitle.textContent = 'ACCOUNT RECOVERY';
-      if (contactModalSubtitle) contactModalSubtitle.textContent = `Forgot your password? Contact the Administrator via WhatsApp (${ADMIN_WA_RAW}) or Email. The admin will set a new password for your account.`;
+      if (contactModalSubtitle) contactModalSubtitle.textContent = `Forgot your password? Contact the Administrator via WhatsApp (${ADMIN_WA_RAW}) or Email, or send an automated reset link to your email.`;
       if (btnContactWaText) btnContactWaText.textContent = `CONTACT ADMIN (WA: ${ADMIN_WA_RAW})`;
     }
 
