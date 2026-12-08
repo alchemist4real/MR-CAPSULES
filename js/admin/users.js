@@ -735,3 +735,70 @@
         if (window.applyUserFilters) window.applyUserFilters();
       };
     }
+
+    // ── Create User (admins): native form → api/admin.js batch_create_users ──
+    // The account is created confirmed, with the password the admin sets here; nothing is emailed.
+    (function setupCreateUser() {
+      const btnOpen = document.getElementById('btnOpenCreateUser');
+      const modal = document.getElementById('createUserModal');
+      const form = document.getElementById('createUserForm');
+      if (!btnOpen || !modal || !form) return;
+      const msgEl = document.getElementById('createUserMsg');
+      const btnSubmit = document.getElementById('createUserSubmit');
+      const pwdEl = document.getElementById('createUserPassword');
+
+      const randomPassword = () => {
+        const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+        return Array.from(crypto.getRandomValues(new Uint8Array(10)), b => alphabet[b % alphabet.length]).join('');
+      };
+      const setMsg = (text, isError) => {
+        msgEl.textContent = text || '';
+        msgEl.style.display = text ? 'block' : 'none';
+        msgEl.style.color = isError ? 'var(--danger)' : 'var(--text-main)';
+      };
+      const close = () => ModalManager.close(modal);
+
+      btnOpen.addEventListener('click', () => {
+        form.reset();
+        pwdEl.value = randomPassword();
+        setMsg('');
+        btnSubmit.disabled = false;
+        ModalManager.open(modal, { initialFocusEl: document.getElementById('createUserEmail') });
+      });
+      document.getElementById('createUserClose').addEventListener('click', close);
+      document.getElementById('createUserCancel').addEventListener('click', close);
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (btnSubmit.disabled) return;
+        const email = form.email.value.trim().toLowerCase();
+        const password = form.password.value.trim();
+        const user = { email, password };
+        const fullName = form.full_name.value.trim();
+        const whatsapp = form.whatsapp.value.trim();
+        if (fullName) user.full_name = fullName;
+        if (whatsapp) user.whatsapp = whatsapp;
+        if (form.division_id.value) user.division_id = form.division_id.value;
+
+        btnSubmit.disabled = true;
+        setMsg('Creating...');
+        try {
+          const res = await adminAction('batch_create_users', { users: [user], stop_on_error: true }, { quiet: true });
+          const failure = res && res.success && Array.isArray(res.failed) && res.failed[0];
+          if (!res || !res.success) {
+            setMsg((res && res.error) || 'Could not create the user.', true);
+          } else if (failure || !res.created_count) {
+            setMsg((failure && failure.error) || 'Could not create the user.', true);
+          } else {
+            // Keep the dialog open so the admin can copy the login details to send to the user.
+            setMsg(`Created. Send the user: email ${email} / password ${password}`);
+            showToast('User ' + email + ' created', 'success');
+            if (window.loadUsers) window.loadUsers(null, true);
+            return; // leave Create disabled so the same account is not submitted twice
+          }
+        } catch (err) {
+          setMsg(err.message || 'Could not create the user.', true);
+        }
+        btnSubmit.disabled = false;
+      });
+    })();

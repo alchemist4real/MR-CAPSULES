@@ -1240,7 +1240,8 @@ export default async function handler(req, res) {
       const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
       if (!sbKey) return res.status(500).json({ error: 'SUPABASE_SERVICE_ROLE_KEY not configured' });
       
-      const sbRes = await fetch(`${supabaseUrl}/auth/v1/admin/users/${userId}`, {
+      if (!userId) return res.status(400).json({ error: 'Missing userId' });
+      const sbRes = await fetch(`${supabaseUrl}/auth/v1/admin/users/${encodeURIComponent(String(userId))}`, {
         method: 'DELETE',
         headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}` }
       });
@@ -1307,22 +1308,39 @@ export default async function handler(req, res) {
       if (!isSelf && !isAdmin && !isSuperAdmin) {
         return res.status(403).json({ error: 'Permission denied' });
       }
+      const encUserId = encodeURIComponent(String(userId));
 
-      await fetch(`${supabaseUrl}/rest/v1/user_devices?user_id=eq.${userId}&device_id=eq.${encodeURIComponent(deviceId)}`, {
+      const getSbRes = await fetch(`${supabaseUrl}/auth/v1/admin/users/${encUserId}`, {
+        headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}` }
+      });
+      if (!getSbRes.ok) return res.status(404).json({ error: 'User not found' });
+      const targetUserData = await getSbRes.json();
+
+      if (!isSelf && !isSuperAdmin) {
+        const targetEmail = targetUserData.email || '';
+        if (superAdminEmail && targetEmail === superAdminEmail) {
+          return res.status(403).json({ error: 'Only SuperAdmin can manage this account' });
+        }
+        const tRoleRes = await fetch(`${supabaseUrl}/rest/v1/user_roles?identifier=eq.${encodeURIComponent(targetEmail)}&select=role`, {
+          headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}` }
+        });
+        const tRoles = tRoleRes.ok ? await tRoleRes.json() : [];
+        if (!tRoleRes.ok || (Array.isArray(tRoles) && tRoles.some(r => r.role === 'admin'))) {
+          return res.status(403).json({ error: 'Only SuperAdmin can manage an admin account' });
+        }
+      }
+
+      await fetch(`${supabaseUrl}/rest/v1/user_devices?user_id=eq.${encUserId}&device_id=eq.${encodeURIComponent(deviceId)}`, {
         method: 'DELETE',
         headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}` }
       });
 
-      const getSbRes = await fetch(`${supabaseUrl}/auth/v1/admin/users/${userId}`, {
-        headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}` }
-      });
-      if (getSbRes.ok) {
-        const targetUserData = await getSbRes.json();
+      {
         const userMeta = targetUserData.user_metadata || {};
         let devices = Array.isArray(userMeta.devices) ? userMeta.devices : [];
         devices = devices.filter(d => d.id !== deviceId);
 
-        await fetch(`${supabaseUrl}/auth/v1/admin/users/${userId}`, {
+        await fetch(`${supabaseUrl}/auth/v1/admin/users/${encUserId}`, {
           method: 'PUT',
           headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ user_metadata: { ...userMeta, devices } })
