@@ -4457,3 +4457,28 @@ select.settings-input-full {
   color: var(--c1) !important;
   border-color: var(--c3) !important;
 }
+
+/* Performance: skip layout and paint for repeated items that start below the fold.
+   contain-intrinsic-size: auto keeps each item's measured size once it has rendered, so nothing moves.
+   Selected, focused and (grid) hovered items are left alone: paint containment would clip their
+   box-shadow rings and focus outlines, which sit outside the item. */
+.file-browser:not(.grid-mode) .file-item:nth-child(n+12):not(.selected):not(:focus-visible) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+.file-browser.grid-mode .file-item:nth-child(n+12):not(.selected):not(:focus-visible):not(:hover) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 130px;
+}
+.user-card:nth-child(n+7) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+}
+#activityLogList > div:nth-child(n+9) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+}
+.kanban-card:nth-child(n+6):not(:focus-visible) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 110px;
+}

@@ -57,8 +57,9 @@ export default async function handler(req, res) {
     roleData = await roleRes.json();
   }
 
-  const superAdminEmail = process.env.SUPERADMIN_EMAIL || 'muqorroben@gmail.com';
-  const isSuperAdmin = email === superAdminEmail;
+  // Set SUPERADMIN_EMAIL in the deployment environment; no personal default lives in code.
+  const superAdminEmail = process.env.SUPERADMIN_EMAIL || '';
+  const isSuperAdmin = !!superAdminEmail && email === superAdminEmail;
   const hasAdminRole = roleData && roleData.length > 0 && roleData[0].role === 'admin';
   
   // Check division
@@ -96,27 +97,27 @@ export default async function handler(req, res) {
   }
 
   // Content modification check: allowed for admins and division members
-  if (['upload', 'create_file', 'make_file', 'create_folder', 'make_folder'].includes(action)) {
+  if (['upload', 'create_file', 'make_file', 'create_folder', 'make_folder', 'upload_init', 'upload_chunk', 'upload_commit'].includes(action)) {
     if (!isAdmin && !hasDivision) {
-      return res.status(403).json({ error: 'Forbidden. Admin or division membership required.' });
+      return res.status(403).json({ success: false, error: 'Forbidden. Admin or division membership required.', code: 'forbidden' });
     }
   }
 
   let cleanPath = (rawPath || '').trim().replace(/\\/g, '/').replace(/^\/+/, '');
   if (cleanPath) {
     if (cleanPath.includes('..')) {
-      return res.status(400).json({ error: 'Invalid path traversal detected.' });
+      return res.status(400).json({ success: false, error: 'Invalid path traversal detected.', code: 'bad_request' });
     }
     if (!cleanPath.startsWith('content/') && !cleanPath.startsWith('cover/')) {
       cleanPath = 'content/' + cleanPath;
     }
   }
 
-  const { newPath } = req.body;
+  const newPath = body.newPath;
   let cleanNewPath = (newPath || '').trim().replace(/\\/g, '/').replace(/^\/+/, '');
   if (cleanNewPath) {
     if (cleanNewPath.includes('..')) {
-      return res.status(400).json({ error: 'Invalid newPath traversal detected.' });
+      return res.status(400).json({ success: false, error: 'Invalid newPath traversal detected.', code: 'bad_request' });
     }
     if (!cleanNewPath.startsWith('content/') && !cleanNewPath.startsWith('cover/')) {
       cleanNewPath = 'content/' + cleanNewPath;
@@ -127,34 +128,54 @@ export default async function handler(req, res) {
   if (!base64 && typeof body.content === 'string') {
     base64 = Buffer.from(body.content, 'utf8').toString('base64');
   }
-  if (!base64 && (action === 'create_folder' || action === 'make_folder' || (cleanPath && cleanPath.endsWith('/.gitkeep')))) {
+  // Folder requests (create_folder, make_folder, isFolder, or a trailing slash) write a .gitkeep placeholder.
+  const isFolderRequest = action === 'create_folder' || action === 'make_folder' || !!body.isFolder || (!!cleanPath && cleanPath.endsWith('/'));
+  if (!base64 && isFolderRequest) {
     base64 = Buffer.from(' ', 'utf8').toString('base64');
   }
 
   if (base64 && base64.length > 10 * 1024 * 1024 * 1.34) { // approx 10MB in base64
-    return res.status(400).json({ error: 'Payload too large. Maximum size is 10MB.' });
+    return res.status(413).json({ success: false, error: 'File is too large for one request. Maximum size is 10MB; use chunked upload.', code: 'too_large' });
   }
 
-  // Helper to make GitHub API calls with fallback
-  // Only the configured content repos may be targeted; a client-supplied repo string
+  // Git Data and Contents helpers. Every call targets one mounted repo on the mount branch.
+  // Write paths never retry a read against another repo.
+  const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+  const MAX_CHUNK_BASE64 = 3000000;
+  const MAX_CHUNKS = 100;
+  const UPLOAD_ID_RE = /^adm_\d{10,16}_[a-z0-9]{8}$/;
+
+  const apiError = (statusCode, code, message) => Object.assign(new Error(message), { statusCode, code });
+  const ghFail = (message) => apiError(502, 'github_error', message);
+  const encPath = (p) => p.split('/').map(s => encodeURIComponent(s)).join('/');
+  const branchPath = () => encPath(mount.branch);
+
+  // Repo-relative path: slashes normalised, content/ or cover/ prefix enforced, no traversal.
+  // Returns '' for an empty input.
+  const normalizeRepoPath = (raw) => {
+    let p = String(raw || '').trim().replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '');
+    if (!p) return '';
+    if (p.includes('..')) throw apiError(400, 'bad_request', 'Invalid path traversal detected.');
+    if (!p.startsWith('content/') && !p.startsWith('cover/')) p = 'content/' + p;
+    return p;
+  };
+
+  // Only the mounted primary and fallback repos may be targeted; a client-supplied repo string
   // would otherwise be interpolated into the API URL (path/query injection, other repos).
-  let allowedReposCache = null;
-  const assertAllowedRepo = async (targetRepo) => {
+  const assertAllowedRepo = (targetRepo) => {
     if (typeof targetRepo !== 'string' || !/^[A-Za-z0-9_.-]+$/.test(targetRepo) || targetRepo === '.' || targetRepo === '..') {
-      throw Object.assign(new Error('Invalid repository'), { statusCode: 400 });
+      throw apiError(400, 'bad_request', 'Invalid repository');
     }
-    if (!allowedReposCache) {
-      const cfg = await getMountConfig();
-      allowedReposCache = new Set([repo, fallbackRepo, cfg.primaryRepo, cfg.fallbackRepo].filter(Boolean));
-    }
-    if (!allowedReposCache.has(targetRepo)) {
-      throw Object.assign(new Error('Repository not allowed'), { statusCode: 403 });
+    if (targetRepo !== mount.primary && targetRepo !== mount.fallback) {
+      throw apiError(403, 'forbidden', 'Repository not allowed');
     }
   };
 
-  const ghApi = async (method, endpoint, bodyObj, targetRepo = repo) => {
-    await assertAllowedRepo(targetRepo);
-    let res = await fetch(`https://api.github.com/repos/${owner}/${targetRepo}${endpoint}`, {
+  // Single GitHub call. No fallback to another repo: the caller names the repo.
+  const ghApi = async (method, endpoint, bodyObj, targetRepo) => {
+    const repoName = targetRepo || mount.primary;
+    assertAllowedRepo(repoName);
+    return fetch(`https://api.github.com/repos/${mount.owner}/${repoName}${endpoint}`, {
       method,
       headers: {
         'Authorization': `Bearer ${githubToken}`,
@@ -167,59 +188,99 @@ export default async function handler(req, res) {
       },
       body: bodyObj ? JSON.stringify(bodyObj) : undefined
     });
-
-    if (!res.ok && res.status === 404 && targetRepo !== fallbackRepo && method === 'GET') {
-      console.warn(`[Admin API] ${targetRepo}${endpoint} returned 404. Falling back to ${fallbackRepo}...`);
-      res = await fetch(`https://api.github.com/repos/${owner}/${fallbackRepo}${endpoint}`, {
-        method,
-        headers: {
-          'Authorization': `Bearer ${githubToken}`,
-          'Accept': 'application/vnd.github.v3+json',
-          'User-Agent': 'MR-CAPSULES-ADMIN',
-          'Content-Type': 'application/json',
-          'Cache-Control': 'no-cache',
-          'Pragma': 'no-cache',
-          'If-None-Match': ''
-        },
-        body: bodyObj ? JSON.stringify(bodyObj) : undefined
-      });
-    }
-
-    return res;
   };
 
-  // Git Data API Helpers (for bypassing 1MB limits)
-  const getBranchRef = async (targetRepo = repo) => {
-    const res = await ghApi('GET', '/git/refs/heads/main', undefined, targetRepo);
-    const data = await res.json();
-    if (!res.ok) throw new Error(`Failed to get main ref: ${JSON.stringify(data)}`);
+  const getBranchHead = async (targetRepo) => {
+    const res = await ghApi('GET', `/git/ref/heads/${branchPath()}`, undefined, targetRepo);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.object?.sha) throw ghFail(`Failed to read ${mount.branch} in ${targetRepo} (${res.status})`);
     return data.object.sha;
   };
-  const getCommit = async (commitSha, targetRepo = repo) => {
-    const res = await ghApi('GET', `/git/commits/${commitSha}`, undefined, targetRepo);
-    const data = await res.json();
-    if (!res.ok) throw new Error(`Failed to get commit: ${JSON.stringify(data)}`);
+
+  const gitGet = async (targetRepo, endpoint, label) => {
+    const res = await ghApi('GET', endpoint, undefined, targetRepo);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw ghFail(`Failed to read ${label} in ${targetRepo}: ${data.message || res.status}`);
     return data;
   };
-  const createTree = async (baseTreeSha, treeItems, targetRepo = repo) => {
-    const res = await ghApi('POST', '/git/trees', { base_tree: baseTreeSha, tree: treeItems }, targetRepo);
-    const data = await res.json();
-    if (!res.ok) throw new Error(`Failed to create tree: ${JSON.stringify(data)}`);
+
+  const createBlob = async (targetRepo, contentBase64) => {
+    const res = await ghApi('POST', '/git/blobs', { content: contentBase64, encoding: 'base64' }, targetRepo);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.sha) throw ghFail(`Failed to create blob: ${data.message || res.status}`);
     return data.sha;
   };
-  const createCommit = async (message, treeSha, parentCommits, targetRepo = repo) => {
-    const res = await ghApi('POST', '/git/commits', { message, tree: treeSha, parents: parentCommits }, targetRepo);
-    const data = await res.json();
-    if (!res.ok) throw new Error(`Failed to create commit: ${JSON.stringify(data)}`);
-    return data.sha;
-  };
-  const updateRef = async (newCommitSha, targetRepo = repo) => {
-    const res = await ghApi('PATCH', '/git/refs/heads/main', { sha: newCommitSha }, targetRepo);
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.message || `Failed to update ref (${res.status})`);
+
+  // Shared commit helper for every write. Builds the tree and commit on the current head,
+  // then moves the ref without force. A moved ref (422) is retried from a fresh head.
+  const commitChanges = async (targetRepo, treeItems, message) => {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const headSha = await getBranchHead(targetRepo);
+      const parent = await gitGet(targetRepo, `/git/commits/${headSha}`, 'commit');
+
+      const treeRes = await ghApi('POST', '/git/trees', { base_tree: parent.tree.sha, tree: treeItems }, targetRepo);
+      const treeData = await treeRes.json().catch(() => ({}));
+      if (!treeRes.ok || !treeData.sha) throw ghFail(`Failed to create tree: ${treeData.message || treeRes.status}`);
+
+      const commitRes = await ghApi('POST', '/git/commits', { message, tree: treeData.sha, parents: [headSha] }, targetRepo);
+      const commitData = await commitRes.json().catch(() => ({}));
+      if (!commitRes.ok || !commitData.sha) throw ghFail(`Failed to create commit: ${commitData.message || commitRes.status}`);
+
+      const refRes = await ghApi('PATCH', `/git/refs/heads/${branchPath()}`, { sha: commitData.sha, force: false }, targetRepo);
+      if (refRes.ok) return commitData.sha;
+      if (refRes.status === 422 && attempt < 3) {
+        await new Promise(r => setTimeout(r, attempt * 300));
+        continue;
+      }
+      if (refRes.status === 422) throw apiError(409, 'conflict', 'The branch changed while saving. Reload and try again.');
+      const refErr = await refRes.json().catch(() => ({}));
+      throw ghFail(`Failed to update ref: ${refErr.message || refRes.status}`);
     }
-    return res.ok;
+  };
+
+  // Full recursive tree of a commit (default: branch head). Callers check `truncated`.
+  const readRepoTree = async (targetRepo, commitSha) => {
+    const headSha = commitSha || await getBranchHead(targetRepo);
+    const data = await gitGet(targetRepo, `/git/trees/${headSha}?recursive=1`, 'repository tree');
+    return { commitSha: headSha, tree: data.tree || [], truncated: data.truncated === true };
+  };
+
+  // Current file metadata on the branch (null when missing or not a file). Works up to 100 MB.
+  const getFileMeta = async (targetRepo, path) => {
+    const res = await ghApi('GET', `/contents/${encPath(path)}?ref=${encodeURIComponent(mount.branch)}`, undefined, targetRepo);
+    if (res.status === 404) return null;
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw ghFail(`Failed to read ${path} in ${targetRepo}: ${data.message || res.status}`);
+    if (Array.isArray(data) || data.type !== 'file') return null;
+    return data;
+  };
+
+  // Purge jsDelivr for written paths (max 20). Each purge gets 3 s; errors are ignored.
+  const purgeCdn = async (targetRepo, paths) => {
+    const unique = [...new Set(paths)].slice(0, 20);
+    await Promise.allSettled(unique.map(p => {
+      let timer;
+      const purge = fetch(`https://purge.jsdelivr.net/gh/${mount.owner}/${targetRepo}@${mount.branch}/${encPath(p)}`).catch(() => null);
+      const limit = new Promise(r => { timer = setTimeout(r, 3000); });
+      return Promise.race([purge, limit]).finally(() => clearTimeout(timer));
+    }));
+  };
+
+  // One file write: optional conflict check, one blob, one commit.
+  // overwrite defaults to true. overwrite:false enforces the client sha or refuses an existing file.
+  const writeFile = async ({ targetRepo, path, contentBase64, overwrite, sha, message }) => {
+    if (overwrite === false) {
+      const remote = await getFileMeta(targetRepo, path);
+      if (sha && (!remote || remote.sha !== sha)) {
+        throw apiError(409, 'conflict', 'This file changed on GitHub after it was loaded. Reload, or overwrite it.');
+      }
+      if (!sha && remote) {
+        throw apiError(409, 'exists', `A file already exists at ${path}.`);
+      }
+    }
+    const blobSha = await createBlob(targetRepo, contentBase64);
+    const commitSha = await commitChanges(targetRepo, [{ path, mode: '100644', type: 'blob', sha: blobSha }], message);
+    return { blobSha, commitSha };
   };
 
   const getMountConfig = async () => {
@@ -243,6 +304,23 @@ export default async function handler(req, res) {
       cdnProvider: 'jsdelivr'
     };
   };
+
+  // Mount resolved once per request (read only). Write paths use this and never a fallback GET.
+  // Resolved only for file actions, so other actions make no extra Supabase call.
+  const FILE_ACTIONS = ['download', 'tree', 'tree_head', 'upload', 'create_file', 'make_file', 'create_folder', 'make_folder', 'upload_init', 'upload_chunk', 'upload_commit', 'delete', 'delete_files', 'rename_file', 'rename_folder'];
+  const mountCfg = FILE_ACTIONS.includes(action) ? await getMountConfig() : {};
+  const mount = {
+    owner: mountCfg.owner || owner,
+    primary: mountCfg.primaryRepo || repo,
+    fallback: mountCfg.fallbackRepo || fallbackRepo,
+    branch: mountCfg.branch || 'main'
+  };
+  // body.repo counts only when it is the primary or fallback repo; otherwise the primary.
+  const resolveRepo = (requested) => (requested && (requested === mount.primary || requested === mount.fallback)) ? requested : mount.primary;
+  // Repos the current mount shows: ALL shows both; a single mount shows one.
+  const shownRepos = (requestedMount) => requestedMount === 'ALL'
+    ? [...new Set([mount.primary, mount.fallback])]
+    : [requestedMount === mount.fallback ? mount.fallback : mount.primary];
 
   try {
     if (action === 'get_mount_config') {
@@ -280,128 +358,98 @@ export default async function handler(req, res) {
     }
 
     if (action === 'download') {
-      const targetPath = cleanPath;
-      if (!targetPath) return res.status(400).json({ error: 'Missing path' });
-      const encodedPath = targetPath.split('/').map(s => encodeURIComponent(s)).join('/');
-      const reqRepo = body.repo || repo;
-      
-      let fileRes = await ghApi('GET', `/contents/${encodedPath}`, undefined, reqRepo);
-      let usedRepo = reqRepo;
-      if (!fileRes.ok && reqRepo !== fallbackRepo) {
-        fileRes = await ghApi('GET', `/contents/${encodedPath}`, undefined, fallbackRepo);
-        if (fileRes.ok) usedRepo = fallbackRepo;
+      if (!cleanPath) return res.status(400).json({ success: false, error: 'Missing path', code: 'bad_request' });
+      const requestedRepo = body.repo ? resolveRepo(body.repo) : null;
+      const primaryRepo = requestedRepo || mount.primary;
+      let usedRepo = primaryRepo;
+      const contentsEndpoint = `/contents/${encPath(cleanPath)}?ref=${encodeURIComponent(mount.branch)}`;
+      let fileRes = await ghApi('GET', contentsEndpoint, undefined, primaryRepo);
+      // Explicit opt-in: the fallback repo is read only when the caller named no repo.
+      if (fileRes.status === 404 && !requestedRepo && mount.fallback !== primaryRepo) {
+        usedRepo = mount.fallback;
+        fileRes = await ghApi('GET', contentsEndpoint, undefined, mount.fallback);
+      }
+      if (fileRes.status === 404) return res.status(404).json({ success: false, error: 'File not found on GitHub', code: 'not_found' });
+      const fileData = await fileRes.json().catch(() => ({}));
+      if (!fileRes.ok) throw ghFail(`Failed to read ${cleanPath}: ${fileData.message || fileRes.status}`);
+      if (Array.isArray(fileData) || fileData.type !== 'file') {
+        return res.status(404).json({ success: false, error: 'File not found on GitHub', code: 'not_found' });
       }
 
-      if (!fileRes.ok) {
-        // Fallback directly to Raw GitHub with bearer token
-        const rawRes = await fetch(`https://raw.githubusercontent.com/${owner}/${usedRepo}/main/${encodedPath}`, {
-          headers: { 'Authorization': `Bearer ${githubToken}`, 'User-Agent': 'MR-CAPSULES-ADMIN' }
-        });
-        if (rawRes.ok) {
-          const rawText = await rawRes.text();
-          return res.status(200).json({
-            success: true,
-            content: rawText,
-            contentBase64: Buffer.from(rawText, 'utf8').toString('base64'),
-            repo: usedRepo
-          });
-        }
-        return res.status(404).json({ error: 'File not found on GitHub' });
-      }
-
-      const fileData = await fileRes.json();
-      let utf8Content = '';
-      if (fileData.content) {
-        utf8Content = Buffer.from(fileData.content.replace(/\s+/g, ''), 'base64').toString('utf8');
+      let base64Content = typeof fileData.content === 'string' ? fileData.content.replace(/\s+/g, '') : '';
+      let size = fileData.size;
+      // Contents API omits inline content above 1 MB (encoding "none"): read the blob instead.
+      if (!base64Content && (fileData.size || 0) > 0) {
+        const blobData = await gitGet(usedRepo, `/git/blobs/${fileData.sha}`, cleanPath);
+        base64Content = String(blobData.content || '').replace(/\s+/g, '');
+        size = blobData.size ?? size;
       }
       return res.status(200).json({
         success: true,
-        content: utf8Content,
-        contentBase64: fileData.content,
+        content: Buffer.from(base64Content, 'base64').toString('utf8'),
+        contentBase64: base64Content,
         sha: fileData.sha,
-        repo: usedRepo
+        repo: usedRepo,
+        size
       });
     }
 
+    if (action === 'tree_head') {
+      const repos = shownRepos(body.mount || mountCfg.activeMount || 'ALL');
+      const heads = await Promise.all(repos.map(r => getBranchHead(r)));
+      return res.status(200).json({ success: true, sha: heads.join(':') });
+    }
+
     if (action === 'tree') {
-      const mountCfg = await getMountConfig();
       const requestedMount = body.mount || mountCfg.activeMount || 'ALL';
-      const targetPrimary = mountCfg.primaryRepo || repo;
-      const targetFallback = mountCfg.fallbackRepo || fallbackRepo;
-      const targetOwner = mountCfg.owner || owner;
-      const targetBranch = mountCfg.branch || 'main';
+      const shown = shownRepos(requestedMount);
+      // Only the shown repos are loaded, so Object.values(heads) matches tree_head's sha order.
+      const repos = shown;
+      if (body.ref && !/^[0-9a-f]{40,64}$/i.test(String(body.ref))) {
+        return res.status(400).json({ success: false, error: 'Invalid ref', code: 'bad_request' });
+      }
+      const pinRepo = body.ref ? resolveRepo(body.refRepo) : null;
 
-      const getFreshTree = async (repoName) => {
-        try {
-          let commitSha = targetBranch;
-          const cRes = await fetch(`https://api.github.com/repos/${targetOwner}/${repoName}/commits/${targetBranch}?per_page=1&t=${Date.now()}`, {
-            headers: {
-              'Authorization': `Bearer ${githubToken}`,
-              'Accept': 'application/vnd.github.v3+json',
-              'User-Agent': 'MR-CAPSULES-ADMIN',
-              'If-None-Match': '',
-              'Cache-Control': 'no-cache, no-store, must-revalidate'
-            }
-          });
-          if (cRes.ok) {
-            const cData = await cRes.json();
-            if (cData.sha) commitSha = cData.sha;
-          }
-          const tRes = await fetch(`https://api.github.com/repos/${targetOwner}/${repoName}/git/trees/${commitSha}?recursive=1`, {
-            headers: {
-              'Authorization': `Bearer ${githubToken}`,
-              'Accept': 'application/vnd.github.v3+json',
-              'User-Agent': 'MR-CAPSULES-ADMIN',
-              'If-None-Match': '',
-              'Cache-Control': 'no-cache, no-store, must-revalidate'
-            }
-          });
-          if (tRes.ok) return await tRes.json();
-        } catch(e) {}
-        return { tree: [] };
-      };
+      const loaded = {};
+      let truncated = false;
+      const headList = await Promise.all(repos.map(async (r) => {
+        const commitSha = (pinRepo && r === pinRepo) ? String(body.ref) : await getBranchHead(r);
+        const listing = await readRepoTree(r, commitSha);
+        loaded[r] = listing.tree;
+        if (listing.truncated) truncated = true;
+        return commitSha;
+      }));
+      // Built in repo order (not completion order) so it joins to the same string as tree_head.
+      const heads = {};
+      repos.forEach((r, i) => { heads[r] = headList[i]; });
 
+      const headSha = heads[mount.primary] || headList[0];
       if (requestedMount === 'ALL') {
-        const [primaryTreeRes, fallbackTreeRes] = await Promise.all([
-          getFreshTree(targetPrimary),
-          getFreshTree(targetFallback)
-        ]);
-
         const mergedMap = new Map();
-        (primaryTreeRes.tree || []).forEach(item => {
-          mergedMap.set(item.path, {
-            ...item,
-            _repo: targetPrimary,
-            _isPrimary: true
-          });
+        (loaded[mount.primary] || []).forEach(item => {
+          mergedMap.set(item.path, { ...item, _repo: mount.primary, _isPrimary: true });
         });
-
-        (fallbackTreeRes.tree || []).forEach(item => {
+        (loaded[mount.fallback] || []).forEach(item => {
           if (mergedMap.has(item.path)) {
-            const existing = mergedMap.get(item.path);
-            existing._synced = true;
+            mergedMap.get(item.path)._synced = true;
           } else {
-            mergedMap.set(item.path, {
-              ...item,
-              _repo: targetFallback,
-              _isFallback: true
-            });
+            mergedMap.set(item.path, { ...item, _repo: mount.fallback, _isFallback: true });
           }
         });
-
-        const mergedTree = Array.from(mergedMap.values());
         return res.status(200).json({
           success: true,
-          tree: mergedTree,
+          tree: Array.from(mergedMap.values()),
+          headSha,
+          heads,
           mount: 'ALL',
-          mountConfig: mountCfg
+          mountConfig: mountCfg,
+          truncated
         });
-      } else {
-        const specificRepo = requestedMount === targetFallback ? targetFallback : targetPrimary;
-        const data = await getFreshTree(specificRepo);
-        const tree = (data.tree || []).map(i => ({ ...i, _repo: specificRepo }));
-        return res.status(200).json({ success: true, tree, mount: specificRepo, mountConfig: mountCfg });
       }
+
+      const specificRepo = shown[0];
+      const tree = (loaded[specificRepo] || []).map(i => ({ ...i, _repo: specificRepo }));
+      return res.status(200).json({ success: true, tree, headSha, heads, mount: specificRepo, mountConfig: mountCfg, truncated });
     }
 
     if (action === 'sync_mount') {
@@ -509,170 +557,156 @@ export default async function handler(req, res) {
     }
 
     if (['upload', 'create_file', 'make_file', 'create_folder', 'make_folder'].includes(action)) {
+      if (!cleanPath) return res.status(400).json({ success: false, error: 'Missing path', code: 'bad_request' });
+      const targetRepo = resolveRepo(body.repo);
+
       let finalPath = cleanPath;
-      if (!finalPath) return res.status(400).json({ error: 'Missing path' });
-
-      const mountCfg = await getMountConfig();
-      const targetUploadRepo = body.repo || (mountCfg.primaryRepo || repo);
-
-      // If action is create_folder or make_folder, or path ends with '/', ensure it ends with /.gitkeep
-      if (action === 'create_folder' || action === 'make_folder' || finalPath.endsWith('/') || body.isFolder) {
-        finalPath = finalPath.replace(/\/+$/, '') + '/.gitkeep';
-        if (!base64) {
-          base64 = Buffer.from(' ', 'utf8').toString('base64');
-        }
+      if (isFolderRequest) {
+        // Strip trailing slashes and any .gitkeep suffix, then append "/.gitkeep" exactly once.
+        let folderPath = cleanPath;
+        let previous;
+        do {
+          previous = folderPath;
+          folderPath = folderPath.replace(/\/+$/, '').replace(/\/\.gitkeep$/, '');
+        } while (folderPath !== previous);
+        if (!folderPath) return res.status(400).json({ success: false, error: 'Missing folder path', code: 'bad_request' });
+        finalPath = `${folderPath}/.gitkeep`;
       }
 
       if ((action === 'create_file' || action === 'make_file') && !base64) {
         base64 = Buffer.from('<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>New Module</title></head><body><h1>New Module</h1></body></html>\n', 'utf8').toString('base64');
       }
-
       if (base64 === undefined || base64 === null) {
         base64 = '';
       }
 
-      // Check SHA conflict if sha provided
-      if (sha) {
-        const encodedPath = finalPath.split('/').map(s => encodeURIComponent(s)).join('/');
-        const checkRes = await ghApi('GET', `/contents/${encodedPath}`, undefined, targetUploadRepo);
-        if (checkRes.ok) {
-          const remoteFile = await checkRes.json();
-          if (remoteFile.sha && remoteFile.sha !== sha) {
-            return res.status(409).json({ error: '409 Conflict: File has been updated on GitHub by another user. Reload before saving.' });
-          }
-        }
-      }
-
-      // ATTEMPT 1: GitHub Contents API (Atomic single-call, handles parent folder creation automatically)
-      try {
-        const encodedPath = finalPath.split('/').map(s => encodeURIComponent(s)).join('/');
-        let existingSha = sha || null;
-        if (!existingSha) {
-          try {
-            const checkRes = await ghApi('GET', `/contents/${encodedPath}`, undefined, targetUploadRepo);
-            if (checkRes.ok) {
-              const fileInfo = await checkRes.json();
-              existingSha = fileInfo.sha;
-            }
-          } catch (e) {}
-        }
-
-        const putBody = {
-          message: `admin: ${action.replace('_', ' ')} ${finalPath}`,
-          content: base64
-        };
-        if (existingSha) putBody.sha = existingSha;
-
-        const putRes = await ghApi('PUT', `/contents/${encodedPath}`, putBody, targetUploadRepo);
-        if (putRes.ok) {
-          const putData = await putRes.json();
-          await logAdminAction(action, { path: finalPath, repo: targetUploadRepo });
-          return res.status(200).json({ success: true, path: finalPath, sha: putData.content?.sha || putData.commit?.sha, repo: targetUploadRepo });
-        } else {
-          const putErr = await putRes.json().catch(() => ({}));
-          console.warn(`[Admin API] Contents API upload returned ${putRes.status}:`, putErr.message || putErr);
-        }
-      } catch (err) {
-        console.warn('[Admin API] Contents API error, falling back to Git Data API:', err.message);
-      }
-
-      // ATTEMPT 2: Git Data API with Automatic Retries
-      let lastErr = null;
-      const maxRetries = 3;
-      for (let attempt = 1; attempt <= maxRetries; attempt++) {
-        try {
-          const blobRes = await ghApi('POST', '/git/blobs', { content: base64, encoding: 'base64' }, targetUploadRepo);
-          const blobData = await blobRes.json();
-          if (!blobRes.ok) throw new Error(blobData.message || 'Failed to create blob');
-
-          const commitSha = await getBranchRef(targetUploadRepo);
-          const parentCommit = await getCommit(commitSha, targetUploadRepo);
-          const treeItems = [{ path: finalPath, mode: '100644', type: 'blob', sha: blobData.sha }];
-          const newTreeSha = await createTree(parentCommit.tree.sha, treeItems, targetUploadRepo);
-
-          const newCommitSha = await createCommit(`admin: ${action.replace('_', ' ')} ${finalPath}`, newTreeSha, [commitSha], targetUploadRepo);
-          await updateRef(newCommitSha, targetUploadRepo);
-
-          await logAdminAction(action, { path: finalPath, repo: targetUploadRepo });
-          return res.status(200).json({ success: true, path: finalPath, sha: blobData.sha, repo: targetUploadRepo });
-        } catch (err) {
-          lastErr = err;
-          if (attempt < maxRetries) {
-            await new Promise(r => setTimeout(r, attempt * 500));
-          }
-        }
-      }
-
-      throw new Error(`Failed to upload ${finalPath} after ${maxRetries} attempts: ${lastErr?.message || 'Git conflict'}`);
+      const result = await writeFile({
+        targetRepo,
+        path: finalPath,
+        contentBase64: base64,
+        overwrite: body.overwrite,
+        sha,
+        message: `admin: ${action.replace('_', ' ')} ${finalPath}`
+      });
+      await purgeCdn(targetRepo, [finalPath]);
+      await logAdminAction(action, { path: finalPath, repo: targetRepo, commitSha: result.commitSha });
+      return res.status(200).json({ success: true, path: finalPath, sha: result.blobSha, commitSha: result.commitSha, repo: targetRepo });
     }
-    
-    if (action === 'delete') {
-      const targetPath = cleanPath;
-      if (!targetPath) return res.status(400).json({ error: 'Missing path' });
 
-      // Try Contents API delete first if file exists
-      try {
-        const encodedPath = targetPath.split('/').map(s => encodeURIComponent(s)).join('/');
-        let fileSha = sha;
-        if (!fileSha) {
-          const checkRes = await ghApi('GET', `/contents/${encodedPath}`);
-          if (checkRes.ok) {
-            const fileData = await checkRes.json();
-            fileSha = fileData.sha;
-          }
-        }
-        if (fileSha) {
-          const delRes = await ghApi('DELETE', `/contents/${encodedPath}`, {
-            message: `admin: delete ${targetPath}`,
-            sha: fileSha
-          });
-          if (delRes.ok) {
-            await logAdminAction('delete', { path: targetPath });
-            return res.status(200).json({ success: true });
-          }
-        }
-      } catch (err) {
-        console.warn('[Admin API] Contents API delete error, falling back to Git Data API:', err.message);
+    if (action === 'upload_init') {
+      if (!cleanPath || cleanPath.endsWith('/')) return res.status(400).json({ success: false, error: 'Missing file path', code: 'bad_request' });
+      const targetRepo = resolveRepo(body.repo);
+      const totalChunks = Number(body.totalChunks);
+      const totalBytes = Number(body.totalBytes);
+      if (!Number.isInteger(totalChunks) || totalChunks < 1 || totalChunks > MAX_CHUNKS) {
+        return res.status(400).json({ success: false, error: 'Invalid totalChunks', code: 'bad_request' });
+      }
+      if (!Number.isFinite(totalBytes) || totalBytes < 0) {
+        return res.status(400).json({ success: false, error: 'Invalid totalBytes', code: 'bad_request' });
+      }
+      if (totalBytes > MAX_UPLOAD_BYTES) {
+        return res.status(413).json({ success: false, error: 'File is larger than the 25MB limit.', code: 'too_large' });
+      }
+      // Stateless: chunks live as GitHub blobs and the client keeps their shas.
+      const uploadId = `adm_${Date.now()}_${Math.random().toString(36).slice(2, 10).padEnd(8, '0')}`;
+      return res.status(200).json({ success: true, uploadId, path: cleanPath, repo: targetRepo, maxChunkBase64: MAX_CHUNK_BASE64 });
+    }
+
+    if (action === 'upload_chunk') {
+      const targetRepo = resolveRepo(body.repo);
+      if (!UPLOAD_ID_RE.test(String(body.uploadId || ''))) return res.status(400).json({ success: false, error: 'Invalid uploadId', code: 'bad_request' });
+      const index = Number(body.index);
+      if (!Number.isInteger(index) || index < 1) return res.status(400).json({ success: false, error: 'Invalid index', code: 'bad_request' });
+      const chunkBase64 = typeof body.chunkBase64 === 'string' ? body.chunkBase64 : '';
+      if (!chunkBase64) return res.status(400).json({ success: false, error: 'Missing chunkBase64', code: 'bad_request' });
+      if (chunkBase64.length > MAX_CHUNK_BASE64) {
+        return res.status(413).json({ success: false, error: 'Chunk is too large. Send at most about 2 MB per chunk.', code: 'too_large' });
+      }
+      const blobSha = await createBlob(targetRepo, chunkBase64);
+      return res.status(200).json({ success: true, index, blobSha });
+    }
+
+    if (action === 'upload_commit') {
+      const targetRepo = resolveRepo(body.repo);
+      if (!UPLOAD_ID_RE.test(String(body.uploadId || ''))) return res.status(400).json({ success: false, error: 'Invalid uploadId', code: 'bad_request' });
+      if (!cleanPath || cleanPath.endsWith('/')) return res.status(400).json({ success: false, error: 'Missing file path', code: 'bad_request' });
+      const chunkShas = Array.isArray(body.chunkShas) ? body.chunkShas : [];
+      if (chunkShas.length === 0 || chunkShas.length > MAX_CHUNKS || !chunkShas.every(s => typeof s === 'string' && /^[0-9a-f]{40,64}$/i.test(s))) {
+        return res.status(400).json({ success: false, error: 'Invalid chunkShas', code: 'bad_request' });
       }
 
-      const treeItems = [{ path: targetPath, mode: '100644', type: 'blob', sha: null }];
-      
-      const commitSha = await getBranchRef();
-      const parentCommit = await getCommit(commitSha);
-      const newTreeSha = await createTree(parentCommit.tree.sha, treeItems);
-      const newCommitSha = await createCommit(`admin: delete ${targetPath}`, newTreeSha, [commitSha]);
-      await updateRef(newCommitSha);
-      
-      await logAdminAction('delete', { path: targetPath });
-      return res.status(200).json({ success: true });
+      // Read each chunk blob in order and join the raw bytes.
+      const parts = [];
+      let totalBytes = 0;
+      for (const chunkSha of chunkShas) {
+        const blob = await gitGet(targetRepo, `/git/blobs/${chunkSha}`, 'upload chunk');
+        const buf = Buffer.from(String(blob.content || '').replace(/\s+/g, ''), 'base64');
+        totalBytes += buf.length;
+        if (totalBytes > MAX_UPLOAD_BYTES) throw apiError(413, 'too_large', 'File is larger than the 25MB limit.');
+        parts.push(buf);
+      }
+
+      const result = await writeFile({
+        targetRepo,
+        path: cleanPath,
+        contentBase64: Buffer.concat(parts).toString('base64'),
+        overwrite: body.overwrite,
+        sha: body.sha,
+        message: `admin: upload ${cleanPath}`
+      });
+      await purgeCdn(targetRepo, [cleanPath]);
+      await logAdminAction('upload_commit', { path: cleanPath, repo: targetRepo, chunks: chunkShas.length, commitSha: result.commitSha });
+      return res.status(200).json({ success: true, path: cleanPath, sha: result.blobSha, commitSha: result.commitSha, repo: targetRepo });
+    }
+
+    if (action === 'delete') {
+      const targetRepo = resolveRepo(body.repo);
+      if (!cleanPath) return res.status(400).json({ success: false, error: 'Missing path', code: 'bad_request' });
+      const meta = await getFileMeta(targetRepo, cleanPath);
+      if (!meta) return res.status(404).json({ success: false, error: `File not found: ${cleanPath}`, code: 'not_found' });
+
+      const commitSha = await commitChanges(targetRepo, [{ path: cleanPath, mode: '100644', type: 'blob', sha: null }], `admin: delete ${cleanPath}`);
+      await purgeCdn(targetRepo, [cleanPath]);
+      await logAdminAction('delete', { path: cleanPath, repo: targetRepo, commitSha });
+      return res.status(200).json({ success: true, commitSha, repo: targetRepo });
     }
 
     if (action === 'delete_files') {
-      const { files } = req.body; // Array of {path, sha}
-      if (!files || !Array.isArray(files)) throw new Error("Missing files array");
-      
-      const normalizedFiles = [];
-      for (const f of files) {
-        let p = (f.path || '').trim().replace(/\\/g, '/').replace(/^\/+/, '');
-        if (p.includes('..')) {
-          return res.status(400).json({ error: 'Invalid path traversal detected in bulk delete.' });
-        }
-        if (!p.startsWith('content/') && !p.startsWith('cover/')) {
-          p = 'content/' + p;
-        }
-        normalizedFiles.push({ path: p, sha: f.sha });
+      const targetRepo = resolveRepo(body.repo);
+      const files = Array.isArray(body.files) ? body.files : [];
+      const folders = Array.isArray(body.folders) ? body.folders : [];
+      if (files.length === 0 && folders.length === 0) {
+        return res.status(400).json({ success: false, error: 'Missing files array', code: 'bad_request' });
       }
-      
-      const treeItems = normalizedFiles.map(f => ({ path: f.path, mode: '100644', type: 'blob', sha: null }));
-      
-      const commitSha = await getBranchRef();
-      const parentCommit = await getCommit(commitSha);
-      const newTreeSha = await createTree(parentCommit.tree.sha, treeItems);
-      const newCommitSha = await createCommit(`admin: bulk delete ${normalizedFiles.length} files`, newTreeSha, [commitSha]);
-      await updateRef(newCommitSha);
-      
-      await logAdminAction('delete_files', { count: normalizedFiles.length, files: normalizedFiles.map(f => f.path) });
-      return res.status(200).json({ success: true });
+
+      const listing = await readRepoTree(targetRepo);
+      if (listing.truncated) throw ghFail('Repository tree is too large to delete in one request.');
+      const blobs = listing.tree.filter(i => i.type === 'blob');
+      const present = new Set(blobs.map(b => b.path));
+
+      const wanted = new Set();
+      for (const f of files) {
+        const p = normalizeRepoPath(f && f.path);
+        if (p && present.has(p)) wanted.add(p);
+      }
+      // Folders expand to every blob under them on the branch.
+      for (const folder of folders) {
+        const folderPath = normalizeRepoPath(folder);
+        if (!folderPath) continue;
+        const prefix = `${folderPath}/`;
+        blobs.forEach(b => { if (b.path.startsWith(prefix)) wanted.add(b.path); });
+      }
+
+      const toDelete = [...wanted];
+      if (toDelete.length === 0) return res.status(404).json({ success: false, error: 'None of the selected files were found.', code: 'not_found' });
+      const commitSha = await commitChanges(
+        targetRepo,
+        toDelete.map(p => ({ path: p, mode: '100644', type: 'blob', sha: null })),
+        `admin: bulk delete ${toDelete.length} files`
+      );
+      await purgeCdn(targetRepo, toDelete);
+      await logAdminAction('delete_files', { count: toDelete.length, files: toDelete, repo: targetRepo, commitSha });
+      return res.status(200).json({ success: true, commitSha, deleted: toDelete.length, repo: targetRepo });
     }
 
     if (action === 'get_config') {
@@ -725,108 +759,75 @@ export default async function handler(req, res) {
     }
 
     if (action === 'rename_file') {
-      const srcPath = (rawPath || cleanPath || '').trim().replace(/\\/g, '/').replace(/^\/+/, '');
-      const dstPath = (cleanNewPath || req.body.newPath || '').trim().replace(/\\/g, '/').replace(/^\/+/, '');
-      if (!srcPath || !dstPath) throw new Error("Missing path or newPath");
-      if (srcPath.includes('..') || dstPath.includes('..')) {
-        return res.status(400).json({ error: 'Invalid path traversal detected.' });
-      }
-      if (srcPath === dstPath) return res.status(200).json({ success: true, message: 'Source and destination paths are identical' });
+      const targetRepo = resolveRepo(body.repo);
+      if (!cleanPath || !cleanNewPath) return res.status(400).json({ success: false, error: 'Missing path or newPath', code: 'bad_request' });
+      if (cleanNewPath.endsWith('/')) return res.status(400).json({ success: false, error: 'newPath must name a file', code: 'bad_request' });
 
-      // Determine which repo holds the source file
-      let targetRepo = body.repo;
-      const encodedSrc = srcPath.split('/').map(s => encodeURIComponent(s)).join('/');
-      let fileRes;
+      // Keep the source extension when the new name has none, so the file stays visible in the app.
+      const extOf = (name) => (name.match(/\.[A-Za-z0-9]+$/) || [''])[0];
+      const srcName = cleanPath.split('/').pop();
+      const dstName = cleanNewPath.split('/').pop();
+      const dstPath = (!extOf(dstName) && extOf(srcName)) ? cleanNewPath + extOf(srcName) : cleanNewPath;
 
-      if (targetRepo) {
-        fileRes = await ghApi('GET', `/contents/${encodedSrc}`, undefined, targetRepo);
-      } else {
-        // Try primary content repo first
-        fileRes = await ghApi('GET', `/contents/${encodedSrc}`, undefined, repo);
-        if (fileRes.ok) {
-          targetRepo = repo;
-        } else if (fallbackRepo !== repo) {
-          // Fallback to core repo
-          const fbRes = await ghApi('GET', `/contents/${encodedSrc}`, undefined, fallbackRepo);
-          if (fbRes.ok) {
-            fileRes = fbRes;
-            targetRepo = fallbackRepo;
-          }
-        }
+      if (dstPath === cleanPath) {
+        const headSha = await getBranchHead(targetRepo);
+        return res.status(200).json({ success: true, oldPath: cleanPath, newPath: dstPath, commitSha: headSha, repo: targetRepo });
       }
 
-      if (!fileRes || !fileRes.ok) {
-        throw new Error(`Original file not found on GitHub (${srcPath})`);
+      const srcMeta = await getFileMeta(targetRepo, cleanPath);
+      if (!srcMeta) return res.status(404).json({ success: false, error: `Original file not found (${cleanPath})`, code: 'not_found' });
+      const dstMeta = await getFileMeta(targetRepo, dstPath);
+      if (dstMeta && body.overwrite !== true) {
+        return res.status(409).json({ success: false, error: `A file already exists at ${dstPath}.`, code: 'exists' });
       }
 
-      const fileData = await fileRes.json();
-      const fileSha = fileData.sha;
-      if (!fileSha) throw new Error("Unable to determine file SHA for rename");
-
-      const treeItems = [
-        { path: srcPath, mode: '100644', type: 'blob', sha: null },
-        { path: dstPath, mode: '100644', type: 'blob', sha: fileSha }
-      ];
-
-      const commitSha = await getBranchRef(targetRepo);
-      const parentCommit = await getCommit(commitSha, targetRepo);
-      const newTreeSha = await createTree(parentCommit.tree.sha, treeItems, targetRepo);
-      const newCommitSha = await createCommit(`admin: rename ${srcPath} to ${dstPath}`, newTreeSha, [commitSha], targetRepo);
-      await updateRef(newCommitSha, targetRepo);
-
-      await logAdminAction('rename_file', { old: srcPath, new: dstPath, repo: targetRepo });
-      return res.status(200).json({ success: true, oldPath: srcPath, newPath: dstPath, repo: targetRepo });
+      const commitSha = await commitChanges(targetRepo, [
+        { path: cleanPath, mode: '100644', type: 'blob', sha: null },
+        { path: dstPath, mode: '100644', type: 'blob', sha: srcMeta.sha }
+      ], `admin: rename ${cleanPath} to ${dstPath}`);
+      await purgeCdn(targetRepo, [cleanPath, dstPath]);
+      await logAdminAction('rename_file', { old: cleanPath, new: dstPath, repo: targetRepo, commitSha });
+      return res.status(200).json({ success: true, oldPath: cleanPath, newPath: dstPath, commitSha, repo: targetRepo });
     }
 
     if (action === 'rename_folder') {
-      const srcPath = (req.body.oldPath || cleanPath || '').trim().replace(/\\/g, '/').replace(/^\/+/, '');
-      const dstPath = (cleanNewPath || (req.body.newPath || '').trim().replace(/\\/g, '/').replace(/^\/+/, ''));
-      if (!srcPath || !dstPath) throw new Error("Missing oldPath or newPath");
-      if (srcPath.includes('..') || dstPath.includes('..')) {
-        return res.status(400).json({ error: 'Invalid path traversal detected.' });
+      const targetRepo = resolveRepo(body.repo);
+      const srcFolder = normalizeRepoPath(body.oldPath || cleanPath);
+      const dstFolder = normalizeRepoPath(body.newPath || cleanNewPath);
+      if (!srcFolder || !dstFolder) return res.status(400).json({ success: false, error: 'Missing oldPath or newPath', code: 'bad_request' });
+
+      const normOld = `${srcFolder}/`;
+      const normNew = `${dstFolder}/`;
+      if (srcFolder === dstFolder) {
+        const headSha = await getBranchHead(targetRepo);
+        return res.status(200).json({ success: true, commitSha: headSha, moved: 0, repo: targetRepo });
       }
+      if (normNew.startsWith(normOld)) return res.status(400).json({ success: false, error: 'A folder cannot be moved into itself.', code: 'bad_request' });
 
-      let normOld = srcPath.startsWith('content/') || srcPath.startsWith('cover/') ? srcPath : 'content/' + srcPath;
-      let normNew = dstPath.startsWith('content/') || dstPath.startsWith('cover/') ? dstPath : 'content/' + dstPath;
+      const listing = await readRepoTree(targetRepo);
+      if (listing.truncated) throw ghFail('Repository tree is too large to rename a folder in one request.');
+      const blobs = listing.tree.filter(i => i.type === 'blob');
+      const affected = blobs.filter(i => i.path.startsWith(normOld));
+      if (affected.length === 0) return res.status(404).json({ success: false, error: `No files found in folder ${normOld}`, code: 'not_found' });
 
-      if (!normOld.endsWith('/')) normOld += '/';
-      if (!normNew.endsWith('/')) normNew += '/';
-
-      let targetRepo = body.repo;
-      if (!targetRepo) {
-        // Find which repo contains files in normOld
-        targetRepo = repo;
-        const commitSha = await getBranchRef(repo);
-        const parentCommit = await getCommit(commitSha, repo);
-        const resTree = await ghApi('GET', `/git/trees/${parentCommit.tree.sha}?recursive=1`, undefined, repo);
-        const fullTree = resTree.ok ? await resTree.json() : { tree: [] };
-        const count = (fullTree.tree || []).filter(item => item.type === 'blob' && item.path.startsWith(normOld)).length;
-        if (count === 0 && fallbackRepo !== repo) {
-          targetRepo = fallbackRepo;
-        }
+      const destinationHasFiles = blobs.some(i => i.path.startsWith(normNew));
+      if (destinationHasFiles && body.overwrite !== true) {
+        return res.status(409).json({ success: false, error: `Destination ${normNew} already has files.`, code: 'exists' });
       }
-
-      const commitSha = await getBranchRef(targetRepo);
-      const parentCommit = await getCommit(commitSha, targetRepo);
-      const resTree = await ghApi('GET', `/git/trees/${parentCommit.tree.sha}?recursive=1`, undefined, targetRepo);
-      if (!resTree.ok) throw new Error("Failed to fetch repository tree");
-      const fullTree = await resTree.json();
-
-      const affectedFiles = (fullTree.tree || []).filter(item => item.type === 'blob' && item.path.startsWith(normOld));
-      if (affectedFiles.length === 0) throw new Error(`No files found in folder ${normOld} to rename`);
 
       const treeItems = [];
-      for (const file of affectedFiles) {
-        treeItems.push({ path: file.path, mode: '100644', type: 'blob', sha: null });
+      const written = [];
+      for (const file of affected) {
         const newFilePath = normNew + file.path.slice(normOld.length);
+        treeItems.push({ path: file.path, mode: '100644', type: 'blob', sha: null });
         treeItems.push({ path: newFilePath, mode: '100644', type: 'blob', sha: file.sha });
+        written.push(file.path, newFilePath);
       }
 
-      const newTreeSha = await createTree(parentCommit.tree.sha, treeItems, targetRepo);
-      const newCommitSha = await createCommit(`admin: rename folder ${normOld} to ${normNew}`, newTreeSha, [commitSha], targetRepo);
-      await updateRef(newCommitSha, targetRepo);
-      await logAdminAction('rename_folder', { old: normOld, new: normNew, count: affectedFiles.length, repo: targetRepo });
-      return res.status(200).json({ success: true, repo: targetRepo });
+      const commitSha = await commitChanges(targetRepo, treeItems, `admin: rename folder ${normOld} to ${normNew}`);
+      await purgeCdn(targetRepo, written);
+      await logAdminAction('rename_folder', { old: normOld, new: normNew, count: affected.length, repo: targetRepo, commitSha });
+      return res.status(200).json({ success: true, commitSha, moved: affected.length, repo: targetRepo });
     }
 
     if (action === 'add_admin' || action === 'remove_admin' || action === 'ban_user') {
@@ -1527,6 +1528,9 @@ export default async function handler(req, res) {
 
     return res.status(400).json({ error: 'Unknown action' });
   } catch (error) {
-    return res.status(error.statusCode || 500).json({ error: error.message });
+    const status = error.statusCode || 500;
+    const CODES = ['conflict', 'exists', 'too_large', 'not_found', 'bad_request', 'forbidden', 'github_error'];
+    const code = CODES.includes(error.code) ? error.code : (status === 502 ? 'github_error' : 'server_error');
+    return res.status(status).json({ success: false, error: error.message, code });
   }
 }

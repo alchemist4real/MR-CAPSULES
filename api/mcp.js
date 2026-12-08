@@ -54,12 +54,13 @@ export default async function handler(req, res) {
   const GH_CODEBASE_REPO = 'MR-CAPSULES';
   const GH_CONTENT_REPO = process.env.GITHUB_CONTENT_REPO || 'MR-CAPSULES-CONTENT';
   const GH_REPO = GH_CONTENT_REPO; // Default for content, upload, and cover tools
-  const SUPERADMIN_EMAIL = process.env.SUPERADMIN_EMAIL || 'muqorroben@gmail.com';
+  // Set SUPERADMIN_EMAIL in the deployment environment; no personal default lives in code.
+  const SUPERADMIN_EMAIL = process.env.SUPERADMIN_EMAIL || '';
   const MAX_KEYS_PER_USER = 5;
 
   const initUrlObj = new URL(req.url, `https://${req.headers.host || 'mr-capsules.vercel.app'}`);
   if (initUrlObj.searchParams.get('upload') === 'true') {
-    return handleDirectUpload(req, res, SUPABASE_URL, SB_SERVICE_KEY, GITHUB_TOKEN, GH_OWNER, GH_CONTENT_REPO, SUPERADMIN_EMAIL);
+    return handleDirectUpload(req, res, SUPABASE_URL, SB_SERVICE_KEY, GITHUB_TOKEN, SUPERADMIN_EMAIL);
   }
 
 
@@ -396,7 +397,7 @@ export function getMcpToolsList() {
     { name: 'upload_status', description: 'Check status, received chunks, and missing chunks of an active chunked upload session.', inputSchema: { type: 'object', properties: { uploadId: { type: 'string', description: 'Session ID returned by upload_init' } }, required: ['uploadId'] } },
     { name: 'upload_cancel', description: 'Cancel an active chunked upload session and clean up temporary chunk data.', inputSchema: { type: 'object', properties: { uploadId: { type: 'string', description: 'Session ID returned by upload_init' } }, required: ['uploadId'] } },
     { name: 'content_delete', description: 'Delete one or more content files in a single atomic Git commit. Accepts either a single path string or an array of paths.', inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'Single file path to delete' }, paths: { type: 'array', items: { type: 'string' }, description: 'Array of file paths to delete in bulk' } } } },
-    { name: 'content_rename', description: 'Rename or move a content file', inputSchema: { type: 'object', properties: { path: { type: 'string' }, newPath: { type: 'string' } }, required: ['path', 'newPath'] } },
+    { name: 'content_rename', description: 'Rename or move a content file. If newPath has no extension, the old extension is kept. Refuses when newPath already exists unless overwrite is true.', inputSchema: { type: 'object', properties: { path: { type: 'string' }, newPath: { type: 'string' }, overwrite: { type: 'boolean' } }, required: ['path', 'newPath'] } },
     { name: 'tasks_list', description: 'List content tasks on the board. Supports filtering by status, priority, semester, block, and pagination. By default returns compact task summaries saving tokens.', inputSchema: { type: 'object', properties: { status: { type: 'string', enum: ['open', 'in_progress', 'in_review', 'done'], description: 'Filter by task status' }, priority: { type: 'string', enum: ['low', 'normal', 'high', 'urgent'], description: 'Filter by priority' }, semester: { type: 'string', description: 'Filter by semester' }, block: { type: 'string', description: 'Filter by block' }, limit: { type: 'number', description: 'Max tasks to return (default 20, max 100)' }, offset: { type: 'number', description: 'Offset for pagination (default 0)' }, compact: { type: 'boolean', description: 'If true (default), returns compact task summaries without lengthy descriptions' } } } },
     { name: 'tasks_create', description: 'Create a new content task (management only)', inputSchema: { type: 'object', properties: { title: { type: 'string' }, description: { type: 'string' }, semester: { type: 'string' }, block: { type: 'string' }, category: { type: 'string' }, priority: { type: 'string', enum: ['low','normal','high','urgent'] } }, required: ['title'] } },
     { name: 'tasks_claim', description: 'Claim an open task (developer only)', inputSchema: { type: 'object', properties: { task_id: { type: 'string' } }, required: ['task_id'] } },
@@ -641,7 +642,7 @@ async function authenticateOAuthAccessToken(token, supabaseUrl, sbKey, reqHost =
 // ═══════════════════════════════════════════════════════════════
 
 async function resolveRoles(userId, email, supabaseUrl, sbKey, superAdminEmail) {
-  const isSuperAdmin = email === superAdminEmail;
+  const isSuperAdmin = !!superAdminEmail && email === superAdminEmail;
 
   const encEmail = encodeURIComponent(email || '');
   const roleRes = await sbFetch(`${supabaseUrl}/rest/v1/user_roles?identifier=eq.${encEmail}&select=role`, {
@@ -726,7 +727,9 @@ async function checkRateLimit(keyId, supabaseUrl, sbKey) {
 // GITHUB API HELPER
 // ═══════════════════════════════════════════════════════════════
 
-async function ghApi(method, endpoint, bodyObj, githubToken, owner, repo) {
+// allowCodeRepoFallback is opt-in and only for explicit read tools. Write paths must
+// never read a sha or check existence in another repo, so the default is false.
+async function ghApi(method, endpoint, bodyObj, githubToken, owner, repo, allowCodeRepoFallback = false) {
   let res = await fetch(`https://api.github.com/repos/${owner}/${repo}${endpoint}`, {
     method,
     headers: {
@@ -737,7 +740,7 @@ async function ghApi(method, endpoint, bodyObj, githubToken, owner, repo) {
     body: bodyObj ? JSON.stringify(bodyObj) : undefined
   });
 
-  if (!res.ok && res.status === 404 && repo !== 'MR-CAPSULES' && method === 'GET') {
+  if (allowCodeRepoFallback && !res.ok && res.status === 404 && repo !== 'MR-CAPSULES' && method === 'GET') {
     res = await fetch(`https://api.github.com/repos/${owner}/MR-CAPSULES${endpoint}`, {
       method,
       headers: {
@@ -752,16 +755,128 @@ async function ghApi(method, endpoint, bodyObj, githubToken, owner, repo) {
   return res;
 }
 
+// Read-only lookup of the content mount (gitrouter_app_state, id repo_mount_config).
+// Never writes to any gitrouter_* table. Falls back to env/defaults when the row is missing.
+const MOUNT_NAME_RE = /^[A-Za-z0-9._-]{1,100}$/;
+const MOUNT_BRANCH_RE = /^[A-Za-z0-9._\/-]{1,200}$/;
+async function resolveContentMount(su, sk) {
+  const mount = {
+    owner: process.env.GITHUB_CONTENT_OWNER || process.env.GITHUB_OWNER || 'alchemist4real',
+    repo: process.env.GITHUB_CONTENT_REPO || 'MR-CAPSULES-CONTENT',
+    branch: 'main'
+  };
+  if (!su || !sk) return mount;
+  try {
+    const res = await fetch(`${su}/rest/v1/gitrouter_app_state?id=eq.repo_mount_config&select=state_data`, {
+      headers: { 'apikey': sk, 'Authorization': `Bearer ${sk}` }
+    });
+    if (!res.ok) return mount;
+    const rows = await res.json();
+    const cfg = rows?.[0]?.state_data;
+    if (cfg && typeof cfg === 'object') {
+      if (typeof cfg.owner === 'string' && MOUNT_NAME_RE.test(cfg.owner)) mount.owner = cfg.owner;
+      if (typeof cfg.primaryRepo === 'string' && MOUNT_NAME_RE.test(cfg.primaryRepo)) mount.repo = cfg.primaryRepo;
+      if (typeof cfg.branch === 'string' && MOUNT_BRANCH_RE.test(cfg.branch) && !cfg.branch.includes('..')) mount.branch = cfg.branch;
+    }
+  } catch (e) { /* keep env/default mount */ }
+  return mount;
+}
+
+// Turns a failed GitHub response into an Error that carries the GitHub message.
+async function ghFail(res, what) {
+  let detail = '';
+  try { const j = await res.json(); detail = j?.message || ''; } catch (e) {}
+  const err = new Error(`GitHub ${what} failed (HTTP ${res.status})${detail ? `: ${detail}` : ''}`);
+  err.statusCode = res.status === 404 ? 404 : 502;
+  return err;
+}
+
+// Creates a blob in the target repo and returns its sha. Blobs are content-addressed, so one
+// blob can be referenced again when the tree commit is retried.
+async function createGitBlob(owner, repo, contentBase64, githubToken) {
+  const res = await ghApi('POST', '/git/blobs', { content: contentBase64, encoding: 'base64' }, githubToken, owner, repo);
+  if (!res.ok) throw await ghFail(res, 'blob create');
+  const data = await res.json();
+  if (!data?.sha) throw new Error('GitHub blob create returned no sha');
+  return data.sha;
+}
+
+// One shared Git Data commit path for every MCP write. treeItems are {path, mode, type, sha}
+// entries (sha null deletes). Reads the branch head, builds tree and commit, then moves the ref
+// with force:false. A moved ref (422) is retried from a fresh head up to 3 times.
+// Returns the new commit sha.
+async function commitChanges(owner, repo, branch, treeItems, message, githubToken) {
+  const MAX_RETRIES = 3;
+  let lastErr = null;
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    if (attempt > 0) await new Promise(r => setTimeout(r, attempt * 500));
+
+    const refRes = await ghApi('GET', `/git/refs/heads/${branch}`, null, githubToken, owner, repo);
+    if (!refRes.ok) throw await ghFail(refRes, `read branch "${branch}"`);
+    const headSha = (await refRes.json())?.object?.sha;
+    if (!headSha) throw new Error(`GitHub branch "${branch}" has no head commit`);
+
+    const commitRes = await ghApi('GET', `/git/commits/${headSha}`, null, githubToken, owner, repo);
+    if (!commitRes.ok) throw await ghFail(commitRes, 'read head commit');
+    const baseTree = (await commitRes.json())?.tree?.sha;
+    if (!baseTree) throw new Error('GitHub head commit has no tree');
+
+    const treeRes = await ghApi('POST', '/git/trees', { base_tree: baseTree, tree: treeItems }, githubToken, owner, repo);
+    if (!treeRes.ok) throw await ghFail(treeRes, 'tree create');
+    const treeSha = (await treeRes.json())?.sha;
+    if (!treeSha) throw new Error('GitHub tree create returned no sha');
+
+    const newCommitRes = await ghApi('POST', '/git/commits', { message, tree: treeSha, parents: [headSha] }, githubToken, owner, repo);
+    if (!newCommitRes.ok) throw await ghFail(newCommitRes, 'commit create');
+    const newCommitSha = (await newCommitRes.json())?.sha;
+    if (!newCommitSha) throw new Error('GitHub commit create returned no sha');
+
+    const patchRes = await ghApi('PATCH', `/git/refs/heads/${branch}`, { sha: newCommitSha, force: false }, githubToken, owner, repo);
+    if (patchRes.ok) return newCommitSha;
+    if (patchRes.status === 422) {
+      // Branch moved since we read it: retry from a fresh head
+      lastErr = await ghFail(patchRes, `branch "${branch}" update`);
+      continue;
+    }
+    throw await ghFail(patchRes, `branch "${branch}" update`);
+  }
+  const err = new Error(`Could not update branch "${branch}" after ${MAX_RETRIES + 1} attempts (the branch kept moving): ${lastErr?.message || 'ref moved'}`);
+  err.statusCode = 409;
+  throw err;
+}
+
+// Purges jsDelivr for written paths so the CDN does not serve stale copies. Max 20 paths,
+// 3 s timeout per request, errors ignored.
+async function purgeJsDelivr(owner, repo, branch, paths) {
+  const unique = [...new Set((paths || []).filter(Boolean))].slice(0, 20);
+  await Promise.allSettled(unique.map(async (p) => {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 3000);
+    try {
+      const encoded = p.split('/').map(encodeURIComponent).join('/');
+      await fetch(`https://purge.jsdelivr.net/gh/${owner}/${repo}@${branch}/${encoded}`, { signal: ctl.signal });
+    } catch (e) {
+      // ignored: purge is best effort
+    } finally {
+      clearTimeout(timer);
+    }
+  }));
+}
+
 // ═══════════════════════════════════════════════════════════════
 // METHOD ROUTER
 // ═══════════════════════════════════════════════════════════════
 
 async function routeMethod(method, params, auth, roles, cfg) {
-  const { SUPABASE_URL: su, SB_SERVICE_KEY: sk, GITHUB_TOKEN: gt, GH_OWNER: go, GH_REPO: gr, GH_CODEBASE_REPO: gcr = 'MR-CAPSULES', MAX_KEYS_PER_USER: maxKeys, SUPERADMIN_EMAIL } = cfg;
+  const { SUPABASE_URL: su, SB_SERVICE_KEY: sk, GITHUB_TOKEN: gt, GH_OWNER: go, GH_CODEBASE_REPO: gcr = 'MR-CAPSULES', MAX_KEYS_PER_USER: maxKeys, SUPERADMIN_EMAIL } = cfg;
 
   validateToolArguments(method, params);
 
   const m = (method || '').replace(/\./g, '_');
+
+  // Content mount, resolved at most once per request and only when a content tool needs it
+  let mountPromise = null;
+  const contentMount = () => mountPromise || (mountPromise = resolveContentMount(su, sk));
 
   if (m === 'system_health') {
     return {
@@ -804,41 +919,46 @@ async function routeMethod(method, params, auth, roles, cfg) {
     return res;
   }
 
-  if (m === 'content_list') return contentList(params, gt, go, gr);
+  if (m === 'content_list') { const mt = await contentMount(); return contentList(params, gt, mt.owner, mt.repo, mt.branch); }
   if (m === 'content_search') {
     const q = params.query || params.search;
     if (!q) throw err400('Missing params.query');
-    return contentSearch({ ...params, query: q }, gt, go, gr, cfg.reqHost);
+    const mt = await contentMount();
+    return contentSearch({ ...params, query: q }, gt, mt.owner, mt.repo, cfg.reqHost, mt.branch);
   }
   if (m === 'content_get') {
     if (!params.path) throw err400('Missing params.path');
     params.path = sanitizeAndNormalizePath(params.path);
-    return contentGet(params, gt, go, gr, cfg.reqHost);
+    const mt = await contentMount();
+    return contentGet(params, gt, mt.owner, mt.repo, cfg.reqHost, mt.branch);
   }
-  if (m === 'content_tree') return contentTree(params, gt, go, gr);
+  if (m === 'content_tree') { const mt = await contentMount(); return contentTree(params, gt, mt.owner, mt.repo, mt.branch); }
   if (m === 'content_upload') {
     if (!roles.hasDivision && !roles.isAdmin) throw err403('Division membership required to upload');
     if (!params.path || (!params.contentBase64 && !params.contentGzipBase64 && !params.url)) throw err400('Missing params.path, params.contentBase64, params.contentGzipBase64, or params.url');
-    validatePath(params.path);
+    params.path = validatePath(params.path);
     delete params.isChunkedCommit; // internal flag only (skips size checks)
     if (params.url) assertSafeFetchUrl(params.url);
-    return contentUpload(params, auth.email, gt, go, gr, su, sk);
+    const mt = await contentMount();
+    return contentUpload(params, auth.email, gt, mt.owner, mt.repo, su, sk, mt.branch);
   }
   if (m === 'content_upload_from_agent_path') {
     if (!roles.hasDivision && !roles.isAdmin) throw err403('Division membership required to upload');
     if (!params.agentFilePath || !params.targetPath) throw err400('Missing params.agentFilePath or params.targetPath');
-    validatePath(params.targetPath);
-    return contentUploadFromAgentPath(params, auth, cfg.reqHost, gt, go, gr);
+    params.targetPath = validatePath(params.targetPath);
+    const mt = await contentMount();
+    return contentUploadFromAgentPath(params, auth, cfg.reqHost, gt, mt.owner, mt.repo);
   }
   if (m === 'content_pull_to_sandbox') {
     if (!params.path) throw err400('Missing params.path');
     params.path = sanitizeAndNormalizePath(params.path);
-    return contentPullToSandbox(params, gt, go, gr, cfg.reqHost);
+    const mt = await contentMount();
+    return contentPullToSandbox(params, gt, mt.owner, mt.repo, cfg.reqHost, mt.branch);
   }
   if (m === 'upload_init') {
     if (!roles.hasDivision && !roles.isAdmin) throw err403('Division membership required to upload');
     if (!params.path || !params.totalChunks) throw err400('Missing params.path or params.totalChunks');
-    validatePath(params.path);
+    params.path = validatePath(params.path);
     return uploadInit(params, auth.email, su, sk);
   }
   if (m === 'upload_chunk') {
@@ -847,7 +967,8 @@ async function routeMethod(method, params, auth, roles, cfg) {
   }
   if (m === 'upload_commit') {
     if (!roles.hasDivision && !roles.isAdmin) throw err403('Division membership required to upload');
-    return uploadCommit(params, auth.email, gt, go, gr, su, sk);
+    const mt = await contentMount();
+    return uploadCommit(params, auth.email, gt, mt.owner, mt.repo, su, sk, mt.branch);
   }
   if (m === 'upload_status') {
     if (!roles.hasDivision && !roles.isAdmin) throw err403('Division membership required');
@@ -860,14 +981,19 @@ async function routeMethod(method, params, auth, roles, cfg) {
   if (m === 'content_delete') {
     if (!roles.isAdmin) throw err403('Admin only to delete content (same rule as the dashboard)');
     if (!params.path && !params.paths) throw err400('Missing params.path or params.paths');
-    return contentDelete(params, auth.email, gt, go, gr, su, sk);
+    // Content delete stays inside content/ or cover/ (the code-repo tools call contentDelete directly)
+    if (Array.isArray(params.paths)) params.paths = params.paths.map(p => validatePath(p));
+    if (params.path) params.path = validatePath(params.path);
+    const mt = await contentMount();
+    return contentDelete(params, auth.email, gt, mt.owner, mt.repo, su, sk, mt.branch);
   }
   if (m === 'content_rename') {
     if (!roles.isAdmin) throw err403('Admin only to rename content (same rule as the dashboard)');
     if (!params.path || !params.newPath) throw err400('Missing params.path or params.newPath');
-    validatePath(params.path);
-    validatePath(params.newPath);
-    return contentRename(params, auth.email, gt, go, gr, su, sk);
+    params.path = validatePath(params.path);
+    params.newPath = validatePath(params.newPath);
+    const mt = await contentMount();
+    return contentRename(params, auth.email, gt, mt.owner, mt.repo, su, sk, mt.branch);
   }
 
   if (m === 'tasks_list') {
@@ -958,30 +1084,32 @@ async function routeMethod(method, params, auth, roles, cfg) {
     return divisionsGetMembers(params.division_id, su, sk);
   }
 
-  if (m === 'cover_list') return coverList(params, gt, go, gr);
+  if (m === 'cover_list') { const mt = await contentMount(); return coverList(params, gt, mt.owner, mt.repo, mt.branch); }
   if (m === 'cover_upload') {
     if (!roles.hasDivision && !roles.isAdmin) throw err403('Division membership required to upload cover');
     if (!params.filename || !params.contentBase64) throw err400('Missing params.filename or params.contentBase64');
-    const path = params.filename.startsWith('cover/') ? params.filename : `cover/${params.filename}`;
-    validatePath(path);
-    return contentUpload({ path, contentBase64: params.contentBase64 }, auth.email, gt, go, gr, su, sk);
+    const path = validatePath(params.filename.startsWith('cover/') ? params.filename : `cover/${params.filename}`);
+    const mt = await contentMount();
+    return contentUpload({ path, contentBase64: params.contentBase64 }, auth.email, gt, mt.owner, mt.repo, su, sk, mt.branch);
   }
   if (m === 'cover_delete') {
     if (!roles.hasDivision && !roles.isAdmin) throw err403('Division membership required to delete cover');
     if (!params.filename) throw err400('Missing params.filename');
-    const path = params.filename.startsWith('cover/') ? params.filename : `cover/${params.filename}`;
-    validatePath(path);
-    return contentDelete({ path }, auth.email, gt, go, gr, su, sk);
+    const path = validatePath(params.filename.startsWith('cover/') ? params.filename : `cover/${params.filename}`);
+    const mt = await contentMount();
+    return contentDelete({ path }, auth.email, gt, mt.owner, mt.repo, su, sk, mt.branch);
   }
 
-  if (m === 'docs_get') return docsGet(params, gt, go, gr, cfg.reqHost);
+  if (m === 'docs_get') { const mt = await contentMount(); return docsGet(params, gt, mt.owner, mt.repo, cfg.reqHost, mt.branch); }
   if (m === 'docs_update_section') {
     if (!roles.isAdmin) throw err403('Admin only to edit documentation');
-    return docsUpdateSection(params, auth.email, gt, go, gr, su, sk);
+    const mt = await contentMount();
+    return docsUpdateSection(params, auth.email, gt, mt.owner, mt.repo, su, sk, mt.branch);
   }
   if (m === 'docs_add_section') {
     if (!roles.isAdmin) throw err403('Admin only to edit documentation');
-    return docsAddSection(params, auth.email, gt, go, gr, su, sk);
+    const mt = await contentMount();
+    return docsAddSection(params, auth.email, gt, mt.owner, mt.repo, su, sk, mt.branch);
   }
 
   if (m === 'users_remove_device') {
@@ -1052,8 +1180,9 @@ async function routeMethod(method, params, auth, roles, cfg) {
   if (m === 'content_delete_files') {
     if (!roles.isAdmin) throw err403('Admin only to delete content (same rule as the dashboard)');
     if (!params.paths || !Array.isArray(params.paths) || params.paths.length === 0) throw err400('Missing params.paths array');
-    params.paths.forEach(p => validatePath(p));
-    return contentDeleteFiles(params.paths, auth.email, gt, go, gr, su, sk);
+    params.paths = params.paths.map(p => validatePath(p));
+    const mt = await contentMount();
+    return contentDeleteFiles(params.paths, auth.email, gt, mt.owner, mt.repo, su, sk, mt.branch);
   }
 
   if (m === 'tasks_delete') {
@@ -1228,8 +1357,16 @@ function validateDoctorTabletPath(value, key) {
   return value;
 }
 
+// Normalises a repo path before it is committed: trim, backslashes to /, no leading /,
+// collapsed slashes, traversal and forbidden characters rejected. No prefix rule.
+function normalizeRepoPath(path) {
+  return sanitizeAndNormalizePath(String(path ?? '').trim().replace(/\\/g, '/').replace(/^\/+/, ''));
+}
+
+// Content and cover paths: normalised, and must live under content/ or cover/.
+// Callers commit the returned value, never the raw input.
 function validatePath(path) {
-  const cleanPath = sanitizeAndNormalizePath(path);
+  const cleanPath = normalizeRepoPath(path);
   if (!cleanPath.startsWith('content/') && !cleanPath.startsWith('cover/')) {
     throw err400('Path must start with content/ or cover/');
   }
@@ -1683,7 +1820,7 @@ async function revokeOAuthToken(tokenIdOrAccessToken, su, sk) {
 // CONTENT HANDLERS
 // ═══════════════════════════════════════════════════════════════
 
-async function contentList(paramsOrGt, gtOrOwner, ownerOrRepo, repoOptional) {
+async function contentList(paramsOrGt, gtOrOwner, ownerOrRepo, repoOptional, branch = 'main') {
   let params = {}, gt, owner, repo;
   if (typeof paramsOrGt === 'object' && paramsOrGt !== null) {
     params = paramsOrGt;
@@ -1696,7 +1833,7 @@ async function contentList(paramsOrGt, gtOrOwner, ownerOrRepo, repoOptional) {
     repo = ownerOrRepo;
   }
 
-  const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/trees/main?recursive=1`, {
+  const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/trees/${branch}?recursive=1`, {
     headers: { 'Authorization': `Bearer ${gt}`, 'Accept': 'application/vnd.github+json', 'User-Agent': 'MR-CAPSULES-MCP' }
   });
   if (!res.ok) throw new Error('GitHub API error fetching tree');
@@ -1784,7 +1921,7 @@ async function contentList(paramsOrGt, gtOrOwner, ownerOrRepo, repoOptional) {
   return { compact: false, semesters, total_files: matchedCount, count: returnedFilesCount, offset, ...(limit !== null ? { limit } : {}) };
 }
 
-async function contentSearch(params, githubToken, owner, repo, reqHost = 'mr-capsules.vercel.app') {
+async function contentSearch(params, githubToken, owner, repo, reqHost = 'mr-capsules.vercel.app', branch = 'main') {
   const query = (params.query || '').toLowerCase().trim();
   if (!query) throw err400('Missing params.query');
   const semFilter = params.semester ? String(params.semester).toLowerCase().replace(/^semester\s*/i, '') : null;
@@ -1792,7 +1929,7 @@ async function contentSearch(params, githubToken, owner, repo, reqHost = 'mr-cap
   const catFilter = params.category ? String(params.category).toLowerCase() : null;
   const limit = Math.min(50, Math.max(1, parseInt(params.limit) || 20));
 
-  const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/trees/main?recursive=1`, {
+  const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/trees/${branch}?recursive=1`, {
     headers: { 'Authorization': `Bearer ${githubToken}`, 'Accept': 'application/vnd.github+json', 'User-Agent': 'MR-CAPSULES-MCP' }
   });
   if (!res.ok) throw new Error('GitHub API error fetching tree');
@@ -1966,14 +2103,14 @@ function extractSmartContent(html, format = 'smart', options = {}, reqHost = 'mr
   };
 }
 
-async function contentGet(paramsOrPath, githubToken, owner, repo, reqHost = 'mr-capsules.vercel.app') {
+async function contentGet(paramsOrPath, githubToken, owner, repo, reqHost = 'mr-capsules.vercel.app', branch = 'main') {
   const isString = typeof paramsOrPath === 'string';
   const path = isString ? paramsOrPath : paramsOrPath.path;
   const format = (!isString && paramsOrPath.format) ? paramsOrPath.format : (isString ? 'raw' : 'smart');
   const options = isString ? {} : paramsOrPath;
 
   const cleanPath = path.split('/').map(encodeURIComponent).join('/');
-  const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${cleanPath}`, {
+  const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${cleanPath}?ref=${encodeURIComponent(branch)}`, {
     headers: { 'Authorization': `Bearer ${githubToken}`, 'Accept': 'application/vnd.github.v3+json', 'User-Agent': 'MR-CAPSULES-MCP' }
   });
   if (!res.ok) throw err404('File not found: ' + path);
@@ -1989,7 +2126,7 @@ async function contentGet(paramsOrPath, githubToken, owner, repo, reqHost = 'mr-
   return result;
 }
 
-async function contentTree(paramsOrGt, gtOrOwner, ownerOrRepo, repoOptional) {
+async function contentTree(paramsOrGt, gtOrOwner, ownerOrRepo, repoOptional, branch = 'main') {
   let params = {}, gt, owner, repo;
   if (typeof paramsOrGt === 'object' && paramsOrGt !== null) {
     params = paramsOrGt;
@@ -2002,7 +2139,7 @@ async function contentTree(paramsOrGt, gtOrOwner, ownerOrRepo, repoOptional) {
     repo = ownerOrRepo;
   }
 
-  const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/trees/main?recursive=1`, {
+  const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/trees/${branch}?recursive=1`, {
     headers: { 'Authorization': `Bearer ${gt}`, 'Accept': 'application/vnd.github+json', 'User-Agent': 'MR-CAPSULES-MCP' }
   });
   if (!res.ok) throw new Error('GitHub API error');
@@ -2171,7 +2308,7 @@ async function uploadChunk(params, adminEmail, su, sk) {
   };
 }
 
-async function uploadCommit(params, adminEmail, githubToken, owner, repo, su, sk) {
+async function uploadCommit(params, adminEmail, githubToken, owner, repo, su, sk, branch = 'main') {
   const { uploadId } = params;
   if (!uploadId) throw err400('Missing uploadId');
   assertUploadId(uploadId);
@@ -2213,7 +2350,8 @@ async function uploadCommit(params, adminEmail, githubToken, owner, repo, su, sk
     owner,
     repo,
     su,
-    sk
+    sk,
+    branch
   );
 
   // Cleanup session
@@ -2227,6 +2365,7 @@ async function uploadCommit(params, adminEmail, githubToken, owner, repo, su, sk
     totalChunks: session.totalChunks,
     totalBase64Length: fullBase64.length,
     sha: uploadResult.sha,
+    commitSha: uploadResult.commitSha,
     message: `File "${session.path}" assembled and committed successfully!`
   };
 }
@@ -2342,8 +2481,10 @@ async function rewardUserForUpload(adminEmail, path, su, sk) {
 // ROBUST DIRECT FILE UPLOAD (Contents API + Git Data API Conflict Retries)
 // ═══════════════════════════════════════════════════════════════
 
-async function contentUpload(params, adminEmail, githubToken, owner, repo, su, sk) {
-  const { path, isChunkedCommit } = params;
+async function contentUpload(params, adminEmail, githubToken, owner, repo, su, sk, branch = 'main') {
+  const { isChunkedCommit } = params;
+  // The committed path is the normalised path (content_upload and cover tools validate the prefix before this)
+  const path = normalizeRepoPath(params.path);
   let contentBase64 = params.contentBase64;
 
   if (params.contentGzipBase64) {
@@ -2373,84 +2514,19 @@ async function contentUpload(params, adminEmail, githubToken, owner, repo, su, s
     throw err400(`Single-request payload too large (${(base64Len / (1024 * 1024)).toFixed(2)}MB). Maximum payload for direct contentBase64 upload is 3.5MB. For larger files, please pass a public 'url' instead to fetch and commit directly without chunking, or use chunked upload tools.`);
   }
 
-  // ATTEMPT 1: GitHub Contents API (Atomic single-call for files < 100MB)
-  try {
-    let existingSha = null;
-    try {
-      const getRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${encodeURIComponent(path)}`, {
-        headers: { 'Authorization': `Bearer ${githubToken}`, 'Accept': 'application/vnd.github+json', 'User-Agent': 'MR-CAPSULES-MCP' }
-      });
-      if (getRes.ok) {
-        const fileInfo = await getRes.json();
-        existingSha = fileInfo.sha;
-      }
-    } catch (e) { /* file doesn't exist yet, ok */ }
-
-    const putBody = {
-      message: `mcp: upload ${path}`,
-      content: contentBase64
-    };
-    if (existingSha) putBody.sha = existingSha;
-
-    const putRes = await ghApi('PUT', `/contents/${encodeURIComponent(path)}`, putBody, githubToken, owner, repo);
-    if (putRes.ok) {
-      const putData = await putRes.json();
-      await logAction(adminEmail, 'mcp_upload', { path, method: 'contents_api' }, su, sk);
-      await rewardUserForUpload(adminEmail, path, su, sk);
-      return { success: true, path, sha: putData.content?.sha || putData.commit?.sha };
-    }
-  } catch (e) {
-    console.warn('Contents API direct upload failed, attempting Git Data API fallback:', e.message);
-  }
-
-  // ATTEMPT 2: Git Data API with Automatic Exponential Backoff Retries for Fast-Forward Conflicts
-  let maxRetries = 4;
-  let lastErr = null;
-
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
-    try {
-      const blobRes = await ghApi('POST', '/git/blobs', { content: contentBase64, encoding: 'base64' }, githubToken, owner, repo);
-      const blobData = await blobRes.json();
-      if (!blobRes.ok) throw new Error(blobData.message || 'Failed to create blob');
-
-      const refRes = await ghApi('GET', '/git/refs/heads/main', null, githubToken, owner, repo);
-      const refData = await refRes.json();
-      const commitSha = refData.object.sha;
-
-      const commitRes = await ghApi('GET', `/git/commits/${commitSha}`, null, githubToken, owner, repo);
-      const commitData = await commitRes.json();
-
-      const treeRes = await ghApi('POST', '/git/trees', {
-        base_tree: commitData.tree.sha,
-        tree: [{ path, mode: '100644', type: 'blob', sha: blobData.sha }]
-      }, githubToken, owner, repo);
-      const treeData = await treeRes.json();
-
-      const newCommitRes = await ghApi('POST', '/git/commits', {
-        message: `mcp: upload ${path}`,
-        tree: treeData.sha,
-        parents: [commitSha]
-      }, githubToken, owner, repo);
-      const newCommit = await newCommitRes.json();
-
-      const patchRes = await ghApi('PATCH', '/git/refs/heads/main', { sha: newCommit.sha }, githubToken, owner, repo);
-      if (!patchRes.ok) {
-        const patchErr = await patchRes.json();
-        throw new Error(patchErr.message || 'Failed to update git ref');
-      }
-
-      await logAction(adminEmail, 'mcp_upload', { path, attempt }, su, sk);
-      await rewardUserForUpload(adminEmail, path, su, sk);
-      return { success: true, path, sha: newCommit.sha };
-    } catch (err) {
-      lastErr = err;
-      if (attempt < maxRetries) {
-        await new Promise(r => setTimeout(r, attempt * 500));
-      }
-    }
-  }
-
-  throw new Error(`Failed to upload ${path} after ${maxRetries} attempts: ${lastErr?.message || 'Git conflict'}`);
+  // One blob, then one shared Git Data commit (retries when the branch moved). Every GitHub
+  // response is checked inside the helpers, so a refusal throws instead of reporting success.
+  const blobSha = await createGitBlob(owner, repo, contentBase64, githubToken);
+  const commitSha = await commitChanges(
+    owner, repo, branch,
+    [{ path, mode: '100644', type: 'blob', sha: blobSha }],
+    `mcp: upload ${path}`,
+    githubToken
+  );
+  await purgeJsDelivr(owner, repo, branch, [path]);
+  await logAction(adminEmail, 'mcp_upload', { path, commitSha }, su, sk);
+  await rewardUserForUpload(adminEmail, path, su, sk);
+  return { success: true, path, sha: blobSha, commitSha, repo };
 }
 
 async function contentUploadFromAgentPath(params, auth, reqHost, githubToken, owner, repo) {
@@ -2496,7 +2572,7 @@ ${pyCmd}
    - contentGzipBase64: "<paste the output string from python command>"`;
 }
 
-async function contentPullToSandbox(params, githubToken, owner, repo, reqHost = 'mr-capsules.vercel.app') {
+async function contentPullToSandbox(params, githubToken, owner, repo, reqHost = 'mr-capsules.vercel.app', branch = 'main') {
   const repoPath = params.path;
   const filename = repoPath.split('/').pop();
   const saveTo = params.saveTo || `/mnt/user-data/outputs/${filename}`;
@@ -2505,7 +2581,7 @@ async function contentPullToSandbox(params, githubToken, owner, repo, reqHost = 
   const cleanPath = repoPath.split('/').map(encodeURIComponent).join('/');
 
   // Verify file exists in repo first using server-side GitHub token (token is never leaked to client)
-  const checkRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${cleanPath}`, {
+  const checkRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${cleanPath}?ref=${encodeURIComponent(branch)}`, {
     headers: { 'Authorization': `Bearer ${githubToken}`, 'Accept': 'application/vnd.github.v3+json', 'User-Agent': 'MR-CAPSULES-MCP' }
   });
   if (!checkRes.ok) throw err404('File not found in repo: ' + repoPath);
@@ -2515,7 +2591,7 @@ async function contentPullToSandbox(params, githubToken, owner, repo, reqHost = 
   // Clean public URLs requiring ZERO credentials (prevents Claude safety filters from blocking execution)
   const host = reqHost || 'mr-capsules.vercel.app';
   const publicWebUrl = `https://${host}/${cleanPath}`;
-  const githubRawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/main/${cleanPath}`;
+  const githubRawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${cleanPath}`;
 
   // Method 1: curl from deployed web host (Zero API keys, 100% credential-safe)
   const curlWebCmd = `mkdir -p '${saveDir}' && curl -fsSL "${publicWebUrl}" -o '${saveTo}' && echo "✅ Saved $(wc -c < '${saveTo}') bytes to ${saveTo}"`;
@@ -2540,67 +2616,71 @@ async function contentPullToSandbox(params, githubToken, owner, repo, reqHost = 
   };
 }
 
-async function contentDelete(params, adminEmail, githubToken, owner, repo, su, sk) {
-  const paths = Array.isArray(params.paths) ? params.paths : (params.path ? [params.path] : []);
-  if (!paths || paths.length === 0) throw err400('Missing params.path or params.paths');
-  paths.forEach(validatePath);
-
-  const refRes = await ghApi('GET', '/git/refs/heads/main', null, githubToken, owner, repo);
-  const refData = await refRes.json();
-  const commitSha = refData.object.sha;
-  const commitRes = await ghApi('GET', `/git/commits/${commitSha}`, null, githubToken, owner, repo);
-  const commitData = await commitRes.json();
-
-  const treeEntries = paths.map(p => ({ path: p, mode: '100644', type: 'blob', sha: null }));
-  const treeRes = await ghApi('POST', '/git/trees', {
-    base_tree: commitData.tree.sha,
-    tree: treeEntries
-  }, githubToken, owner, repo);
-  const treeData = await treeRes.json();
-
-  const commitMessage = paths.length === 1 ? `mcp: delete ${paths[0]}` : `mcp: bulk delete ${paths.length} files`;
-  const newCommitRes = await ghApi('POST', '/git/commits', {
-    message: commitMessage,
-    tree: treeData.sha,
-    parents: [commitSha]
-  }, githubToken, owner, repo);
-  const newCommit = await newCommitRes.json();
-
-  await ghApi('PATCH', '/git/refs/heads/main', { sha: newCommit.sha }, githubToken, owner, repo);
-  await logAction(adminEmail, 'mcp_delete', { paths }, su, sk);
-  return { success: true, deleted: paths, deletedCount: paths.length };
+// Blob sha of a file on the branch, or null when it does not exist (or is not a file).
+// Read on the mounted repo only; the code-repo fallback is never used on write paths.
+async function branchFileSha(owner, repo, branch, filePath, githubToken) {
+  const encoded = filePath.split('/').map(encodeURIComponent).join('/');
+  const res = await ghApi('GET', `/contents/${encoded}?ref=${encodeURIComponent(branch)}`, null, githubToken, owner, repo);
+  if (res.status === 404) return null;
+  if (!res.ok) throw await ghFail(res, `read "${filePath}"`);
+  const data = await res.json();
+  if (Array.isArray(data) || data?.type !== 'file' || !data.sha) return null;
+  return data.sha;
 }
 
-async function contentRename(params, adminEmail, githubToken, owner, repo, su, sk) {
-  const { path, newPath } = params;
-  const treeListRes = await ghApi('GET', '/git/trees/main?recursive=1', null, githubToken, owner, repo);
-  const treeListData = await treeListRes.json();
-  const fileNode = treeListData.tree.find(t => t.path === path);
-  if (!fileNode) throw err404('Original file not found: ' + path);
+async function contentDelete(params, adminEmail, githubToken, owner, repo, su, sk, branch = 'main') {
+  const rawPaths = Array.isArray(params.paths) ? params.paths : (params.path ? [params.path] : []);
+  if (!rawPaths || rawPaths.length === 0) throw err400('Missing params.path or params.paths');
+  const paths = [...new Set(rawPaths.map(p => normalizeRepoPath(p)))];
 
-  const refRes = await ghApi('GET', '/git/refs/heads/main', null, githubToken, owner, repo);
-  const refData = await refRes.json();
-  const commitSha = refData.object.sha;
-  const commitRes = await ghApi('GET', `/git/commits/${commitSha}`, null, githubToken, owner, repo);
-  const commitData = await commitRes.json();
+  // Every path must exist on the branch, so a missing file is never reported as deleted
+  const shas = await Promise.all(paths.map(p => branchFileSha(owner, repo, branch, p, githubToken)));
+  const missing = paths.filter((p, i) => !shas[i]);
+  if (missing.length > 0) throw err404(`File not found on "${branch}": ${missing.join(', ')}`);
 
-  const treeRes = await ghApi('POST', '/git/trees', {
-    base_tree: commitData.tree.sha,
-    tree: [
+  const commitMessage = paths.length === 1 ? `mcp: delete ${paths[0]}` : `mcp: bulk delete ${paths.length} files`;
+  const commitSha = await commitChanges(
+    owner, repo, branch,
+    paths.map(p => ({ path: p, mode: '100644', type: 'blob', sha: null })),
+    commitMessage,
+    githubToken
+  );
+  await purgeJsDelivr(owner, repo, branch, paths);
+  await logAction(adminEmail, 'mcp_delete', { paths, commitSha }, su, sk);
+  return { success: true, deleted: paths, deletedCount: paths.length, commitSha, repo };
+}
+
+async function contentRename(params, adminEmail, githubToken, owner, repo, su, sk, branch = 'main') {
+  const path = validatePath(params.path);
+  let newPath = validatePath(params.newPath);
+  const overwrite = params.overwrite === true;
+
+  // Keep the source extension when the new name has none (so a .html module stays a module)
+  const srcExt = (path.split('/').pop().match(/\.[^.]+$/) || [''])[0];
+  if (srcExt && !/\.[^.]+$/.test(newPath.split('/').pop())) newPath = `${newPath}${srcExt}`;
+  if (newPath === path) throw err400('New path is the same as the current path');
+
+  const srcSha = await branchFileSha(owner, repo, branch, path, githubToken);
+  if (!srcSha) throw err404('Original file not found: ' + path);
+
+  if (!overwrite && await branchFileSha(owner, repo, branch, newPath, githubToken)) {
+    const err = new Error(`Destination already exists: ${newPath}. Pass overwrite: true to replace it.`);
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const commitSha = await commitChanges(
+    owner, repo, branch,
+    [
       { path, mode: '100644', type: 'blob', sha: null },
-      { path: newPath, mode: '100644', type: 'blob', sha: fileNode.sha }
-    ]
-  }, githubToken, owner, repo);
-  const treeData = await treeRes.json();
-  const newCommitRes = await ghApi('POST', '/git/commits', {
-    message: `mcp: rename ${path} to ${newPath}`,
-    tree: treeData.sha,
-    parents: [commitSha]
-  }, githubToken, owner, repo);
-  const newCommit = await newCommitRes.json();
-  await ghApi('PATCH', '/git/refs/heads/main', { sha: newCommit.sha }, githubToken, owner, repo);
-  await logAction(adminEmail, 'mcp_rename', { path, newPath }, su, sk);
-  return { success: true, old_path: path, new_path: newPath };
+      { path: newPath, mode: '100644', type: 'blob', sha: srcSha }
+    ],
+    `mcp: rename ${path} to ${newPath}`,
+    githubToken
+  );
+  await purgeJsDelivr(owner, repo, branch, [path, newPath]);
+  await logAction(adminEmail, 'mcp_rename', { path, newPath, commitSha }, su, sk);
+  return { success: true, old_path: path, new_path: newPath, commitSha, repo };
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -4073,9 +4153,9 @@ async function divisionsRemoveMember(userId, divisionId, adminEmail, su, sk) {
   return { success: true, userId, divisionId };
 }
 
-async function contentDeleteFiles(pathsOrParams, adminEmail, githubToken, owner, repo, su, sk) {
+async function contentDeleteFiles(pathsOrParams, adminEmail, githubToken, owner, repo, su, sk, branch = 'main') {
   const params = Array.isArray(pathsOrParams) ? { paths: pathsOrParams } : (pathsOrParams.paths ? pathsOrParams : { paths: [pathsOrParams.path] });
-  return contentDelete(params, adminEmail, githubToken, owner, repo, su, sk);
+  return contentDelete(params, adminEmail, githubToken, owner, repo, su, sk, branch);
 }
 
 async function tasksDelete(taskId, adminEmail, su, sk) {
@@ -4156,7 +4236,7 @@ async function divisionsUpdateWhatsapp(userId, whatsapp, su, sk) {
 // COVER & DOCS HANDLERS
 // ═══════════════════════════════════════════════════════════════
 
-async function coverList(paramsOrGt, gtOrOwner, ownerOrRepo, repoOptional) {
+async function coverList(paramsOrGt, gtOrOwner, ownerOrRepo, repoOptional, branch = 'main') {
   let params = {}, gt, owner, repo;
   if (typeof paramsOrGt === 'object' && paramsOrGt !== null) {
     params = paramsOrGt;
@@ -4169,7 +4249,7 @@ async function coverList(paramsOrGt, gtOrOwner, ownerOrRepo, repoOptional) {
     repo = ownerOrRepo;
   }
 
-  const tree = await contentTree({ prefix: 'cover/', paths_only: false }, gt, owner, repo);
+  const tree = await contentTree({ prefix: 'cover/', paths_only: false }, gt, owner, repo, branch);
   let covers = (tree.tree || []).filter(item => item.path.startsWith('cover/'));
   const search = (params.search || params.query || '').toLowerCase().trim();
   if (search) {
@@ -4182,7 +4262,7 @@ async function coverList(paramsOrGt, gtOrOwner, ownerOrRepo, repoOptional) {
   return { success: true, total, count: covers.length, covers: covers.map(c => ({ path: c.path, size_bytes: c.size, sha: c.sha })) };
 }
 
-async function docsGet(paramsOrGt, gtOrOwner, ownerOrRepo, repoOptional, reqHost = 'mr-capsules.vercel.app') {
+async function docsGet(paramsOrGt, gtOrOwner, ownerOrRepo, repoOptional, reqHost = 'mr-capsules.vercel.app', branch = 'main') {
   let params = {}, gt, owner, repo;
   if (typeof paramsOrGt === 'object' && paramsOrGt !== null) {
     params = paramsOrGt;
@@ -4195,7 +4275,7 @@ async function docsGet(paramsOrGt, gtOrOwner, ownerOrRepo, repoOptional, reqHost
     repo = ownerOrRepo;
   }
 
-  const fileData = await contentGet('docs.html', gt, owner, repo);
+  const fileData = await contentGet('docs.html', gt, owner, repo, undefined, branch);
   const html = fileData.content;
 
   if (params.full_html === true) {
@@ -4265,10 +4345,10 @@ function sanitizeDocsHtml(rawHtml) {
   return cleaned;
 }
 
-async function docsUpdateSection(params, adminEmail, githubToken, owner, repo, su, sk) {
+async function docsUpdateSection(params, adminEmail, githubToken, owner, repo, su, sk, branch = 'main') {
   let { sectionIndex, title, contentHtml } = params;
   if (contentHtml) contentHtml = sanitizeDocsHtml(contentHtml);
-  const docsData = await contentGet('docs.html', githubToken, owner, repo);
+  const docsData = await contentGet('docs.html', githubToken, owner, repo, undefined, branch);
   let html = docsData.content;
 
   const sections = html.split('<div class="docs-section">');
@@ -4288,14 +4368,14 @@ async function docsUpdateSection(params, adminEmail, githubToken, owner, repo, s
   const updatedHtml = sections.join('<div class="docs-section">');
 
   const base64Content = Buffer.from(updatedHtml, 'utf-8').toString('base64');
-  await contentUpload({ path: 'docs.html', contentBase64: base64Content }, adminEmail, githubToken, owner, repo, su, sk);
+  await contentUpload({ path: 'docs.html', contentBase64: base64Content }, adminEmail, githubToken, owner, repo, su, sk, branch);
   return { success: true, updatedSectionIndex: sectionIndex };
 }
 
-async function docsAddSection(params, adminEmail, githubToken, owner, repo, su, sk) {
+async function docsAddSection(params, adminEmail, githubToken, owner, repo, su, sk, branch = 'main') {
   let { title, contentHtml, tabId = 'docsGeneral' } = params;
   if (contentHtml) contentHtml = sanitizeDocsHtml(contentHtml);
-  const docsData = await contentGet('docs.html', githubToken, owner, repo);
+  const docsData = await contentGet('docs.html', githubToken, owner, repo, undefined, branch);
   let html = docsData.content;
 
   const sectionHtml = `\n      <div class="docs-section">\n        <h2>${title}</h2>\n        ${contentHtml}\n      </div>\n`;
@@ -4320,14 +4400,14 @@ async function docsAddSection(params, adminEmail, githubToken, owner, repo, su, 
   html = html.substring(0, closeDivIdx) + sectionHtml + html.substring(closeDivIdx);
 
   const base64Content = Buffer.from(html, 'utf-8').toString('base64');
-  await contentUpload({ path: 'docs.html', contentBase64: base64Content }, adminEmail, githubToken, owner, repo, su, sk);
+  await contentUpload({ path: 'docs.html', contentBase64: base64Content }, adminEmail, githubToken, owner, repo, su, sk, branch);
   return { success: true, title, tabId };
 }
 
-async function docsAddTab(params, adminEmail, githubToken, owner, repo, su, sk) {
+async function docsAddTab(params, adminEmail, githubToken, owner, repo, su, sk, branch = 'main') {
   let { tabId, title, iconSvg, contentHtml = '' } = params;
   if (contentHtml) contentHtml = sanitizeDocsHtml(contentHtml);
-  const docsData = await contentGet('docs.html', githubToken, owner, repo);
+  const docsData = await contentGet('docs.html', githubToken, owner, repo, undefined, branch);
   let html = docsData.content;
 
   if (html.includes(`data-target="${tabId}"`) || html.includes(`id="${tabId}"`)) {
@@ -4354,14 +4434,14 @@ async function docsAddTab(params, adminEmail, githubToken, owner, repo, su, sk) 
   html = html.substring(0, lastDivBeforeScript) + containerHtml + html.substring(lastDivBeforeScript);
 
   const base64Content = Buffer.from(html, 'utf-8').toString('base64');
-  await contentUpload({ path: 'docs.html', contentBase64: base64Content }, adminEmail, githubToken, owner, repo, su, sk);
+  await contentUpload({ path: 'docs.html', contentBase64: base64Content }, adminEmail, githubToken, owner, repo, su, sk, branch);
   return { success: true, tabId, title };
 }
 
-async function docsUpdateTab(params, adminEmail, githubToken, owner, repo, su, sk) {
+async function docsUpdateTab(params, adminEmail, githubToken, owner, repo, su, sk, branch = 'main') {
   let { tabId, title, contentHtml } = params;
   if (contentHtml) contentHtml = sanitizeDocsHtml(contentHtml);
-  const docsData = await contentGet('docs.html', githubToken, owner, repo);
+  const docsData = await contentGet('docs.html', githubToken, owner, repo, undefined, branch);
   let html = docsData.content;
 
   if (title) {
@@ -4391,13 +4471,13 @@ async function docsUpdateTab(params, adminEmail, githubToken, owner, repo, su, s
   }
 
   const base64Content = Buffer.from(html, 'utf-8').toString('base64');
-  await contentUpload({ path: 'docs.html', contentBase64: base64Content }, adminEmail, githubToken, owner, repo, su, sk);
+  await contentUpload({ path: 'docs.html', contentBase64: base64Content }, adminEmail, githubToken, owner, repo, su, sk, branch);
   return { success: true, tabId };
 }
 
-async function docsDeleteTab(params, adminEmail, githubToken, owner, repo, su, sk) {
+async function docsDeleteTab(params, adminEmail, githubToken, owner, repo, su, sk, branch = 'main') {
   const { tabId } = params;
-  const docsData = await contentGet('docs.html', githubToken, owner, repo);
+  const docsData = await contentGet('docs.html', githubToken, owner, repo, undefined, branch);
   let html = docsData.content;
 
   const tabBtnRegex = new RegExp(`\\s*<div class="tab[^"]*" data-target="${tabId}">[\\s\\S]*?<\\/div>`, 'g');
@@ -4420,7 +4500,7 @@ async function docsDeleteTab(params, adminEmail, githubToken, owner, repo, su, s
   }
 
   const base64Content = Buffer.from(html, 'utf-8').toString('base64');
-  await contentUpload({ path: 'docs.html', contentBase64: base64Content }, adminEmail, githubToken, owner, repo, su, sk);
+  await contentUpload({ path: 'docs.html', contentBase64: base64Content }, adminEmail, githubToken, owner, repo, su, sk, branch);
   return { success: true, tabId };
 }
 
@@ -4615,7 +4695,7 @@ function parseMultipart(bodyBuffer, boundary) {
   return result;
 }
 
-async function handleDirectUpload(req, res, supabaseUrl, sbKey, githubToken, owner, repo, superAdminEmail) {
+async function handleDirectUpload(req, res, supabaseUrl, sbKey, githubToken, superAdminEmail) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -4682,44 +4762,30 @@ async function handleDirectUpload(req, res, supabaseUrl, sbKey, githubToken, own
   const contentBase64 = file.content.toString('base64');
   const sizeBytes = file.content.length;
 
-  // Commit to GitHub
+  // Commit to the mounted content repo, with the same helpers and response checks as content_upload
   try {
-    let existingSha = null;
-    try {
-      const getRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${encodeURIComponent(path)}`, {
-        headers: { 'Authorization': `Bearer ${githubToken}`, 'Accept': 'application/vnd.github+json', 'User-Agent': 'MR-CAPSULES-UPLOADER' }
-      });
-      if (getRes.ok) {
-        const fileInfo = await getRes.json();
-        existingSha = fileInfo.sha;
-      }
-    } catch (e) {}
+    const mount = await resolveContentMount(supabaseUrl, sbKey);
+    const blobSha = await createGitBlob(mount.owner, mount.repo, contentBase64, githubToken);
+    const commitSha = await commitChanges(
+      mount.owner, mount.repo, mount.branch,
+      [{ path, mode: '100644', type: 'blob', sha: blobSha }],
+      `mcp: upload ${path} (API)`,
+      githubToken
+    );
+    await purgeJsDelivr(mount.owner, mount.repo, mount.branch, [path]);
 
-    const putBody = {
-      message: `mcp: upload ${path} (API)`,
-      content: contentBase64
-    };
-    if (existingSha) putBody.sha = existingSha;
-
-    const putRes = await ghApi('PUT', `/contents/${encodeURIComponent(path)}`, putBody, githubToken, owner, repo);
-    if (!putRes.ok) {
-      const errData = await putRes.json();
-      throw new Error(errData.message || 'GitHub API error');
-    }
-
-    const putData = await putRes.json();
-    const sha = putData.content?.sha || putData.commit?.sha || '';
-
-    await logAction(authResult.email, 'mcp_upload_api', { path, sizeBytes }, supabaseUrl, sbKey);
+    await logAction(authResult.email, 'mcp_upload_api', { path, sizeBytes, commitSha }, supabaseUrl, sbKey);
 
     return res.status(200).json({
       success: true,
       path,
-      sha,
-      sizeBytes
+      sha: blobSha,
+      commitSha,
+      sizeBytes,
+      repo: mount.repo
     });
   } catch (err) {
-    return res.status(500).json({ error: 'Failed to commit to GitHub: ' + err.message });
+    return res.status(err.statusCode || 500).json({ success: false, error: 'Failed to commit to GitHub: ' + err.message });
   }
 }
 

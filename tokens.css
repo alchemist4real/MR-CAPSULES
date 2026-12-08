@@ -1,7 +1,7 @@
 /* ── 2-FONT LOCKDOWN: OffBit DotBold (Primary) & OffBit Dot (Secondary) ── */
 @font-face {
   font-family: 'OffBit-DotBold';
-  src: url('/assets/fonts/OffBit-DotBold.ttf') format('truetype');
+  src: url('/assets/fonts/OffBit-DotBold.woff2') format('woff2'), url('/assets/fonts/OffBit-DotBold.ttf') format('truetype');
   font-weight: 700;
   font-style: normal;
   font-display: swap;
@@ -9,10 +9,29 @@
 
 @font-face {
   font-family: 'OffBit-Dot';
-  src: url('/assets/fonts/OffBit-Dot.ttf') format('truetype');
+  src: url('/assets/fonts/OffBit-Dot.woff2') format('woff2'), url('/assets/fonts/OffBit-Dot.ttf') format('truetype');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
+}
+
+/* Metric-matched fallback while OffBit loads (no layout shift on swap).
+   OffBit metrics (measured from the TTF): unitsPerEm 1000, ascent 750,
+   descent 250, lineGap 100, x-height 500, average glyph width 573.
+   Fallback is the system Courier New: average width 1229/2048 = 0.600em,
+   so size-adjust 95% gives 0.570em (within 1% of OffBit). Overrides keep
+   the same vertical box as OffBit (overrides are metric / size-adjust). Where the local font is missing the
+   browser uses plain monospace, which is the previous behaviour. Liberation
+   Mono and Cousine are metric-compatible with Courier New; the Android and
+   Linux monospace faces share its 0.6em advance, and the overrides fix the
+   vertical box for all of them. */
+@font-face {
+  font-family: 'OffBit-Metric-Fallback';
+  src: local('Courier New'), local('CourierNew'), local('Liberation Mono'), local('LiberationMono'), local('Cousine'), local('Droid Sans Mono'), local('DroidSansMono'), local('Roboto Mono'), local('DejaVu Sans Mono'), local('Courier');
+  size-adjust: 95%;
+  ascent-override: 78.95%;
+  descent-override: 26.32%;
+  line-gap-override: 10.53%;
 }
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -66,11 +85,11 @@
   --card-border-hover: var(--c4);
 
   /* ── Strict 2-Font System ── */
-  --font-sans:      'OffBit-DotBold', monospace;
-  --font-mono:      'OffBit-Dot', monospace;
-  --font-primary:   'OffBit-DotBold', monospace;
-  --font-secondary: 'OffBit-Dot', monospace;
-  --font-display:   'OffBit-DotBold', monospace;
+  --font-sans:      'OffBit-DotBold', 'OffBit-Metric-Fallback', monospace;
+  --font-mono:      'OffBit-Dot', 'OffBit-Metric-Fallback', monospace;
+  --font-primary:   'OffBit-DotBold', 'OffBit-Metric-Fallback', monospace;
+  --font-secondary: 'OffBit-Dot', 'OffBit-Metric-Fallback', monospace;
+  --font-display:   'OffBit-DotBold', 'OffBit-Metric-Fallback', monospace;
 
   --border-main: 1.5px solid var(--c3);
   --radius-card: 8px;
@@ -100,3 +119,9 @@ html,body{
   background:var(--c1);
 }
 
+
+/* Cross-document view transitions (progressive enhancement; browsers without
+   support navigate instantly). Skipped for users who prefer reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+}

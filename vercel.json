@@ -1,17 +1,12 @@
 {
   "cleanUrls": true,
-  "headers": [
-    {
-      "source": "/(.*)",
-      "headers": [
-        { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-        { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains; preload" }
-      ]
-    }
-  ],
+  "regions": ["sin1"],
   "routes": [
+    { "src": "^/(.*)$", "headers": {"X-Frame-Options": "SAMEORIGIN", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin", "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload"}, "continue": true },
+    { "src": "^/(favicon\\.ico|favicon\\.png|favicon\\.svg|apple-touch-icon\\.png|logo\\.png|logo\\.svg|logo-white\\.svg)$", "headers": {"Cache-Control": "public, max-age=86400, stale-while-revalidate=604800"}, "continue": true },
+    { "src": "^/assets/(.*)$", "headers": {"Cache-Control": "public, max-age=86400, stale-while-revalidate=604800"}, "continue": true },
+    { "src": "^/sw\\.js$", "headers": {"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"}, "continue": true },
+    { "src": "^/assets/fonts/(.*)$", "headers": {"Cache-Control": "public, max-age=31536000, immutable"}, "continue": true },
     { "src": "/api/openapi.json", "dest": "/api/openapi" },
     { "src": "/openapi.json", "dest": "/api/openapi" },
     { "src": "/api/openapi", "dest": "/api/openapi" },

@@ -1,6 +1,52 @@
 let supabaseClient = null;
 Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient; }, set(v) { supabaseClient = v; } });
 
+// CodeMirror is only used by the file editor, so its assets load on first use (once, cached).
+const CODEMIRROR_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/';
+const CODEMIRROR_CSS = ['codemirror.min.css', 'theme/darcula.min.css', 'addon/dialog/dialog.min.css'];
+const CODEMIRROR_JS = [
+  'codemirror.min.js', 'mode/xml/xml.min.js', 'mode/javascript/javascript.min.js', 'mode/css/css.min.js',
+  'mode/htmlmixed/htmlmixed.min.js', 'addon/search/searchcursor.min.js', 'addon/search/search.min.js',
+  'addon/dialog/dialog.min.js', 'addon/search/jump-to-line.min.js', 'addon/edit/closebrackets.min.js',
+  'addon/edit/closetag.min.js'
+];
+let codeMirrorReady = null;
+
+function loadAssetElement(el) {
+  return new Promise((resolve, reject) => {
+    el.onload = () => resolve();
+    el.onerror = () => reject(new Error('Failed to load ' + (el.src || el.href)));
+    document.head.appendChild(el);
+  });
+}
+
+function ensureCodeMirror() {
+  if (!codeMirrorReady) {
+    codeMirrorReady = (async () => {
+      await Promise.all(CODEMIRROR_CSS.map(f => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = CODEMIRROR_BASE + f;
+        return loadAssetElement(link);
+      }));
+      // Scripts load one after another so core runs before modes and addons.
+      for (const f of CODEMIRROR_JS) {
+        const script = document.createElement('script');
+        script.src = CODEMIRROR_BASE + f;
+        script.async = false;
+        await loadAssetElement(script);
+      }
+    })().catch(err => { codeMirrorReady = null; throw err; });
+  }
+  return codeMirrorReady;
+}
+
+// Gives the browser a turn to handle input between chunks of a long render.
+function yieldToMain() {
+  if (window.scheduler && typeof window.scheduler.yield === 'function') return window.scheduler.yield();
+  return new Promise(resolve => setTimeout(resolve, 0));
+}
+
     // GitHub raw content base URL (points to dedicated content repo MR-CAPSULES-CONTENT)
     const GITHUB_RAW_BASE = window.CONTENT_RAW_BASE || 'https://raw.githubusercontent.com/alchemist4real/MR-CAPSULES-CONTENT/main';
 
@@ -49,23 +95,28 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
     let currentPath = '';
     let currentTree = [];
     let fileCache = {};
-    
+    // Wave 1b sync state: last tree head seen, in-flight writes, and a sequence so only the newest tree load renders.
+    let lastTreeHead = null;
+    let adminWriteInProgress = 0;
+    let treeLoadSeq = 0;
+    const ADMIN_WRITE_ACTIONS = ['upload', 'upload_init', 'upload_chunk', 'upload_commit', 'create_file', 'create_folder', 'delete', 'delete_files', 'rename_file', 'rename_folder'];
+    const ADMIN_CHUNK_BYTES = 2 * 1024 * 1024;
+
     // Expose to window for cross-script access (admin-workflow.js)
     Object.defineProperty(window, 'currentPath', { get() { return currentPath; }, set(v) { currentPath = v; } });
     Object.defineProperty(window, 'currentTree', { get() { return currentTree; }, set(v) { currentTree = v; } });
     Object.defineProperty(window, 'sessionToken', { get() { return sessionToken; }, set(v) { sessionToken = v; } });
 
-    async function fetchFileSecureBlob(path, mimeType = 'application/octet-stream') {
-        const res = await adminAction('download', { path });
+    async function fetchFileSecureBlob(path, mimeType = 'application/octet-stream', repo) {
+        const res = await adminAction('download', { path, repo });
         if (!res.success || !res.contentBase64) throw new Error("Failed to download: " + (res.error || 'Unknown error'));
         const fetchRes = await fetch(`data:${mimeType};base64,${res.contentBase64}`);
         return await fetchRes.blob();
     }
 
-    async function fetchFileSecureText(path, repo) {
-        const res = await adminAction('download', { path, repo });
-        if (!res.success) throw new Error("Failed to download: " + (res.error || 'Unknown error'));
-        if (res.content) return res.content;
+    // Decode a successful 'download' response to text (plain content or base64).
+    function decodeDownloadText(res) {
+        if (typeof res.content === 'string') return res.content;
         if (res.contentBase64) {
           const cleanB64 = res.contentBase64.replace(/\s+/g, '');
           const binStr = atob(cleanB64);
@@ -74,6 +125,12 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
           return new TextDecoder('utf-8').decode(bytes);
         }
         throw new Error("Empty content received");
+    }
+
+    async function fetchFileSecureText(path, repo) {
+        const res = await adminAction('download', { path, repo });
+        if (!res.success) throw new Error("Failed to download: " + (res.error || 'Unknown error'));
+        return decodeDownloadText(res);
     }
 
     let isGridMode = true;
@@ -511,6 +568,8 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
 
       if (!logList) return;
       logList.innerHTML = '';
+      // A newer render invalidates any chunks still queued from an older one.
+      var logRenderToken = window._logRenderToken = (window._logRenderToken || 0) + 1;
 
       var filtered = window.getFilteredLogs();
 
@@ -519,7 +578,8 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
         return;
       }
 
-      filtered.forEach(function(log) {
+      var logFrag = document.createDocumentFragment();
+      var renderLogRow = function(log) {
         var item = document.createElement('div');
         item.style.cssText = 'padding:14px 20px; border-bottom:1px solid var(--border-light); display:flex; justify-content:space-between; align-items:flex-start; gap:16px; transition:background 0.2s ease;';
         item.onmouseenter = function() { item.style.background = 'rgba(255,255,255,0.02)'; };
@@ -621,8 +681,20 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
             ${timeStr}
           </div>
         `;
-        logList.appendChild(item);
-      });
+        logFrag.appendChild(item);
+      };
+
+      // Rows go in 200 at a time; each chunk is inserted once and yields before the next.
+      var LOG_CHUNK = 200;
+      var logIndex = 0;
+      var renderLogChunk = function() {
+        if (logRenderToken !== window._logRenderToken) return;
+        var end = Math.min(logIndex + LOG_CHUNK, filtered.length);
+        for (; logIndex < end; logIndex++) renderLogRow(filtered[logIndex]);
+        logList.appendChild(logFrag);
+        if (logIndex < filtered.length) yieldToMain().then(renderLogChunk);
+      };
+      renderLogChunk();
     };
 
     // User 360 Activity Timeline Modal Controller
@@ -1726,42 +1798,71 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
     // Load Data
     window.currentMountMode = 'ALL';
     window.loadTree = loadTree;
-    async function loadTree() {
-      statusText.textContent = `Fetching repository (${window.currentMountMode})...`;
-      fileBrowser.innerHTML = '';
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 30000);
-      try {
-        const res = await fetch('/api/admin', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${sessionToken}` },
-          body: JSON.stringify({ action: 'tree', mount: window.currentMountMode }),
-          signal: controller.signal
-        });
-        clearTimeout(timeoutId);
-        const data = await res.json();
-        if (data.success && data.tree) {
-          currentTree = data.tree.filter(i => i.path.startsWith('content/') || i.path.startsWith('cover/'));
-          selectedFiles.clear();
-          renderBrowser();
-          updateBulkDeleteUI();
-          statusText.textContent = `Repository loaded (${data.mount || window.currentMountMode}).`;
-          const statusTag = document.getElementById('mountStatusTag');
-          if (statusTag) {
-            statusTag.textContent = `● ${data.mount || window.currentMountMode} MOUNTED`;
-          }
-        } else {
-          statusText.textContent = 'Failed to load tree: ' + data.error;
-        }
-      } catch(e) {
-        clearTimeout(timeoutId);
-        statusText.textContent = e.name === 'AbortError' ? 'Loading timed out (30s). Try refreshing.' : 'Error: ' + e.message;
+    // opts: {ref, refRepo} pins the listing to a commit (read-after-write); {silent} skips status text and selection reset.
+    async function loadTree(opts = {}) {
+      const mode = window.currentMountMode;
+      const seq = ++treeLoadSeq;
+      if (!opts.silent) {
+        statusText.textContent = `Fetching repository (${mode})...`;
+        fileBrowser.innerHTML = '';
       }
+      const payload = { mount: mode };
+      if (opts.ref) {
+        payload.ref = opts.ref;
+        if (opts.refRepo) payload.refRepo = opts.refRepo;
+      }
+      const data = await adminAction('tree', payload, { quiet: true });
+      if (seq !== treeLoadSeq) return false; // a newer load has started; drop this result
+      if (data.success && Array.isArray(data.tree)) {
+        currentTree = data.tree.filter(i => i.path.startsWith('content/') || i.path.startsWith('cover/'));
+        // Same token shape as tree_head (branch heads joined with ':'); the poll re-syncs it if the order differs.
+        if (data.heads && typeof data.heads === 'object' && Object.keys(data.heads).length) lastTreeHead = Object.values(data.heads).join(':');
+        else if (data.headSha) lastTreeHead = data.headSha;
+        if (!opts.silent) selectedFiles.clear();
+        renderBrowser();
+        updateBulkDeleteUI();
+        if (!opts.silent) statusText.textContent = `Repository loaded (${data.mount || mode}).`;
+        const statusTag = document.getElementById('mountStatusTag');
+        if (statusTag) {
+          statusTag.textContent = `● ${data.mount || mode} MOUNTED`;
+        }
+        return true;
+      }
+      statusText.textContent = 'Failed to load tree: ' + (data.error || 'unknown error');
+      return false;
+    }
+
+    // Files view auto-refresh: one poll timer, plus focus and visibility triggers.
+    let treeHeadCheckBusy = false;
+    async function checkTreeHead() {
+      if (treeHeadCheckBusy || adminWriteInProgress > 0 || !sessionToken) return;
+      if (document.visibilityState !== 'visible') return;
+      const viewFiles = document.getElementById('viewFiles');
+      if (!viewFiles || !viewFiles.classList.contains('active')) return;
+      treeHeadCheckBusy = true;
+      try {
+        const head = await adminAction('tree_head', { mount: window.currentMountMode }, { quiet: true, timeoutMs: 15000 });
+        if (head.success && head.sha && head.sha !== lastTreeHead && adminWriteInProgress === 0) {
+          const loaded = await loadTree({ silent: true });
+          if (loaded) lastTreeHead = head.sha;
+        }
+      } finally {
+        treeHeadCheckBusy = false;
+      }
+    }
+    if (!window._treeHeadPollTimer) {
+      window._treeHeadPollTimer = setInterval(checkTreeHead, 30000);
+      window.addEventListener('focus', checkTreeHead);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') checkTreeHead();
+      });
     }
 
     window.renderBrowser = renderBrowser;
     function renderBrowser() {
       fileBrowser.innerHTML = '';
+      // A newer render invalidates any chunks still queued from an older one.
+      const fileRenderToken = window._fileRenderToken = (window._fileRenderToken || 0) + 1;
       
       // Touch-friendly Breadcrumbs with Pills
       const pathRootEl = document.getElementById('pathRoot');
@@ -1802,7 +1903,9 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
           const parts = remainder.split('/');
           const name = parts[0];
           const isFile = parts.length === 1 && item.type === 'blob';
-          
+          // .gitkeep only marks an empty folder; the folder still shows through its path prefix.
+          if (isFile && name === '.gitkeep') return;
+
           if (!items.has(name)) {
             items.set(name, {
               name: name,
@@ -1893,7 +1996,8 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
         fileBrowser.appendChild(emptyDiv);
       }
 
-      sortedItems.forEach(item => {
+      const fileFrag = document.createDocumentFragment();
+      const renderFileItem = item => {
         const div = document.createElement('div');
         const isChecked = selectedFiles.has(item.path);
         div.className = 'file-item' + (isChecked ? ' selected' : '');
@@ -2068,10 +2172,24 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
           }
         });
 
-        fileBrowser.appendChild(div);
-      });
+        fileFrag.appendChild(div);
+      };
 
-      updateBulkDeleteUI();
+      // Items go in 200 at a time; each chunk is inserted once and yields before the next.
+      const FILE_CHUNK = 200;
+      let fileIndex = 0;
+      const renderFileChunk = () => {
+        if (fileRenderToken !== window._fileRenderToken) return;
+        const end = Math.min(fileIndex + FILE_CHUNK, sortedItems.length);
+        for (; fileIndex < end; fileIndex++) renderFileItem(sortedItems[fileIndex]);
+        fileBrowser.appendChild(fileFrag);
+        if (fileIndex < sortedItems.length) {
+          yieldToMain().then(renderFileChunk);
+        } else {
+          updateBulkDeleteUI();
+        }
+      };
+      renderFileChunk();
     }
 
     function openContextModal(item) {
@@ -2150,9 +2268,8 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
           const newFolderPath = parentDir + cleanNewName + '/';
 
           statusText.textContent = `Renaming folder to ${cleanNewName}...`;
-          adminAction('rename_folder', { oldPath: item.path, newPath: newFolderPath, repo: item._repo })
-            .then(() => loadTree())
-            .catch(e => showToast('Rename folder failed: ' + e.message, 'error'));
+          const renameRes = await renameWithOverwrite('rename_folder', { oldPath: item.path, newPath: newFolderPath, repo: folderRepo(item.path) });
+          await finishWrite('Rename folder', renameRes);
         };
       }
       if (document.getElementById('ctxPreview')) {
@@ -2171,7 +2288,7 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
         document.getElementById('ctxDownload').onclick = async () => {
           ModalManager.close(modal);
           try {
-            const blob = await fetchFileSecureBlob(item.path);
+            const blob = await fetchFileSecureBlob(item.path, 'application/octet-stream', item._repo);
             const url = window.URL.createObjectURL(blob);
             const a = document.createElement('a'); a.href = url; a.download = item.name;
             document.body.appendChild(a); a.click(); document.body.removeChild(a);
@@ -2193,9 +2310,8 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
           if (!newDir || newDir.trim() === '' || newDir.trim() === currentDir) return;
           const cleanDir = newDir.trim().replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '') + '/';
           statusText.textContent = `Moving file to ${cleanDir}...`;
-          adminAction('rename_file', { path: item.path, newPath: cleanDir + item.name, repo: item._repo })
-            .then(() => loadTree())
-            .catch(e => showToast('Move failed: ' + e.message, 'error'));
+          const moveRes = await renameWithOverwrite('rename_file', { path: item.path, newPath: cleanDir + item.name, repo: item._repo });
+          await finishWrite('Move', moveRes);
         };
       }
       if (document.getElementById('ctxRename')) {
@@ -2209,9 +2325,8 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
           const parentDir = lastSlash >= 0 ? cleanPath.substring(0, lastSlash + 1) : '';
           const newPath = parentDir + cleanName;
           statusText.textContent = `Renaming file to ${cleanName}...`;
-          adminAction('rename_file', { path: item.path, newPath: newPath, repo: item._repo })
-            .then(() => loadTree())
-            .catch(e => showToast('Rename failed: ' + e.message, 'error'));
+          const renameRes = await renameWithOverwrite('rename_file', { path: item.path, newPath: newPath, repo: item._repo });
+          await finishWrite('Rename', renameRes);
         };
       }
       if (document.getElementById('ctxCreateTask')) {
@@ -2238,53 +2353,190 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
               return;
             }
             if (!await customConfirm(`Delete folder "${item.name}" and all ${folderFiles.length} files inside? This cannot be undone.`)) return;
-            const files = folderFiles.map(f => ({ path: f.path }));
-            statusText.textContent = `Deleting ${files.length} files...`;
-            adminAction('delete_files', { files })
-              .then(() => loadTree())
-              .catch(e => showToast('Delete folder failed: ' + e.message, 'error'));
+            statusText.textContent = `Deleting ${folderFiles.length} files...`;
+            await runDeletion(planDeletion([], [item.path]), 'Delete folder');
             return;
           }
           if(await customConfirm('Delete ' + item.path + '?')) {
-            adminAction('delete', { path: item.path, sha: item.sha }).then(() => loadTree()).catch(e => showToast('Delete failed: ' + e.message, 'error'));
+            statusText.textContent = `Deleting ${item.name}...`;
+            const delRes = await adminAction('delete', { path: item.path, repo: item._repo }, { quiet: true });
+            await finishWrite('Delete', delRes);
           }
         };
       }
     }
 
-    async function adminAction(action, payload) {
-      statusText.textContent = `Processing ${action}...`;
+    // POST /api/admin. Never throws. Returns the parsed body on success, or {success:false, error, code, status}.
+    // opts.quiet: no alert/toast (the caller reports the result). opts.timeoutMs overrides the size-based timeout.
+    async function adminAction(action, payload = {}, opts = {}) {
+      const body = JSON.stringify({ action, ...payload });
+      const timeoutMs = opts.timeoutMs || Math.round(30000 + 10000 * (body.length / (1024 * 1024)));
+      const quiet = !!opts.quiet;
+      const isWrite = ADMIN_WRITE_ACTIONS.includes(action);
+      const fail = (error, code, status) => ({ success: false, error, code, status });
+      let result;
+      if (!quiet) statusText.textContent = `Processing ${action}...`;
+      if (isWrite) adminWriteInProgress++;
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 30000);
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
       try {
         const res = await fetch('/api/admin', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${sessionToken}` },
-          body: JSON.stringify({ action, ...payload }),
+          body,
           signal: controller.signal
         });
         clearTimeout(timeoutId);
-        const data = await res.json();
-        if (data.success) {
+        const text = await res.text();
+        let data = null;
+        try { data = JSON.parse(text); } catch (_) { data = null; }
+        if (res.status === 413) {
+          result = fail('File is too large for a single request', 'too_large', 413);
+        } else if (!data || typeof data !== 'object') {
+          const snippet = text.trim() ? text.slice(0, 200) : '(empty response)';
+          result = fail(`HTTP ${res.status}: ${snippet}`, undefined, res.status);
+        } else if (data.success) {
+          result = { ...data, success: true, status: res.status };
+        } else {
+          result = fail(data.error || `HTTP ${res.status}`, data.code, res.status);
+        }
+      } catch (e) {
+        clearTimeout(timeoutId);
+        if (e.name === 'AbortError') {
+          // The server may still finish a write after the client gives up; check whether the repo moved.
+          let changed = false;
+          if (isWrite) {
+            const head = await adminAction('tree_head', { mount: window.currentMountMode }, { quiet: true, timeoutMs: 15000 });
+            changed = !!(head.success && head.sha && lastTreeHead !== null && head.sha !== lastTreeHead);
+          }
+          result = changed
+            ? { ...fail('Timed out, but the repository changed — check the list', 'timeout'), maybeSaved: true }
+            : fail(`Timeout: ${action} took too long (${Math.round(timeoutMs / 1000)}s)`, 'timeout');
+        } else {
+          result = fail('Network error: ' + e.message, 'network');
+        }
+      } finally {
+        if (isWrite) adminWriteInProgress--;
+      }
+      if (result.success) {
+        if (!quiet) {
           statusText.textContent = `Success: ${action}`;
           showToast(`Action successful: ${action.replace('_', ' ')}`, 'success');
-          return data;
-        } else {
-          statusText.textContent = `Error: ${data.error}`;
-          customAlert(`Error: ${data.error}`);
-          return { success: false, error: data.error };
         }
-      } catch(e) {
-        clearTimeout(timeoutId);
-        const errorMsg = e.name === 'AbortError' ? `Timeout: ${action} took too long (30s)` : 'Network error: ' + e.message;
-        statusText.textContent = errorMsg;
-        customAlert(errorMsg);
-        return { success: false, error: errorMsg };
+      } else if (!quiet) {
+        statusText.textContent = `Error: ${result.error}`;
+        customAlert(`Error: ${result.error}`);
       }
+      return result;
+    }
+
+    // Repo for a write: the mounted repo when one is selected, otherwise undefined (server uses primary).
+    function writeTargetRepo() {
+      const mode = window.currentMountMode;
+      return mode && mode !== 'ALL' ? mode : undefined;
+    }
+
+    // Repo for a write into a folder: the mounted repo when one is selected; in ALL mode the folder's repo when
+    // every existing item agrees (e.g. a fallback-only folder), otherwise undefined (server uses primary).
+    function writeRepoForFolder(folderPath) {
+      return writeTargetRepo() || folderRepo(folderPath);
+    }
+
+    // The repo a folder lives in, if all of its files agree; otherwise undefined.
+    function folderRepo(folderPath) {
+      const repos = new Set(currentTree.filter(f => f.type === 'blob' && f.path.startsWith(folderPath)).map(f => f._repo || ''));
+      if (repos.size !== 1) return undefined;
+      const [only] = repos;
+      return only || undefined;
+    }
+
+    function readBlobAsBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => resolve(String(e.target.result).split(',')[1] || '');
+        reader.onerror = () => reject(new Error('Could not read the file'));
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    function reportWriteFailure(label, res) {
+      const msg = `${label} failed: ${res.error || 'Unknown error'}`;
+      statusText.textContent = msg;
+      showToast(msg, 'error');
+    }
+
+    // Reload the list after a write, pinned to the commit the write made. A timed-out write that may have landed reloads too.
+    async function reloadAfterWrite(res) {
+      if (res && res.success && res.commitSha) return loadTree({ ref: res.commitSha, refRepo: res.repo });
+      return loadTree();
+    }
+
+    // Reload after a successful write; otherwise report the failure (and reload if the write may have landed).
+    async function finishWrite(label, res) {
+      if (res && res.success) {
+        await reloadAfterWrite(res);
+        return true;
+      }
+      if (res && res.maybeSaved) await loadTree({ silent: true });
+      reportWriteFailure(label, res || { error: 'Unknown error' });
+      return false;
+    }
+
+    // rename_file / rename_folder: on 'exists' ask before resending with overwrite:true.
+    async function renameWithOverwrite(action, payload) {
+      let res = await adminAction(action, payload, { quiet: true });
+      if (!res.success && res.code === 'exists') {
+        if (!(await customConfirm(`"${payload.newPath}" already exists. Overwrite it?`))) return res;
+        res = await adminAction(action, { ...payload, overwrite: true }, { quiet: true });
+      }
+      return res;
+    }
+
+    // Split a delete selection into per-repo delete_files requests. Folders are deleted server-side; files covered by a selected folder are skipped.
+    function planDeletion(fileItems, folderPaths) {
+      const groups = new Map();
+      const groupFor = (repo) => {
+        const key = repo || '';
+        if (!groups.has(key)) groups.set(key, { repo: repo || undefined, files: [], folders: [] });
+        return groups.get(key);
+      };
+      folderPaths.forEach(fp => {
+        currentTree.filter(f => f.type === 'blob' && f.path.startsWith(fp)).forEach(f => {
+          const g = groupFor(f._repo);
+          if (!g.folders.includes(fp)) g.folders.push(fp);
+        });
+      });
+      fileItems.forEach(f => {
+        if (folderPaths.some(fp => f.path.startsWith(fp))) return;
+        const g = groupFor(f._repo);
+        if (!g.files.some(x => x.path === f.path)) g.files.push({ path: f.path });
+      });
+      return [...groups.values()].filter(g => g.files.length || g.folders.length);
+    }
+
+    // Run planDeletion groups, then reload. Reports one summary toast.
+    async function runDeletion(groups, label) {
+      const failures = [];
+      let lastOk = null;
+      let deleted = 0;
+      for (const g of groups) {
+        const payload = { files: g.files };
+        if (g.folders.length) payload.folders = g.folders;
+        if (g.repo) payload.repo = g.repo;
+        const res = await adminAction('delete_files', payload, { quiet: true });
+        if (res.success) { lastOk = res; deleted += res.deleted || 0; }
+        else if (res.maybeSaved) { lastOk = res; failures.push(res.error); }
+        else failures.push(res.error || 'Unknown error');
+      }
+      if (lastOk) await reloadAfterWrite(lastOk);
+      else await loadTree({ silent: true });
+      if (failures.length) reportWriteFailure(label, { error: failures.join('; ') });
+      else showToast(`Deleted ${deleted} file(s)`, 'success');
+      return failures.length === 0;
     }
 
     // Actions
-    document.getElementById('btnRefresh').onclick = loadTree;
+    document.getElementById('btnRefresh').onclick = () => loadTree();
 
     // Repo Mount UI Controls
     const mountSelect = document.getElementById('repoMountSelect');
@@ -2526,31 +2778,29 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
       if (selectedFiles.size === 0) return;
       if (!(await customConfirm(`Delete ${selectedFiles.size} selected items? This cannot be undone.`))) return;
       
-      const filesToDelete = [];
+      // Folder selections end in '/' and are not tree entries; they are deleted with their contents.
+      const fileItems = [];
+      const folderPaths = [];
       selectedFiles.forEach(path => {
-        const item = currentTree.find(i => i.path === path);
-        if (item && item.type !== 'folder') {
-          filesToDelete.push({ path: item.path, sha: item.sha });
-        } else if (item && item.type === 'folder') {
-          const folderFiles = currentTree.filter(f => f.path.startsWith(item.path) && f.type === 'blob');
-          folderFiles.forEach(f => {
-            if (!filesToDelete.some(x => x.path === f.path)) {
-              filesToDelete.push({ path: f.path, sha: f.sha });
-            }
-          });
+        if (path.endsWith('/')) {
+          folderPaths.push(path);
+          return;
         }
+        const item = currentTree.find(i => i.path === path && i.type === 'blob');
+        if (item) fileItems.push(item);
       });
-      
+      const groups = planDeletion(fileItems, folderPaths);
+
       const btn = document.getElementById('btnBulkDelete');
       const originalText = btn.innerHTML;
       btn.textContent = 'Deleting...';
       try {
-        await adminAction('delete_files', { files: filesToDelete });
-        selectedFiles.clear();
-        updateBulkDeleteUI();
-        await loadTree();
-      } catch (e) {
-        showToast('Bulk delete failed: ' + e.message, 'error');
+        const ok = await runDeletion(groups, 'Bulk delete');
+        if (ok) {
+          selectedFiles.clear();
+          updateBulkDeleteUI();
+        }
+      } finally {
         btn.innerHTML = originalText;
       }
     };
@@ -2692,7 +2942,7 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
       document.getElementById('lightboxBtnNewTab').onclick = async () => {
         if (item.name.endsWith('.html')) {
           try {
-            const text = await fetchFileSecureText(item.path);
+            const text = await fetchFileSecureText(item.path, item._repo);
             // Wrap in a sandboxed iframe: a bare blob: URL would run with the admin origin.
             const esc = sandboxPreviewHtml(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
             const wrapper = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%;display:block}</style></head>' +
@@ -2709,7 +2959,7 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
       };
       document.getElementById('lightboxBtnDownload').onclick = async () => {
         try {
-          const blob = await fetchFileSecureBlob(item.path);
+          const blob = await fetchFileSecureBlob(item.path, 'application/octet-stream', item._repo);
           const url = window.URL.createObjectURL(blob);
           const a = document.createElement('a'); a.href = url; a.download = item.name;
           document.body.appendChild(a); a.click(); document.body.removeChild(a);
@@ -2753,7 +3003,7 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
         txt.textContent = "Loading preview...";
         txt.classList.remove('hidden');
         try {
-          const text = await fetchFileSecureText(item.path);
+          const text = await fetchFileSecureText(item.path, item._repo);
           txt.textContent = text;
         } catch(e) {
           const contentRepo = window.CONTENT_REPO_URL || 'https://github.com/alchemist4real/MR-CAPSULES-CONTENT';
@@ -2776,8 +3026,16 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
       
       const iframe = document.getElementById('editorPreview');
       
+      try {
+        await ensureCodeMirror();
+      } catch (err) {
+        showToast('Editor failed to load: ' + err.message, 'error');
+        ModalManager.close(emodal);
+        return;
+      }
+
       if (!window.cmEditor) {
-        window.cmEditor = CodeMirror.fromTextArea(document.getElementById('codeEditor'), { 
+        window.cmEditor = CodeMirror.fromTextArea(document.getElementById('codeEditor'), {
           lineNumbers: true, 
           mode: "htmlmixed", 
           theme: "darcula",
@@ -2831,17 +3089,36 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
         });
       }
       
-      try {
-        const text = await fetchFileSecureText(item.path);
+      // Save stays disabled until the file has loaded; the loaded sha and repo are what the save is checked against.
+      const saveBtn = document.getElementById('editorSave');
+      const editorDoc = { loaded: false, sha: null, repo: undefined };
+      const loadEditorFile = async () => {
+        editorDoc.loaded = false;
+        saveBtn.disabled = true;
+        const res = await adminAction('download', { path: item.path, repo: item._repo }, { quiet: true });
+        let text = null;
+        let loadError = res.success ? null : res.error;
+        if (res.success) {
+          try { text = decodeDownloadText(res); } catch (e) { loadError = e.message; }
+        }
+        if (text === null) {
+          window.cmEditor.setValue("Error loading file: " + (loadError || 'Unknown error'));
+          statusText.textContent = 'Failed to load file: ' + (loadError || 'Unknown error');
+          return false;
+        }
+        editorDoc.sha = res.sha || null;
+        editorDoc.repo = res.repo || item._repo || undefined;
         window.cmEditor.setValue(text);
         if (item.name.endsWith('.html')) {
            iframe.srcdoc = sandboxPreviewHtml(text);
         } else {
            iframe.srcdoc = `<html><body style="font-family:'Courier New', Courier, monospace; padding:20px;">Preview not available for this file type.</body></html>`;
         }
-      } catch(e) {
-        window.cmEditor.setValue("Error loading file: " + e.message);
-      }
+        editorDoc.loaded = true;
+        saveBtn.disabled = false;
+        return true;
+      };
+      await loadEditorFile();
       setTimeout(() => window.cmEditor.refresh(), 100);
       
       document.getElementById('editorFullscreen').onclick = () => {
@@ -2856,65 +3133,101 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
 
       document.getElementById('editorClose').onclick = () => ModalManager.close(emodal);
       document.getElementById('editorCancel').onclick = () => ModalManager.close(emodal);
-      document.getElementById('editorSave').onclick = async (ev) => {
-        ev.target.textContent = 'Saving...';
-        const content = window.cmEditor.getValue();
-        const base64 = utf8ToBase64(content);
-        await adminAction('upload', { path: item.path, contentBase64: base64, sha: item.sha });
-        ev.target.textContent = 'Save Changes';
-        ModalManager.close(emodal);
-        loadTree();
+      saveBtn.onclick = async () => {
+        if (!editorDoc.loaded) return;
+        const payload = {
+          path: item.path,
+          contentBase64: utf8ToBase64(window.cmEditor.getValue()),
+          repo: editorDoc.repo,
+          sha: editorDoc.sha,
+          overwrite: false
+        };
+        const restoreSave = () => { saveBtn.disabled = false; saveBtn.textContent = 'Save Changes'; };
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Saving...';
+        let res = await adminAction('upload', payload, { quiet: true });
+        if (!res.success && (res.code === 'conflict' || res.code === 'exists')) {
+          const overwrite = await customConfirm('This file changed on GitHub since you opened it. Overwrite with your version? (Cancel to reload and discard your edits)');
+          if (!overwrite) {
+            restoreSave();
+            await loadEditorFile();
+            return;
+          }
+          res = await adminAction('upload', { ...payload, overwrite: true }, { quiet: true });
+        }
+        if (res.success) {
+          restoreSave();
+          ModalManager.close(emodal);
+          await reloadAfterWrite(res);
+          return;
+        }
+        // Keep the modal open so the edits are not lost.
+        restoreSave();
+        if (res.maybeSaved) await loadTree({ silent: true });
+        showToast('Save failed: ' + (res.error || 'Unknown error'), 'error');
       };
     }
     
-    async function uploadFilesSequential(files) {
-      let processed = 0;
-      statusText.textContent = `Uploading 0/${files.length}...`;
-
-      const basePath = currentPath ? (currentPath.endsWith('/') ? currentPath : currentPath + '/') : 'content/';
-
-      for (const file of files) {
-        const base64 = await new Promise((resolve) => {
-          const reader = new FileReader();
-          reader.onload = (e) => resolve(e.target.result.split(',')[1]);
-          reader.readAsDataURL(file);
-        });
-
-        const path = basePath + file.name;
-        const existing = currentTree.find(i => i.path === path);
-        const targetRepo = window.currentMountMode === 'MR-CAPSULES' ? 'MR-CAPSULES' : 'MR-CAPSULES-CONTENT';
-        
-        const uploadRes = await adminAction('upload', {
-          path,
-          contentBase64: base64,
-          sha: existing ? existing.sha : null,
-          repo: targetRepo
-        });
-
-        if (uploadRes && uploadRes.success) {
-          // Optimistically update currentTree so file is immediately visible
-          const existingIdx = currentTree.findIndex(i => i.path === path);
-          const newItem = {
-            name: file.name,
-            path: path,
-            type: 'blob',
-            mode: '100644',
-            sha: uploadRes.sha || ('temp-' + Date.now()),
-            _repo: targetRepo
-          };
-          if (existingIdx >= 0) currentTree[existingIdx] = newItem;
-          else currentTree.push(newItem);
-          renderBrowser();
-        }
-
-        processed++;
-        statusText.textContent = `Uploaded ${processed}/${files.length}`;
+    // Files over 2 MB go in 2 MB slices: upload_init, upload_chunk per slice, then upload_commit.
+    async function uploadFileChunked(file, path, repo, label) {
+      const totalChunks = Math.ceil(file.size / ADMIN_CHUNK_BYTES);
+      const init = await adminAction('upload_init', { path, totalChunks, totalBytes: file.size, repo }, { quiet: true });
+      if (!init.success) return init;
+      const chunkShas = [];
+      for (let index = 1; index <= totalChunks; index++) {
+        statusText.textContent = `Uploading ${label}: chunk ${index}/${totalChunks}`;
+        const start = (index - 1) * ADMIN_CHUNK_BYTES;
+        const chunkBase64 = await readBlobAsBase64(file.slice(start, Math.min(start + ADMIN_CHUNK_BYTES, file.size)));
+        if (chunkBase64.length > (init.maxChunkBase64 || 3000000)) return { success: false, error: 'Chunk is larger than the server allows', code: 'too_large' };
+        const part = await adminAction('upload_chunk', { uploadId: init.uploadId, index, chunkBase64, repo }, { quiet: true });
+        if (!part.success) return part;
+        chunkShas.push(part.blobSha);
       }
-      
-      statusText.textContent = `Upload complete. Synchronizing repository...`;
-      await loadTree();
-      statusText.textContent = `Uploaded ${files.length} file(s) successfully.`;
-      showToast(`Uploaded ${files.length} file(s) successfully!`, 'success');
+      statusText.textContent = `Uploading ${label}: committing...`;
+      return adminAction('upload_commit', { uploadId: init.uploadId, path, chunkShas, repo }, { quiet: true });
+    }
+
+    async function uploadFilesSequential(files) {
+      const basePath = currentPath ? (currentPath.endsWith('/') ? currentPath : currentPath + '/') : 'content/';
+      const repo = writeRepoForFolder(basePath);
+      const total = files.length;
+      const failures = [];
+      let okCount = 0;
+      let lastOk = null;
+      let maybeSaved = false;
+
+      for (let i = 0; i < total; i++) {
+        const file = files[i];
+        const path = basePath + file.name;
+        statusText.textContent = `Uploading ${file.name} (${i + 1}/${total})...`;
+        let res;
+        try {
+          if (file.size <= ADMIN_CHUNK_BYTES) {
+            const contentBase64 = await readBlobAsBase64(file);
+            res = await adminAction('upload', { path, contentBase64, repo }, { quiet: true });
+          } else {
+            res = await uploadFileChunked(file, path, repo, file.name);
+          }
+        } catch (e) {
+          res = { success: false, error: e.message };
+        }
+        if (res.success) {
+          okCount++;
+          lastOk = res;
+        } else {
+          failures.push(`${file.name} (${res.error || 'failed'})`);
+          if (res.maybeSaved) maybeSaved = true;
+        }
+      }
+
+      statusText.textContent = `Upload finished. Synchronizing repository...`;
+      // Pin to the last commit; if a timed-out upload may have landed, list the current head instead.
+      await (maybeSaved ? loadTree() : reloadAfterWrite(lastOk));
+      if (failures.length === 0) {
+        showToast(`${okCount}/${total} uploaded`, 'success');
+      } else {
+        showToast(`${okCount}/${total} uploaded; failed: ${failures.join(', ')}`, 'error');
+      }
     }
 
     const btnUpload = document.getElementById('btnUpload');
@@ -2938,25 +3251,13 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
           const path = basePath + fileName;
           const defaultContent = `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1.0">\n  <title>${fileName.replace(/\.[^/.]+$/, '')}</title>\n</head>\n<body>\n  <h1>${fileName.replace(/\.[^/.]+$/, '')}</h1>\n  <p>New module content</p>\n</body>\n</html>\n`;
           const base64 = utf8ToBase64(defaultContent);
-          const targetRepo = window.currentMountMode === 'MR-CAPSULES' ? 'MR-CAPSULES' : 'MR-CAPSULES-CONTENT';
           statusText.textContent = `Creating ${fileName}...`;
-          const createRes = await adminAction('create_file', { path, contentBase64: base64, repo: targetRepo });
+          // overwrite:false so an existing file is never replaced silently.
+          const createRes = await adminAction('create_file', { path, contentBase64: base64, repo: writeRepoForFolder(basePath), overwrite: false }, { quiet: true });
+          if (!(await finishWrite('Create file', createRes))) return;
           statusText.textContent = `Created ${fileName}`;
-          if (createRes && createRes.success) {
-            const newItem = {
-              name: fileName,
-              path: path,
-              type: 'blob',
-              mode: '100644',
-              sha: createRes.sha || null,
-              _repo: targetRepo
-            };
-            currentTree.push(newItem);
-            renderBrowser();
-          }
-          await loadTree();
 
-          const createdItem = currentTree.find(i => i.path === path) || { name: fileName, path, sha: null };
+          const createdItem = currentTree.find(i => i.path === path && i.type === 'blob') || { name: fileName, path, sha: null };
           openEditor(createdItem);
         }
       };
@@ -2969,12 +3270,11 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
         if (name && name.trim()) {
           const folderName = name.trim().replace(/^\/+|\/+$/g, '');
           const basePath = currentPath ? (currentPath.endsWith('/') ? currentPath : currentPath + '/') : 'content/';
-          const path = basePath + folderName + '/.gitkeep';
-          const base64 = btoa(' '); 
+          // The server appends /.gitkeep once.
+          const path = basePath + folderName;
           statusText.textContent = `Creating folder ${folderName}...`;
-          await adminAction('create_folder', { path, contentBase64: base64 });
-          statusText.textContent = `Folder ${folderName} created`;
-          await loadTree();
+          const folderRes = await adminAction('create_folder', { path, repo: writeRepoForFolder(basePath) }, { quiet: true });
+          if (await finishWrite('Create folder', folderRes)) statusText.textContent = `Folder ${folderName} created`;
         }
       };
     };
@@ -3379,6 +3679,8 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
 
       if (userBrowser) userBrowser.innerHTML = '';
       if (userTableBody) userTableBody.innerHTML = '';
+      // A newer render invalidates any chunks still queued from an older one.
+      const userRenderToken = window._userRenderToken = (window._userRenderToken || 0) + 1;
 
       let adminCount = 0;
       let bannedCount = 0;
@@ -3411,7 +3713,9 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
         return;
       }
 
-      users.forEach(u => {
+      const cardFrag = document.createDocumentFragment();
+      const rowFrag = document.createDocumentFragment();
+      const renderUser = u => {
         const email = u.email || '';
         const meta = u.user_metadata || {};
         const appMeta = u.app_metadata || {};
@@ -3553,7 +3857,7 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
           `;
 
           bindUserActionEvents(card, u, email, isBanned);
-          userBrowser.appendChild(card);
+          cardFrag.appendChild(card);
         }
 
         // Render Row for Table View
@@ -3586,12 +3890,27 @@ Object.defineProperty(window, 'supabaseClient', { get() { return supabaseClient;
           `;
 
           bindUserActionEvents(tr, u, email, isBanned);
-          userTableBody.appendChild(tr);
+          rowFrag.appendChild(tr);
         }
-      });
+      };
 
-      updateUserViewModeUI();
-      if (window.applyUserFilters) window.applyUserFilters();
+      // Users go in 200 at a time; each chunk is inserted once and yields before the next.
+      const USER_CHUNK = 200;
+      let userIndex = 0;
+      const renderUserChunk = () => {
+        if (userRenderToken !== window._userRenderToken) return;
+        const end = Math.min(userIndex + USER_CHUNK, users.length);
+        for (; userIndex < end; userIndex++) renderUser(users[userIndex]);
+        if (userBrowser) userBrowser.appendChild(cardFrag);
+        if (userTableBody) userTableBody.appendChild(rowFrag);
+        if (userIndex < users.length) {
+          yieldToMain().then(renderUserChunk);
+        } else {
+          updateUserViewModeUI();
+          if (window.applyUserFilters) window.applyUserFilters();
+        }
+      };
+      renderUserChunk();
     }
 
     const btnRefreshDash = document.getElementById('btnRefreshDashboard');

@@ -1238,16 +1238,18 @@ document.addEventListener('DOMContentLoaded', () => {
         if(!path) return showToast('Please enter a file path', 'error');
 
         showToast('Fetching HTML from GitHub...');
-        // We reuse the existing adminAction 'download' from admin.js to get the file
-        // To do this we have to fetch directly via our own custom call because adminAction is not exported
-        const res = await fetch('/api/admin', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${sessionToken}` },
-            body: JSON.stringify({ action: 'download', path })
-        });
-        const data = await res.json();
+        currentReviewLoaded = false;
+        currentReviewSha = null;
+        const data = await reviewApiCall('download', { path });
         if(data.success) {
-            parseCBTHtml(path, data.content);
+            let html = null;
+            try { html = decodeReviewText(data); } catch (e) { showToast('Failed to load: ' + e.message, 'error'); }
+            if (html !== null) {
+                currentReviewRepo = data.repo || undefined;
+                currentReviewSha = data.sha || null;
+                parseCBTHtml(path, html);
+                currentReviewLoaded = true;
+            }
         } else {
             showToast('Failed to load: ' + data.error, 'error');
         }
@@ -1256,7 +1258,43 @@ document.addEventListener('DOMContentLoaded', () => {
 
 let currentReviewContent = '';
 let currentReviewPath = '';
+let currentReviewRepo = undefined;
+let currentReviewSha = null;
+let currentReviewLoaded = false;
 let parsedQuestions = [];
+
+// POST /api/admin without throwing. Reads text first so a non-JSON error body shows a message instead of a parse error.
+async function reviewApiCall(action, payload) {
+    try {
+        const res = await fetch('/api/admin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${sessionToken}` },
+            body: JSON.stringify({ action, ...payload })
+        });
+        const text = await res.text();
+        if (res.status === 413) return { success: false, error: 'File is too large for a single request', code: 'too_large' };
+        let data = null;
+        try { data = JSON.parse(text); } catch (_) { data = null; }
+        if (!data || typeof data !== 'object') {
+            return { success: false, error: `HTTP ${res.status}: ${text.trim() ? text.slice(0, 200) : '(empty response)'}` };
+        }
+        return data;
+    } catch (e) {
+        return { success: false, error: 'Network error: ' + e.message };
+    }
+}
+
+// Text of a successful 'download' response (plain content, or base64 for larger files).
+function decodeReviewText(res) {
+    if (typeof res.content === 'string') return res.content;
+    if (res.contentBase64) {
+        const binStr = atob(res.contentBase64.replace(/\s+/g, ''));
+        const bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+        return new TextDecoder('utf-8').decode(bytes);
+    }
+    throw new Error('Empty content received');
+}
 
 function parseCBTHtml(path, html) {
     currentReviewContent = html;
@@ -1325,6 +1363,7 @@ function parseCBTHtml(path, html) {
     const btnSave = document.getElementById('btnSaveReview');
     if (btnSave) {
         btnSave.onclick = async () => {
+            if (!currentReviewLoaded) return showToast('Load the file successfully before saving', 'error');
             parsedQuestions.forEach(pq => {
                 const editEl = document.getElementById(`q_edit_${pq.idx}`);
                 if (!editEl) return;
@@ -1340,13 +1379,17 @@ function parseCBTHtml(path, html) {
             const base64 = utf8ToBase64(finalHtml);
 
             showToast('Saving to GitHub...');
-            const res = await fetch('/api/admin', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${sessionToken}` },
-                body: JSON.stringify({ action: 'upload', path: currentReviewPath, contentBase64: base64 })
-            });
-            const data = await res.json();
+            const savePayload = { path: currentReviewPath, contentBase64: base64, repo: currentReviewRepo, sha: currentReviewSha, overwrite: false };
+            let data = await reviewApiCall('upload', savePayload);
+            if (!data.success && (data.code === 'conflict' || data.code === 'exists')) {
+                if (await customConfirm('This file changed on GitHub since you loaded it. Overwrite with your version?')) {
+                    data = await reviewApiCall('upload', { ...savePayload, overwrite: true });
+                } else {
+                    return showToast('Save cancelled. Reload the file to get the latest version.', 'error');
+                }
+            }
             if(data.success) {
+                if (data.sha) currentReviewSha = data.sha;
                 showToast('Saved successfully!', 'success');
             } else {
                 showToast('Save failed: ' + data.error, 'error');
