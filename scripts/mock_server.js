@@ -1,5 +1,5 @@
 import http from 'http';
-import handler from './api/contributions.js';
+import handler from '../api/contributions.js';
 
 const server = http.createServer(async (req, res) => {
   let body = '';
