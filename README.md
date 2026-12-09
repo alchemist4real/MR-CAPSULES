@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="Mr. Capsules: open source learning center" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/banner-chrome.svg">
+    <img src="assets/banner.svg" alt="Mr. Capsules: practice questions following the UNSOED curriculum" width="100%">
+  </picture>
 </p>
 
 <p align="center">
@@ -20,9 +23,9 @@
 
 ## ◉ About
 
-**Mr. Capsules** is a non-profit, open-source learning center for medical and health-science students, running since August 2025.
+**Mr. Capsules** is an open-source, non-profit **practice-question platform that follows the UNSOED curriculum**.
 
-It started as HTML notes shared between friends. Today it turns lecture slides, practicum manuals and past exam questions into **interactive Choice-Based Test (CBT) modules** — “capsules” — that any student can open for free, on any device.
+Questions come as interactive HTML modules, “capsules”, that open in the browser on any device.
 
 Three things make up the platform:
 
@@ -73,13 +76,13 @@ Three things make up the platform:
 | **Files** | Browse the content repository as a tree or grid, upload (large files in chunks), rename, move, delete files and folders, and edit HTML in CodeMirror with a live preview. Writes go straight to GitHub. |
 | **Mounts** | Choose which GitHub repository and branch the portal reads and writes (primary and fallback). |
 | **Users** | Roles (admin, contributor, banned), device lists, device blocking and password resets. |
-| **Tasks** | A five-column Kanban board — `Open` → `In Progress` → `Developed` → `In Review` → `Done` — with syllabus filters (CBT, OSCE, video, summary), notes and an audit log per task. |
+| **Tasks** | A five-column Kanban board — `Open` → `In Progress` → `Developed` → `In Review` → `Done` — with type filters, notes and an audit log per task. |
 | **API keys** | Create and revoke `mrc_…` keys for agents and scripts. |
 | **Docs** | The documentation site, embedded. |
 
 ### Documentation — `docs.html`
 
-A tabbed handbook: a general guide, the MCP and API gateway guide, and one tab per division (Management, Development, Review & QA). AI agents can edit it through the `docs_*` tools.
+A tabbed handbook: getting started, using the app, accounts and access, the admin portal, one tab per division (Management, Development, Review & QA) and the MCP and API guide. AI agents can edit it through the `docs_*` tools.
 
 ---
 
@@ -112,16 +115,16 @@ The **catalog** (`/api/content`) is built from the content repository's Git tree
 content/
 └── semester 3/
     └── 3.3/
-        ├── 3.3 CBT_CBT 1 SAM TAYAD.html
-        ├── 3.3 CBT_SAM DAUF 2.0.html
+        ├── 3.3 CBT_Set 1.html
+        ├── 3.3 CBT_Set 2.html
         └── …
 cover/
 └── <module cover images>
 ```
 
 - **Path:** `content/<semester>/<block>/<file>.html`.
-- **Category and title come from the filename:** everything before the first `_` is the category, everything after is the title. `3.3 CBT_SAM DAUF 2.0.html` → category `3.3 CBT`, title `SAM DAUF 2.0`.
-- Keep category spelling identical inside a block (`2.1 IDENT FISIO`, not `2.1 Ident Fisio`), or the catalog shows two groups.
+- **Category and title come from the filename:** everything before the first `_` is the category, everything after is the title. `3.3 CBT_Set 2.html` → category `3.3 CBT`, title `Set 2`.
+- Keep category spelling identical inside a block (`3.3 CBT`, not `3.3 Cbt`), or the catalog shows two groups.
 - When a module is renamed or moved, add its old path to `MODULE_PATH_HISTORY` in `js/app/viewer.js` so students keep their saved progress.
 
 ---
@@ -158,7 +161,7 @@ MR-CAPSULES/
 │   └── mcp/              MCP server: transport, auth, dispatch, validation, catalog
 │       └── tools/        One file per tool group
 │
-├── assets/               Banner and fonts (OffBit, WOFF2 + TTF)
+├── assets/               README banners (animated SVG), cassette art and fonts (OffBit, WOFF2 + TTF)
 ├── supabase/             SQL migrations (migrations/) and legacy scripts (legacy/)
 ├── scripts/              Local servers — not deployed
 ├── docs/                 Engineering notes (docs/upgrade-plan.md)
@@ -371,9 +374,9 @@ flowchart LR
     R -. "rejected with notes" .-> D
 ```
 
-1. **Management (Pengurus)** creates tasks on the Kanban board, assigns them, manages members and announcements.
-2. **Development (Pembuat Konten)** builds CBT modules with AI-assisted “vibe coding” — prompting Claude or another assistant, then polishing the HTML in the admin editor — and moves the task to *Developed*.
-3. **Review & QA (Koreksi)** opens the live preview, checks each answer against the source, and approves (→ *Done*) or rejects with notes.
+1. **Management** creates tasks on the Kanban board, assigns them, and manages members and announcements.
+2. **Development** builds the modules with AI-assisted “vibe coding” (prompting Claude or another assistant, then polishing the HTML in the admin editor) and moves the task to *Developed*.
+3. **Review & QA** opens the live preview, checks each answer, and approves (→ *Done*) or rejects with notes.
 
 Contributors earn points for uploads and for tasks that reach *Done*; they appear on the dashboard leaderboard. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide.
 
@@ -383,7 +386,7 @@ Contributors earn points for uploads and for tasks that reach *Done*; they appea
 
 The platform code is released under the **Educational Non-Profit License (CC BY-NC 4.0)** — see [LICENSE](LICENSE).
 
-Mr. Capsules is an independent student initiative. Study materials are shared for education only; lecture content and slides remain the property of their authors, lecturers and institutions. If any material should not be here, contact the maintainers and it will be reviewed and taken down.
+Mr. Capsules is an independent student initiative, not an official UNSOED service. The questions are for practice only. If something here should not be, contact the maintainers and it will be reviewed and taken down.
 
 ---
 
