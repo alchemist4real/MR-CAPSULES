@@ -588,7 +588,10 @@ html.perf-lite .mini-thumb img{ animation:none; }
   padding:18px;
   border:none;
   border-radius:24px;
-  background: linear-gradient(color-mix(in srgb, var(--c2) 70%, var(--c1)), var(--c2));
+  /* the sheen layer is clear in Avocado; in Chrome it is a brushed plate with a band across the middle */
+  background:
+    linear-gradient(var(--sheen-hi), transparent 49%, var(--sheen-lo) 50%, transparent 85%),
+    linear-gradient(color-mix(in srgb, var(--c2) 70%, var(--c1)), var(--c2));
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--c1) 60%, #fff),
     0 7px 0 -1px color-mix(in srgb, var(--c2) 65%, var(--c3)),   /* the plate's thickness */
@@ -853,7 +856,7 @@ html.perf-lite .mini-thumb img{ animation:none; }
 /* ══ AUTH OVERLAY ══ */
 .auth-overlay {
   position: fixed; inset: 0; z-index: 500;
-  background:var(--c1);
+  background:var(--page-finish), var(--c1);   /* the page's finish: clear in Avocado */
   display: flex; align-items: center; justify-content: center;
   transition: opacity 0.4s ease, visibility 0.4s;
 }
@@ -951,7 +954,7 @@ html.perf-lite .mini-thumb img{ animation:none; }
 
 /* ══ IFRAME VIEWER ══ */
 .iframe-overlay {
-  position: fixed; inset: 0; background: var(--c1); z-index: 1000;
+  position: fixed; inset: 0; background: var(--page-finish), var(--c1); z-index: 1000;
   display: none; flex-direction: column;
 }
 .iframe-overlay.active { display: flex; animation: slideUp 0.3s ease; }
@@ -965,7 +968,8 @@ html.perf-lite .mini-thumb img{ animation:none; }
   height: var(--vb-h); min-height: var(--vb-h);
   padding: env(safe-area-inset-top, 0px) calc(12px + env(safe-area-inset-right, 0px)) 4px calc(12px + env(safe-area-inset-left, 0px));
   display: flex; align-items: center; gap: 10px;
-  background: var(--c2); color: var(--c3);
+  background: linear-gradient(var(--sheen-hi), transparent 65%, var(--sheen-lo)), var(--c2);   /* the sheen is clear in Avocado */
+  color: var(--c3);
   border-bottom: 2px solid var(--c3);
   position: relative; z-index: 100;
   flex-shrink: 0; box-sizing: border-box;
@@ -1073,7 +1077,8 @@ iframe {
 /* the tip: a small card on the modal geometry (header band, pill key) */
 .guide-tooltip {
   position: absolute; width: 300px; max-width: calc(100vw - 20px);
-  background: var(--c2); color: var(--c3);
+  background: linear-gradient(var(--sheen-hi), transparent 65%, var(--sheen-lo)), var(--c2);   /* clear sheen in Avocado */
+  color: var(--c3);
   border: 2px solid var(--c3); border-radius: 30px;
   padding: 0 16px 16px; overflow: hidden;
   font-family: var(--font-mono); font-size: 13px; line-height: 1.5;
@@ -1214,6 +1219,7 @@ body.landing-page .auth-box {
   max-height: none;
   overflow: visible;
   background: var(--c2);
+  background-image: linear-gradient(var(--sheen-hi), transparent 65%, var(--sheen-lo));   /* clear in Avocado */
   border: var(--lp-line) solid var(--c3);
   border-radius: var(--lp-R);
   padding: var(--lp-m);
@@ -1401,6 +1407,7 @@ body .mx-card {
   max-height: none;
   overflow: visible;
   background: var(--c2);
+  background-image: linear-gradient(var(--sheen-hi), transparent 65%, var(--sheen-lo));   /* as the landing panel: clear in Avocado */
   color: var(--c3);
   border: var(--mx-line) solid var(--c3);
   border-radius: var(--mx-R);
@@ -1668,7 +1675,8 @@ body .mx-card > * { min-width: 0; flex-shrink: 0; }
    and stays pinned when the card has to scroll */
 .mx-head {
   position: sticky; top: 0; z-index: 2;
-  background: var(--c2);
+  /* the card's sheen where the band sits (clear in Avocado) */
+  background: linear-gradient(var(--sheen-hi), color-mix(in srgb, var(--sheen-hi) 78%, transparent)), var(--c2);
   /* the band is painted now (it must cover content scrolling under it), so it
      takes the card's inner top corners or its square corners show past them */
   border-radius: calc(var(--mx-R) - var(--mx-line)) calc(var(--mx-R) - var(--mx-line)) 0 0;
@@ -1875,3 +1883,38 @@ body .mx-card select.auth-input { text-overflow: ellipsis; }
   }
   .crt-ch::before{ content:"CH "; }
 }
+
+/* ══ CHROME ══
+   The hidden brushed-silver mode (tokens.css, js/theme.js). Nearly everything
+   above follows it through the four tokens; these are the few things that
+   carry a colour of their own, so they get a silver/graphite variant here. */
+/* the CRT's snow is baked into its SVG noise in Avocado green: silver snow instead */
+html[data-theme="chrome"] .crt-screen{
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .93 0 0 0 0 .94 0 0 0 0 .96 1 0 0 0 -.45'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--c3) 75%, var(--c4)), color-mix(in srgb, var(--c4) 70%, #000) 80%);
+}
+/* WhatsApp keys drawn by JS (contribution gate, blocked-device screen):
+   graphite instead of WhatsApp green */
+html[data-theme="chrome"]{
+  --wa-bg: var(--c3);
+  --wa-ink: var(--c1);
+  --wa-glow: color-mix(in srgb, var(--c4) 28%, transparent);
+}
+/* the sponsored tag on an ad tape (inline yellow in js/app/coverflow.js) */
+html[data-theme="chrome"] .klipy-ad-badge{
+  background: var(--c4) !important;
+  color: var(--c1) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c1) 35%, transparent);
+}
+/* selected text and the browser's own focus ring: graphite, not the system blue */
+html[data-theme="chrome"] ::selection{ background: var(--c3); color: var(--c1); }
+:where(html[data-theme="chrome"]) :focus-visible:not(input, select, textarea, iframe){ outline: 2px solid var(--c3); outline-offset: 2px; }
+/* the browser's autofill tint (pale blue) on the pill fields */
+html[data-theme="chrome"] .auth-input:-webkit-autofill{
+  -webkit-text-fill-color: var(--c3);
+  caret-color: var(--c3);
+  box-shadow: inset 0 0 0 100px var(--c1);
+}
+html[data-theme="chrome"] .auth-input:-webkit-autofill:focus{ box-shadow: inset 0 0 0 100px var(--c1), 0 0 0 3px var(--focus-ring); }
+html[data-theme="chrome"]{ accent-color: var(--c3); }

@@ -9,12 +9,12 @@
         statusText.textContent = `Uploading ${label}: chunk ${index}/${totalChunks}`;
         const start = (index - 1) * ADMIN_CHUNK_BYTES;
         const chunkBase64 = await readBlobAsBase64(file.slice(start, Math.min(start + ADMIN_CHUNK_BYTES, file.size)));
-        if (chunkBase64.length > (init.maxChunkBase64 || 3000000)) return { success: false, error: 'Chunk is larger than the server allows', code: 'too_large' };
+        if (chunkBase64.length > (init.maxChunkBase64 || 3000000)) return { success: false, error: 'Part too large for the server', code: 'too_large' };
         const part = await adminAction('upload_chunk', { uploadId: init.uploadId, index, chunkBase64, repo }, { quiet: true });
         if (!part.success) return part;
         chunkShas.push(part.blobSha);
       }
-      statusText.textContent = `Uploading ${label}: committing...`;
+      statusText.textContent = `Uploading ${label}: committing…`;
       return adminAction('upload_commit', { uploadId: init.uploadId, path, chunkShas, repo }, { quiet: true });
     }
 
@@ -30,7 +30,7 @@
       for (let i = 0; i < total; i++) {
         const file = files[i];
         const path = basePath + file.name;
-        statusText.textContent = `Uploading ${file.name} (${i + 1}/${total})...`;
+        statusText.textContent = `Uploading ${file.name} (${i + 1}/${total})…`;
         let res;
         try {
           if (file.size <= ADMIN_CHUNK_BYTES) {
@@ -51,7 +51,7 @@
         }
       }
 
-      statusText.textContent = `Upload finished. Synchronizing repository...`;
+      statusText.textContent = `Uploaded. Syncing…`;
       // Pin to the last commit; if a timed-out upload may have landed, list the current head instead.
       await (maybeSaved ? loadTree() : reloadAfterWrite(lastOk));
       if (failures.length === 0) {
@@ -72,7 +72,7 @@
     const btnNewFile = document.getElementById('btnNewFile');
     if (btnNewFile) {
       btnNewFile.onclick = async () => {
-        const name = await customPrompt("Enter new file name (e.g. Topic_Name.html):");
+        const name = await customPrompt('New file name', '', 'Create');
         if (name && name.trim()) {
           let fileName = name.trim().replace(/^\/+/, '');
           if (!fileName.includes('.')) {
@@ -82,7 +82,7 @@
           const path = basePath + fileName;
           const defaultContent = `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1.0">\n  <title>${fileName.replace(/\.[^/.]+$/, '')}</title>\n</head>\n<body>\n  <h1>${fileName.replace(/\.[^/.]+$/, '')}</h1>\n  <p>New module content</p>\n</body>\n</html>\n`;
           const base64 = utf8ToBase64(defaultContent);
-          statusText.textContent = `Creating ${fileName}...`;
+          statusText.textContent = `Creating ${fileName}…`;
           // overwrite:false so an existing file is never replaced silently.
           const createRes = await adminAction('create_file', { path, contentBase64: base64, repo: writeRepoForFolder(basePath), overwrite: false }, { quiet: true });
           if (!(await finishWrite('Create file', createRes))) return;
@@ -97,13 +97,13 @@
     const btnNewFolder = document.getElementById('btnNewFolder');
     if (btnNewFolder) {
       btnNewFolder.onclick = async () => {
-        const name = await customPrompt("Enter new folder name:");
+        const name = await customPrompt('New folder name', '', 'Create');
         if (name && name.trim()) {
           const folderName = name.trim().replace(/^\/+|\/+$/g, '');
           const basePath = currentPath ? (currentPath.endsWith('/') ? currentPath : currentPath + '/') : 'content/';
           // The server appends /.gitkeep once.
           const path = basePath + folderName;
-          statusText.textContent = `Creating folder ${folderName}...`;
+          statusText.textContent = `Creating folder ${folderName}…`;
           const folderRes = await adminAction('create_folder', { path, repo: writeRepoForFolder(basePath) }, { quiet: true });
           if (await finishWrite('Create folder', folderRes)) statusText.textContent = `Folder ${folderName} created`;
         }

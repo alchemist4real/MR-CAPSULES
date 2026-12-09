@@ -341,7 +341,7 @@
         return;
       }
 
-      var headers = ['Timestamp', 'Waktu (WIB)', 'Kategori', 'Tipe Event', 'User', 'Email', 'Severity', 'Detail'];
+      var headers = ['Timestamp', 'Local time', 'Category', 'Event', 'User', 'Email', 'Severity', 'Details'];
       var rows = [headers.join(',')];
 
       logs.forEach(function(l) {
@@ -466,7 +466,7 @@
       try {
         const sessionRes = await supabaseClient.auth.getSession();
         const token = sessionRes.data?.session?.access_token;
-        if (!token) throw new Error('Auth session not found');
+        if (!token) throw new Error('Not signed in');
 
         const res = await fetch('/api/admin', {
           method: 'POST',
@@ -477,7 +477,7 @@
           body: JSON.stringify({ action: 'get_activity_logs', user_id: userId, email: userEmail, limit: 150 })
         });
         const data = await res.json();
-        if (!data.success) throw new Error(data.error || 'Failed to load timeline');
+        if (!data.success) throw new Error(data.error || "Couldn't load the timeline");
 
         const userActs = data.user_activity_logs || [];
         const userEmailLower = (userEmail || '').toLowerCase();

@@ -7,7 +7,7 @@
       const mode = window.currentMountMode;
       const seq = ++treeLoadSeq;
       if (!opts.silent) {
-        statusText.textContent = `Fetching repository (${mode})...`;
+        statusText.textContent = `Loading files (${mode})…`;
         fileBrowser.innerHTML = '';
       }
       const payload = { mount: mode };
@@ -29,11 +29,11 @@
         if (!opts.silent) statusText.textContent = `Repository loaded (${data.mount || mode}).`;
         const statusTag = document.getElementById('mountStatusTag');
         if (statusTag) {
-          statusTag.textContent = `● ${data.mount || mode} MOUNTED`;
+          statusTag.textContent = `${data.mount || mode} MOUNTED`;
         }
         return true;
       }
-      statusText.textContent = 'Failed to load tree: ' + (data.error || 'unknown error');
+      statusText.textContent = "Couldn't load files: " + (data.error || 'unknown error');
       return false;
     }
 
@@ -140,10 +140,10 @@
       if (currentPath !== '') {
         const parentDiv = document.createElement('div');
         parentDiv.className = 'file-item file-item-parent';
-        parentDiv.title = 'Up to parent directory';
+        parentDiv.title = 'Up one folder';
         parentDiv.setAttribute('tabindex', '0');
         parentDiv.setAttribute('role', 'button');
-        parentDiv.setAttribute('aria-label', 'Up to parent folder');
+        parentDiv.setAttribute('aria-label', 'Up one folder');
 
         parentDiv.innerHTML = `
           <div class="file-icon" style="color:var(--accent);">
@@ -151,7 +151,7 @@
               <polyline points="15 18 9 12 15 6"></polyline>
             </svg>
           </div>
-          <div class="file-name" style="font-weight:700; color:var(--text-main);">.. (Up to Parent Folder)</div>
+          <div class="file-name" style="font-weight:700; color:var(--text-main);">.. Up one folder</div>
         `;
 
         const goUp = () => {
@@ -187,12 +187,12 @@
           <div style="width:48px; height:48px; border-radius:50%; background:color-mix(in srgb, var(--c3) 15%, transparent); display:flex; align-items:center; justify-content:center; margin:0 auto 12px; color:var(--text-muted);">
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
           </div>
-          <div style="font-size:14px; font-weight:700; color:var(--text-main); margin-bottom:4px;">Folder is Empty</div>
-          <div style="font-size:12px; margin-bottom:16px;">This folder is empty. Drop files here, or make a new file or folder.</div>
+          <div style="font-size:14px; font-weight:700; color:var(--text-main); margin-bottom:4px;">Empty folder</div>
+          <div style="font-size:12px; margin-bottom:16px;">Drop files here or make something new.</div>
           <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">
-            <button class="btn-unified primary" id="btnEmptyUpload">Upload File</button>
-            <button class="btn-unified" id="btnEmptyNewFile">New File</button>
-            <button class="btn-unified" id="btnEmptyNewFolder">New Folder</button>
+            <button class="btn-unified primary" id="btnEmptyUpload">Upload</button>
+            <button class="btn-unified" id="btnEmptyNewFile">New file</button>
+            <button class="btn-unified" id="btnEmptyNewFolder">New folder</button>
           </div>
         `;
         emptyDiv.querySelector('#btnEmptyUpload').onclick = () => document.getElementById('fileInput').click();
@@ -227,7 +227,7 @@
         let cbHtml = '';
         if (item.type !== 'folder') {
           cbHtml = `
-            <div class="file-checkbox-wrap" title="Select item">
+            <div class="file-checkbox-wrap" title="Select">
               <input type="checkbox" class="file-checkbox" data-path="${item.path}" data-sha="${item.sha || ''}" ${isChecked ? 'checked' : ''} aria-label="Select ${sanitize(item.name)}">
             </div>
           `;
@@ -236,11 +236,11 @@
         let repoTagHtml = '';
         if (item.type !== 'folder') {
           if (item._synced) {
-            repoTagHtml = '<span class="repo-tag synced" title="Synced across CONTENT & MAIN repositories">SYNCED</span>';
+            repoTagHtml = '<span class="repo-tag synced" title="In both repos">SYNCED</span>';
           } else if (item._repo === 'MR-CAPSULES-CONTENT') {
-            repoTagHtml = '<span class="repo-tag content-repo" title="Hosted in Primary CONTENT Repository">CONTENT</span>';
+            repoTagHtml = '<span class="repo-tag content-repo" title="In the content repo">CONTENT</span>';
           } else if (item._repo === 'MR-CAPSULES') {
-            repoTagHtml = '<span class="repo-tag main-repo" title="Hosted in MAIN Engine Repository">MAIN</span>';
+            repoTagHtml = '<span class="repo-tag main-repo" title="In the main repo">MAIN</span>';
           }
         }
         
@@ -406,26 +406,26 @@
       if (item.type === 'folder') {
         html += `<button class="btn-unified primary" id="ctxOpenFolder">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path><polyline points="9 13 12 10 15 13"></polyline></svg>
-          <span>Open Folder</span>
+          <span>Open</span>
         </button>`;
         html += `<button class="btn-unified" id="ctxRenameFolder">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>
-          <span>Rename Folder</span>
+          <span>Rename</span>
         </button>`;
       } else {
         if (item.name.endsWith('.html')) {
           html += `<button class="btn-unified primary" id="ctxPreview">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-            <span>Preview Module</span>
+            <span>Preview</span>
           </button>`;
           html += `<button class="btn-unified" id="ctxEdit">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
-            <span>Edit Code</span>
+            <span>Edit code</span>
           </button>`;
         }
         html += `<button class="btn-unified primary" id="ctxCreateTask">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-          <span>Create Task</span>
+          <span>New task</span>
         </button>`;
         html += `<button class="btn-unified" id="ctxDownload">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
@@ -442,7 +442,7 @@
       }
       html += `<button class="btn-unified danger" id="ctxDelete">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-        <span>${item.type === 'folder' ? 'Delete Folder' : 'Delete'}</span>
+        <span>Delete</span>
       </button>`;
       container.innerHTML = html;
       
@@ -464,7 +464,7 @@
         document.getElementById('ctxRenameFolder').onclick = async () => {
           ModalManager.close(modal);
           const currentFolderName = item.name.replace(/\/$/, '');
-          const newName = await customPrompt("Enter new folder name:", currentFolderName);
+          const newName = await customPrompt('Folder name', currentFolderName, 'Rename');
           if (!newName || newName.trim() === '' || newName.trim() === currentFolderName) return;
           const cleanNewName = newName.trim().replace(/[\\/]/g, '');
           const cleanPath = item.path.replace(/\/$/, '');
@@ -472,7 +472,7 @@
           const parentDir = lastSlash >= 0 ? cleanPath.substring(0, lastSlash + 1) : '';
           const newFolderPath = parentDir + cleanNewName + '/';
 
-          statusText.textContent = `Renaming folder to ${cleanNewName}...`;
+          statusText.textContent = `Renaming folder to ${cleanNewName}…`;
           const renameRes = await renameWithOverwrite('rename_folder', { oldPath: item.path, newPath: newFolderPath, repo: folderRepo(item.path) });
           await finishWrite('Rename folder', renameRes);
         };
@@ -500,7 +500,7 @@
             window.URL.revokeObjectURL(url);
           } catch(e) {
             console.error(e);
-            showToast('Download via API failed. Opening fallback...', 'error');
+            showToast("Couldn't download. Opening GitHub…", 'error');
             window.open(`${GITHUB_RAW_BASE}/${item.path}`, '_blank');
           }
         };
@@ -511,10 +511,10 @@
           const cleanPath = item.path.replace(/^\/+/, '');
           const lastSlash = cleanPath.lastIndexOf('/');
           const currentDir = lastSlash >= 0 ? cleanPath.substring(0, lastSlash + 1) : '';
-          const newDir = await customPrompt("Enter new directory path (e.g. content/semester 1/):", currentDir || currentPath);
+          const newDir = await customPrompt('Move to folder', currentDir || currentPath, 'Move');
           if (!newDir || newDir.trim() === '' || newDir.trim() === currentDir) return;
           const cleanDir = newDir.trim().replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '') + '/';
-          statusText.textContent = `Moving file to ${cleanDir}...`;
+          statusText.textContent = `Moving file to ${cleanDir}…`;
           const moveRes = await renameWithOverwrite('rename_file', { path: item.path, newPath: cleanDir + item.name, repo: item._repo });
           await finishWrite('Move', moveRes);
         };
@@ -522,14 +522,14 @@
       if (document.getElementById('ctxRename')) {
         document.getElementById('ctxRename').onclick = async () => {
           ModalManager.close(modal);
-          const newName = await customPrompt("Enter new file name:", item.name);
+          const newName = await customPrompt('File name', item.name, 'Rename');
           if (!newName || newName.trim() === '' || newName.trim() === item.name) return;
           const cleanName = newName.trim().replace(/[\\/]/g, '');
           const cleanPath = item.path.replace(/^\/+/, '');
           const lastSlash = cleanPath.lastIndexOf('/');
           const parentDir = lastSlash >= 0 ? cleanPath.substring(0, lastSlash + 1) : '';
           const newPath = parentDir + cleanName;
-          statusText.textContent = `Renaming file to ${cleanName}...`;
+          statusText.textContent = `Renaming file to ${cleanName}…`;
           const renameRes = await renameWithOverwrite('rename_file', { path: item.path, newPath: newPath, repo: item._repo });
           await finishWrite('Rename', renameRes);
         };
@@ -554,16 +554,16 @@
           if (item.type === 'folder') {
             const folderFiles = currentTree.filter(f => f.path.startsWith(item.path) && f.type === 'blob');
             if (folderFiles.length === 0) {
-              customAlert('Folder is already empty.');
+              customAlert('The folder is empty.');
               return;
             }
-            if (!await customConfirm(`Delete folder "${item.name}" and all ${folderFiles.length} files inside? This cannot be undone.`)) return;
-            statusText.textContent = `Deleting ${folderFiles.length} files...`;
+            if (!await customConfirm(`Delete "${item.name}" and its ${folderFiles.length} files? This can't be undone.`, '', 'Delete')) return;
+            statusText.textContent = `Deleting ${folderFiles.length} files…`;
             await runDeletion(planDeletion([], [item.path]), 'Delete folder');
             return;
           }
-          if(await customConfirm('Delete ' + item.path + '?')) {
-            statusText.textContent = `Deleting ${item.name}...`;
+          if(await customConfirm('Delete ' + item.path + '?', '', 'Delete')) {
+            statusText.textContent = `Deleting ${item.name}…`;
             const delRes = await adminAction('delete', { path: item.path, repo: item._repo }, { quiet: true });
             await finishWrite('Delete', delRes);
           }

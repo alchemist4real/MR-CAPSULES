@@ -19,8 +19,8 @@
       // Only show full loading spinner if cache is completely empty (first cold load)
       if (!window.allUsersCache || window.allUsersCache.length === 0) {
         userBrowser.innerHTML = window.MxLoader
-          ? '<div class="mxl-inline">' + MxLoader.markup('mxl-sm') + '<div class="mxl-status">LOADING USERS…</div></div>'
-          : '<div class="mxl-inline"><div class="mxl-status">LOADING USERS…</div></div>';
+          ? '<div class="mxl-inline">' + MxLoader.markup('mxl-sm') + '<div class="mxl-status">LOADING…</div></div>'
+          : '<div class="mxl-inline"><div class="mxl-status">LOADING…</div></div>';
       }
 
       // Use cached banned devices to avoid redundant API calls on every loadUsers
@@ -68,11 +68,11 @@
             window.applyUserFilters();
           }
         } else {
-          userBrowser.innerHTML = `<div style="padding:48px; color:var(--danger); text-align:center;">Failed to load users: ${data.error}</div>`;
+          userBrowser.innerHTML = `<div style="padding:48px; color:var(--danger); text-align:center;">Couldn't load people: ${data.error}</div>`;
         }
       } catch (e) {
         clearTimeout(userTimeoutId);
-        userBrowser.innerHTML = `<div style="padding:48px; color:var(--danger); text-align:center;">Failed to load users: ${e.name === 'AbortError' ? 'Request timed out (30s)' : e.message}</div>`;
+        userBrowser.innerHTML = `<div style="padding:48px; color:var(--danger); text-align:center;">Couldn't load people: ${e.name === 'AbortError' ? 'timed out (30 s)' : e.message}</div>`;
       }
     }
 
@@ -164,11 +164,11 @@
       const btnMake = cardOrRow.querySelector('.btn-make-admin');
       if (btnMake) {
         btnMake.onclick = async () => {
-          if (await customConfirm(`Make ${email} an Admin?`)) {
+          if (await customConfirm(`Make ${email} an admin?`, '', 'Make admin')) {
             await withButtonLoading(btnMake, async () => {
               await adminAction('add_admin', { targetUserId: u.id, identifier: email });
               loadUsers();
-            }, 'Updating...');
+            }, 'SAVING…');
           }
         };
       }
@@ -176,11 +176,11 @@
       const btnRevoke = cardOrRow.querySelector('.btn-revoke');
       if (btnRevoke) {
         btnRevoke.onclick = async () => {
-          if (await customConfirm(`Remove admin privileges for ${email}?`)) {
+          if (await customConfirm(`Remove admin from ${email}?`, '', 'Remove')) {
             await withButtonLoading(btnRevoke, async () => {
               await adminAction('remove_admin', { identifier: email });
               loadUsers();
-            }, 'Updating...');
+            }, 'SAVING…');
           }
         };
       }
@@ -189,11 +189,11 @@
       if (btnBan) {
         btnBan.onclick = async () => {
           const actionText = isBanned ? 'unban' : 'ban';
-          if (await customConfirm(`Are you sure you want to ${actionText} ${email}?`)) {
+          if (await customConfirm(`${isBanned ? 'Unban' : 'Ban'} ${email}?`, '', isBanned ? 'Unban' : 'Ban')) {
             await withButtonLoading(btnBan, async () => {
               await adminAction('ban_user', { userId: u.id, banned: !isBanned });
               loadUsers();
-            }, 'Updating...');
+            }, 'SAVING…');
           }
         };
       }
@@ -209,18 +209,18 @@
         const btnReset = cardOrRow.querySelector('.btn-reset-pwd');
       if (btnReset) {
         btnReset.onclick = async () => {
-          const newPassword = await customPrompt(`Enter new password for ${email}:`, 'MrCapsules2026!');
+          const newPassword = await customPrompt(`New password for ${email}`, 'MrCapsules2026!', 'Reset');
           if (newPassword && newPassword.trim() !== '') {
             if (newPassword.trim().length < 6) {
-              customAlert('Password must be at least 6 characters long.');
+              customAlert('Use at least 6 characters.');
               return;
             }
             await withButtonLoading(btnReset, async () => {
               const res = await adminAction('reset_user_password', { userId: u.id, newPassword: newPassword.trim() });
               if (res && res.success) {
-                showToast('Password for ' + email + ' reset successfully!', 'success');
+                showToast('Password reset for ' + email, 'success');
               }
-            }, 'Resetting...');
+            }, 'RESETTING…');
           }
         };
       }
@@ -228,11 +228,11 @@
       const btnDel = cardOrRow.querySelector('.btn-del-user');
       if (btnDel) {
         btnDel.onclick = async () => {
-          if (await customConfirm(`WARNING: This will permanently delete the user ${email} from the database. This action cannot be undone. Proceed?`)) {
+          if (await customConfirm(`Delete ${email} for good? This can't be undone.`, '', 'Delete')) {
             await withButtonLoading(btnDel, async () => {
               await adminAction('delete_user', { userId: u.id });
               loadUsers();
-            }, 'Deleting...');
+            }, 'DELETING…');
           }
         };
       }
@@ -254,12 +254,12 @@
           const currentlyBanned = e.target.getAttribute('data-banned') === 'true';
           if (!devId) return;
 
-          if (!await customConfirm(`Are you sure you want to ${currentlyBanned ? 'unban' : 'block'} this device?`)) return;
+          if (!await customConfirm(currentlyBanned ? 'Unblock this device?' : 'Block this device?', '', currentlyBanned ? 'Unblock' : 'Block')) return;
 
           await withButtonLoading(btn, async () => {
             try {
               const cfgData = await adminAction('get_config');
-              if (!cfgData || !cfgData.success) throw new Error(cfgData?.error || "Failed to get config from backend");
+              if (!cfgData || !cfgData.success) throw new Error(cfgData?.error || "Couldn't load settings");
               const configObj = cfgData.config || {};
               let arr = configObj.bannedDevices || [];
 
@@ -283,9 +283,9 @@
               }
               loadUsers();
             } catch (err) {
-              customAlert('Error updating config: ' + err.message);
+              customAlert("Couldn't save: " + err.message);
             }
-          }, 'Updating...');
+          }, 'SAVING…');
         };
       });
 
@@ -297,21 +297,21 @@
           const targetEmail = e.target.getAttribute('data-email');
           if (!devId || !targetUserId) return;
 
-          if (!await customConfirm(`Delete device "${devId.substr(0,14)}..." from user ${targetEmail}?`)) return;
+          if (!await customConfirm(`Delete device "${devId.substr(0,14)}…" from ${targetEmail}?`, '', 'Delete')) return;
 
           await withButtonLoading(btn, async () => {
             try {
               const res = await adminAction('remove_user_device', { userId: targetUserId, deviceId: devId });
               if (res && res.success) {
-                showToast(`Device deleted successfully from ${targetEmail}`, 'success');
+                showToast(`Device removed from ${targetEmail}`, 'success');
                 loadUsers();
               } else {
-                throw new Error(res ? res.error : 'Failed to delete device');
+                throw new Error(res ? res.error : "Couldn't delete the device");
               }
             } catch (err) {
-              customAlert('Error deleting device: ' + err.message);
+              customAlert("Couldn't delete the device: " + err.message);
             }
-          }, 'Deleting...');
+          }, 'DELETING…');
         };
       });
     }
@@ -360,14 +360,14 @@
         if (isUserGuest(u)) guestCount++;
       });
 
-      const statsText = `Total: ${users.length} • Admins: ${adminCount} • Guests: ${guestCount} • Banned: ${bannedCount}`;
+      const statsText = `Total: ${users.length} · Admins: ${adminCount} · Guests: ${guestCount} · Banned: ${bannedCount}`;
       if (summaryEl) summaryEl.textContent = statsText;
       if (itemCountEl) itemCountEl.textContent = `${users.length} users`;
 
       if (users.length === 0) {
-        const emptyHtml = '<div style="grid-column: 1 / -1; padding: 48px 24px; color: var(--text-muted); text-align: center; font-family: var(--font-primary); font-size: 15px;">NO MEMBERS FOUND IN THIS VIEW</div>';
+        const emptyHtml = '<div style="grid-column: 1 / -1; padding: 48px 24px; color: var(--text-muted); text-align: center; font-family: var(--font-primary); font-size: 15px;">NOBODY HERE YET</div>';
         if (userBrowser) userBrowser.innerHTML = emptyHtml;
-        if (userTableBody) userTableBody.innerHTML = `<tr><td colspan="7" style="padding: 36px; text-align: center; color: var(--text-muted); font-family: var(--font-primary);">NO MEMBERS FOUND</td></tr>`;
+        if (userTableBody) userTableBody.innerHTML = `<tr><td colspan="7" style="padding: 36px; text-align: center; color: var(--text-muted); font-family: var(--font-primary);">NOBODY HERE YET</td></tr>`;
         return;
       }
 
@@ -431,9 +431,9 @@
               isStale = true;
             }
             const staleStyle = isStale ? 'opacity:0.45; text-decoration:line-through;' : '';
-            const safariBadge = dev.is_safari ? '<span style="font-size:9.5px; background:rgba(59,130,246,0.15); color:#60a5fa; border:1px solid rgba(59,130,246,0.3); padding:1px 4px; border-radius:3px; margin-left:5px; font-weight:600;" title="Safari ITP Persistent Cookie">🍎 SAFARI</span>' : '';
-            const locationStr = (dev.city || dev.country) ? ` · 📍 ${dev.city ? sanitize(dev.city) + ', ' : ''}${sanitize(dev.country || '')}` : '';
-            const ipHashStr = dev.ip_hash ? ` · <span style="font-family:var(--font-mono, monospace); font-size:10px; opacity:0.75;" title="Salted IP Hash (UU PDP Compliant)">#${sanitize(dev.ip_hash.substring(0, 8))}</span>` : '';
+            const safariBadge = dev.is_safari ? '<span class="adm-safari-tag" style="font-size:9.5px; background:rgba(59,130,246,0.15); color:#60a5fa; border:1px solid rgba(59,130,246,0.3); padding:1px 4px; border-radius:3px; margin-left:5px; font-weight:600;" title="Safari device">SAFARI</span>' : '';
+            const locationStr = (dev.city || dev.country) ? ` · ${dev.city ? sanitize(dev.city) + ', ' : ''}${sanitize(dev.country || '')}` : '';
+            const ipHashStr = dev.ip_hash ? ` · <span style="font-family:var(--font-mono, monospace); font-size:10px; opacity:0.75;" title="IP hash (salted)">#${sanitize(dev.ip_hash.substring(0, 8))}</span>` : '';
 
             deviceRowsHtml += `
               <div class="user-device-item" style="${staleStyle}">
@@ -445,7 +445,7 @@
                   <button class="btn-dev-action ${isDevBanned ? '' : 'danger'} btn-block-dev" data-dev="${sanitize(dev.id)}" data-banned="${isDevBanned}">
                     ${isDevBanned ? 'Unban' : 'Block'}
                   </button>
-                  <button class="btn-dev-action danger btn-delete-dev" data-dev="${sanitize(dev.id)}" data-userid="${sanitize(u.id)}" data-email="${sanitize(email)}" title="Remove Device">
+                  <button class="btn-dev-action danger btn-delete-dev" data-dev="${sanitize(dev.id)}" data-userid="${sanitize(u.id)}" data-email="${sanitize(email)}" title="Remove device">
                     Delete
                   </button>
                 </div>
@@ -460,7 +460,7 @@
           actionsHtml += `<button class="btn-card btn-user-timeline" data-id="${sanitize(u.id)}" data-email="${sanitize(email)}" data-username="${sanitize(username)}">Timeline</button>`;
         } else if (window.isSuperAdmin) {
           if (window.currentDivisionId && window.currentDivisionId !== 'all') {
-            actionsHtml += `<button class="btn-card danger btn-remove-div" data-email="${sanitize(email)}">Remove Div</button>`;
+            actionsHtml += `<button class="btn-card danger btn-remove-div" data-email="${sanitize(email)}">Remove from team</button>`;
           }
           if (isAdmin) {
             actionsHtml += `<button class="btn-card btn-revoke" data-target="${sanitize(email)}">Revoke Admin</button>`;
@@ -468,7 +468,7 @@
             actionsHtml += `<button class="btn-card primary btn-make-admin" data-target="${sanitize(email)}">Make Admin</button>`;
           }
           actionsHtml += `<button class="btn-card ${isBanned ? 'primary' : 'danger'} btn-ban" data-id="${sanitize(u.id)}" data-banned="${isBanned}">${isBanned ? 'Unban' : 'Ban'}</button>`;
-          actionsHtml += `<button class="btn-card primary btn-reset-pwd" data-id="${sanitize(u.id)}">Reset Pwd</button>`;
+          actionsHtml += `<button class="btn-card primary btn-reset-pwd" data-id="${sanitize(u.id)}">Reset password</button>`;
           actionsHtml += `<button class="btn-card btn-user-timeline" data-id="${sanitize(u.id)}" data-email="${sanitize(email)}" data-username="${sanitize(username)}">Timeline</button>`;
           actionsHtml += `<button class="btn-card danger btn-del-user" data-id="${sanitize(u.id)}">Delete</button>`;
         }
@@ -488,7 +488,7 @@
           card.setAttribute('data-email', email.toLowerCase());
           card.setAttribute('data-search', searchKeywords);
 
-          const joinedDate = u.created_at ? new Date(u.created_at).toLocaleDateString() : '-';
+          const joinedDate = u.created_at ? new Date(u.created_at).toLocaleDateString('en-GB') : '-';
 
           card.innerHTML = `
             <div class="user-card-header">
@@ -497,7 +497,7 @@
                 <div class="user-card-top-line">
                   <div class="user-username">${sanitize(username)}</div>
                 </div>
-                <div class="user-email-text" title="${sanitize(email)}">${sanitize(email || 'No email registered')}</div>
+                <div class="user-email-text" title="${sanitize(email)}">${sanitize(email || 'No email')}</div>
                 <div class="user-badges-wrap">${badgesHtml}</div>
               </div>
             </div>
@@ -508,8 +508,8 @@
             ${devices.length > 0 ? `
               <div class="user-device-drawer">
                 <div class="user-device-drawer-header btn-toggle-dev-list" onclick="const dl = this.nextElementSibling; dl.style.display = (dl.style.display === 'none' || !dl.style.display) ? 'flex' : 'none';">
-                  <span class="device-count-badge">Devices Registered (${devices.length})</span>
-                  <span>Toggle List &darr;</span>
+                  <span class="device-count-badge">Devices (${devices.length})</span>
+                  <span>Show</span>
                 </div>
                 <div class="user-device-list" style="display:none;">
                   ${deviceRowsHtml}
@@ -535,7 +535,7 @@
           tr.setAttribute('data-email', email.toLowerCase());
           tr.setAttribute('data-search', searchKeywords);
 
-          const joinedDate = u.created_at ? new Date(u.created_at).toLocaleDateString() : '-';
+          const joinedDate = u.created_at ? new Date(u.created_at).toLocaleDateString('en-GB') : '-';
 
           tr.innerHTML = `
             <td>
@@ -585,7 +585,7 @@
           if (window.loadUsers) await window.loadUsers();
           if (window.loadCouplePackageStatus) await window.loadCouplePackageStatus();
           if (window.refreshOverview) await window.refreshOverview();
-          showToast('Overview refreshed', 'success');
+          showToast('Refreshed', 'success');
         }, 'REFRESHING…');
       };
     }
@@ -597,32 +597,32 @@
         const hoursInput = document.getElementById('guestCleanupHours');
         let maxAgeHours = parseInt(hoursInput && hoursInput.value, 10);
         if (!Number.isFinite(maxAgeHours) || maxAgeHours < 1) maxAgeHours = 24;
-        resultEl.textContent = `Processing... (guests older than ${maxAgeHours}h)`;
+        resultEl.textContent = 'REMOVING…';
         resultEl.style.color = 'var(--text-muted)';
         await withButtonLoading(btnGuestCleanup, async () => {
           try {
             const data = await adminAction('cleanup_guests', { max_age_hours: maxAgeHours });
             if (data && data.success !== false) {
               resultEl.style.color = 'var(--text-main)';
-              resultEl.textContent = `[SUCCESS] Deleted ${data.deleted || 0}/${data.total_guests_found || 0} guests (> ${data.max_age_hours || maxAgeHours}h old)` +
-                ((data.failed || 0) > 0 ? ` — ${data.failed} failed` : '');
-              showToast(`Cleaned ${data.deleted || 0} stale guests`, 'success');
+              resultEl.textContent = `Removed ${data.deleted || 0} of ${data.total_guests_found || 0} guests older than ${data.max_age_hours || maxAgeHours} h` +
+                ((data.failed || 0) > 0 ? ` · ${data.failed} failed` : '');
+              showToast(`Removed ${data.deleted || 0} guests`, 'success');
               if (window.loadUsers) window.loadUsers();
               if ((data.failed || 0) > 0 && Array.isArray(data.errors) && data.errors.length > 0) {
                 console.warn('cleanup_guests errors:', data.errors);
                 const first = data.errors[0];
-                showToast(`Some guests failed: ${(first.error || first.table || 'unknown error').slice(0, 120)}`, 'error');
+                showToast(`Some failed: ${(first.error || first.table || 'unknown error').slice(0, 120)}`, 'error');
               }
             } else {
               resultEl.style.color = 'var(--danger)';
-              resultEl.textContent = `[ERROR] ${data?.error || 'Failed to cleanup guests'}`;
+              resultEl.textContent = `Couldn't remove guests: ${data?.error || 'unknown error'}`;
             }
           } catch(e) {
             resultEl.style.color = 'var(--danger)';
-            resultEl.textContent = `[ERROR] ${e.message}`;
+            resultEl.textContent = `Couldn't remove guests: ${e.message}`;
             showToast(e.message, 'error');
           }
-        }, 'Cleaning...');
+        }, 'REMOVING…');
       };
     }
 
@@ -687,7 +687,7 @@
         const counterEl = document.getElementById('userCountSummary');
         if (counterEl) {
             const total = (window.allUsersCache || window.lastLoadedUsers || []).length;
-            counterEl.textContent = `Showing ${visibleCount}/${total} Members`;
+            counterEl.textContent = `${visibleCount} of ${total} people`;
         }
 
         // Show empty message if 0 visible
@@ -697,7 +697,7 @@
                 emptyMsgEl = document.createElement('div');
                 emptyMsgEl.id = 'userEmptyFilterMsg';
                 emptyMsgEl.style.cssText = 'grid-column: 1 / -1; padding: 48px 24px; color: var(--text-muted); text-align: center; font-family: var(--font-primary); font-size: 15px;';
-                emptyMsgEl.textContent = 'NO MEMBERS MATCH CURRENT FILTER OR DIVISION';
+                emptyMsgEl.textContent = 'NOBODY MATCHES THIS FILTER';
                 const userBrowser = document.getElementById('userBrowser');
                 if (userBrowser) userBrowser.appendChild(emptyMsgEl);
             } else {

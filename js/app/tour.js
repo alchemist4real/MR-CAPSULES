@@ -14,18 +14,18 @@
         target: '#cfWrap',
         title: 'Browse',
         text: mode === 'touch'
-          ? (window.matchMedia('(max-width: 600px)').matches ? 'Swipe up or down to flip through the tapes.' : 'Swipe left or right to flip through the tapes.')
-          : 'Drag, scroll or use the arrow keys to flip through the tapes.'
+          ? (window.matchMedia('(max-width: 600px)').matches ? 'Swipe up or down to flip the tapes.' : 'Swipe left or right to flip the tapes.')
+          : 'Drag, scroll or use the arrow keys to flip the tapes.'
       },
       {
         target: '#btnToggleMode',
         title: 'List mode',
-        text: 'Show every file at once, without folders.'
+        text: 'Show every file at once, no folders.'
       },
       {
         target: '#btnPlay',
         title: 'Open',
-        text: mode === 'touch' ? 'Tap a tape, or the play key, to open it.' : 'Click a tape, press Enter, or the play key, to open it.'
+        text: mode === 'touch' ? 'Tap a tape or the play key to open it.' : 'Click a tape or press Enter to open it.'
       },
       {
         target: '#btnTopBack',
@@ -35,13 +35,13 @@
       {
         target: '.iframe-header',
         title: 'Reader',
-        text: 'Go back, open the next file, or go full screen.',
+        text: 'Go back, open the next file or go full screen.',
         action: 'show-iframe'
       },
       {
         target: '#btnSettings',
         title: 'Settings',
-        text: 'Your name, password and display options live here.'
+        text: 'Your name, password and display options.'
       }
     ];
     
@@ -134,7 +134,7 @@
     
     updateBackButton(); 
     
-    document.getElementById('btnGuideNext').textContent = '...';
+    document.getElementById('btnGuideNext').textContent = 'SAVING…';
     try {
       await window.supabaseClient.auth.updateUser({ data: { tour_completed: true } });
       const { data } = await window.supabaseClient.auth.refreshSession();

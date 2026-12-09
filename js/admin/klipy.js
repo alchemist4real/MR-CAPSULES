@@ -21,7 +21,7 @@
       if (!klipyGrid) return;
       klipyGrid.innerHTML = '';
       if (klipyLoading) klipyLoading.style.display = 'block';
-      if (klipyStatusText) klipyStatusText.textContent = query ? `SEARCHING “${query}”…` : 'LOADING TRENDING GIFS…';
+      if (klipyStatusText) klipyStatusText.textContent = query ? `SEARCHING “${query}”…` : 'LOADING…';
 
       try {
         const action = query ? 'search' : 'trending';
@@ -39,10 +39,10 @@
 
         if (klipyItemCount) {
           const adsCount = data.ads_count || 0;
-          klipyItemCount.textContent = `${data.items.length} items ${adsCount > 0 ? `(${adsCount} Ads)` : ''}`;
+          klipyItemCount.textContent = `${data.items.length} items${adsCount > 0 ? ` · ${adsCount} ads` : ''}`;
         }
         if (klipyStatusText) {
-          klipyStatusText.textContent = `${data.items.length} GIFS · TAP ONE TO USE IT`;
+          klipyStatusText.textContent = `${data.items.length} GIFS · TAP ONE TO USE`;
         }
 
         data.items.forEach(item => {
@@ -50,7 +50,7 @@
           card.className = `klipy-card ${item.is_ad ? 'is-ad' : ''}`;
 
           const isAd = item.is_ad || item.type === 'ad';
-          const title = item.title || (isAd ? 'Sponsored Ad' : 'Klipy GIF');
+          const title = item.title || (isAd ? 'Sponsored' : 'Klipy GIF');
           const gifUrl = item.gif_url || item.thumb_url;
 
           card.innerHTML = `
@@ -60,10 +60,10 @@
               <div class="klipy-card-title" title="${title}">${title}</div>
               <div class="klipy-card-actions">
                 ${isAd ? `
-                  <button type="button" class="klipy-card-btn ad-cta" onclick="window.open('${item.click_url || '#'}', '_blank')">Visit Sponsor &rarr;</button>
+                  <button type="button" class="klipy-card-btn ad-cta" onclick="window.open('${item.click_url || '#'}', '_blank')">Visit sponsor</button>
                 ` : `
-                  <button type="button" class="klipy-card-btn btn-copy-url" data-url="${gifUrl}" title="Copy direct GIF URL">Copy Link</button>
-                  <button type="button" class="klipy-card-btn btn-use-cover" data-url="${gifUrl}" title="Use as module cover">Use Cover</button>
+                  <button type="button" class="klipy-card-btn btn-copy-url" data-url="${gifUrl}" title="Copy GIF link">Copy link</button>
+                  <button type="button" class="klipy-card-btn btn-use-cover" data-url="${gifUrl}" title="Use as cover">Use cover</button>
                 `}
               </div>
             </div>
@@ -90,7 +90,7 @@
               showToast(`Cover set for ${selectedPath}`, 'success');
             } else {
               navigator.clipboard.writeText(u);
-              showToast('URL Cover disalin! Buka modul atau tempel di pengaturan cover.', 'success');
+              showToast('Cover link copied', 'success');
             }
           };
         });

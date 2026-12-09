@@ -16,7 +16,7 @@ let codeMirrorReady = null;
 function loadAssetElement(el) {
   return new Promise((resolve, reject) => {
     el.onload = () => resolve();
-    el.onerror = () => reject(new Error('Failed to load ' + (el.src || el.href)));
+    el.onerror = () => reject(new Error("Couldn't load " + (el.src || el.href)));
     document.head.appendChild(el);
   });
 }
@@ -110,7 +110,7 @@ function yieldToMain() {
 
     async function fetchFileSecureBlob(path, mimeType = 'application/octet-stream', repo) {
         const res = await adminAction('download', { path, repo });
-        if (!res.success || !res.contentBase64) throw new Error("Failed to download: " + (res.error || 'Unknown error'));
+        if (!res.success || !res.contentBase64) throw new Error("Couldn't download: " + (res.error || 'unknown error'));
         const fetchRes = await fetch(`data:${mimeType};base64,${res.contentBase64}`);
         return await fetchRes.blob();
     }
@@ -125,12 +125,12 @@ function yieldToMain() {
           for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
           return new TextDecoder('utf-8').decode(bytes);
         }
-        throw new Error("Empty content received");
+        throw new Error("The file is empty");
     }
 
     async function fetchFileSecureText(path, repo) {
         const res = await adminAction('download', { path, repo });
-        if (!res.success) throw new Error("Failed to download: " + (res.error || 'Unknown error'));
+        if (!res.success) throw new Error("Couldn't download: " + (res.error || 'unknown error'));
         return decodeDownloadText(res);
     }
 

@@ -16,17 +16,17 @@
       btnSyncMount.onclick = async () => {
         btnSyncMount.disabled = true;
         const origHtml = btnSyncMount.innerHTML;
-        btnSyncMount.innerHTML = '<span class="spin-inline" style="display:inline-block;width:12px;height:12px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:s 0.8s linear infinite;"></span> Syncing...';
+        btnSyncMount.innerHTML = '<span class="spin-inline" style="display:inline-block;width:12px;height:12px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:s 0.8s linear infinite;"></span> SYNCING…';
         try {
           const res = await adminAction('sync_mount');
           if (res.success) {
-            showToast(res.message || 'Repositories successfully synced!', 'success');
+            showToast(res.message || 'Repos synced', 'success');
             await loadTree();
           } else {
-            showToast('Sync failed: ' + (res.error || 'Unknown error'), 'error');
+            showToast("Couldn't sync: " + (res.error || 'unknown error'), 'error');
           }
         } catch(e) {
-          showToast('Sync error: ' + e.message, 'error');
+          showToast("Couldn't sync: " + e.message, 'error');
         } finally {
           btnSyncMount.disabled = false;
           btnSyncMount.innerHTML = origHtml;
@@ -75,19 +75,19 @@
         try {
           const res = await adminAction('update_mount_config', { config: payload });
           if (res.success) {
-            showToast('Mount config saved to Supabase!', 'success');
+            showToast('Repo settings saved', 'success');
             ModalManager.close(mountModal);
             window.currentMountMode = payload.activeMount;
             if (mountSelect) mountSelect.value = payload.activeMount;
             await loadTree();
           } else {
-            showToast('Save failed: ' + (res.error || 'Unknown error'), 'error');
+            showToast("Couldn't save: " + (res.error || 'unknown error'), 'error');
           }
         } catch(e) {
-          showToast('Save error: ' + e.message, 'error');
+          showToast("Couldn't save: " + e.message, 'error');
         } finally {
           btnSaveMount.disabled = false;
-          btnSaveMount.textContent = 'Save to Supabase';
+          btnSaveMount.textContent = 'Save';
         }
       };
     }

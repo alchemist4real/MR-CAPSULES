@@ -1,5 +1,22 @@
 // File preview modal
 
+    // The loading and error pages shown in the preview frame before the module
+    // itself. Avocado keeps its dark panel; Chrome gets the palette's silver.
+    function previewShell(kind, html) {
+      if (document.documentElement.getAttribute('data-theme') === 'chrome') {
+        const cs = getComputedStyle(document.documentElement);
+        const c1 = cs.getPropertyValue('--c1').trim() || '#ECEEF1';
+        const c3 = cs.getPropertyValue('--c3').trim() || '#3A414B';
+        const c4 = cs.getPropertyValue('--c4').trim() || '#1B1F25';
+        return kind === 'error'
+          ? `<!DOCTYPE html><html><body style="padding:24px;color:${c4};font-family:sans-serif;background:${c1};">${html}</body></html>`
+          : `<!DOCTYPE html><html><body style="display:flex;align-items:center;justify-content:center;height:100vh;margin:0;font-family:sans-serif;color:${c3};background:${c1};">${html}</body></html>`;
+      }
+      return kind === 'error'
+        ? `<!DOCTYPE html><html><body style="padding:24px;color:#f85149;font-family:sans-serif;background:#161b2e;">${html}</body></html>`
+        : `<!DOCTYPE html><html><body style="display:flex;align-items:center;justify-content:center;height:100vh;margin:0;font-family:sans-serif;color:#888;background:#161b2e;">${html}</body></html>`;
+    }
+
     window.showPreview = showPreview;
     async function showPreview(item, isImg) {
       if (!isImg && (item.name.endsWith('.css') || item.name.endsWith('.js'))) {
@@ -49,7 +66,7 @@
           window.URL.revokeObjectURL(url);
         } catch(e) {
           console.error(e);
-          showToast('Download via API failed. Opening fallback...', 'error');
+          showToast("Couldn't download. Opening GitHub…", 'error');
           window.open(rawUrl, '_blank');
         }
       };
@@ -60,7 +77,7 @@
       } else if (item.name.endsWith('.html')) {
         if (frame) {
           frame.classList.remove('hidden');
-          frame.srcdoc = '<!DOCTYPE html><html><body style="display:flex;align-items:center;justify-content:center;height:100vh;margin:0;font-family:sans-serif;color:#888;background:#161b2e;">Loading module preview...</body></html>';
+          frame.srcdoc = previewShell('loading', 'LOADING…');
           try {
             let text = await fetchFileSecureText(item.path, item._repo);
             const cleanPath = item.path.replace(/^\/+/, '');
@@ -77,7 +94,7 @@
             }
             frame.srcdoc = sandboxPreviewHtml(text);
           } catch(e) {
-            frame.srcdoc = `<!DOCTYPE html><html><body style="padding:24px;color:#f85149;font-family:sans-serif;background:#161b2e;"><h3>Failed to load preview</h3><p>${sanitize(e.message)}</p></body></html>`;
+            frame.srcdoc = previewShell('error', `<h3>Couldn't load the preview.</h3><p>${sanitize(e.message)}</p>`);
           }
         } else {
           openEditor(item);
@@ -90,7 +107,7 @@
           txt.textContent = text;
         } catch(e) {
           const contentRepo = window.CONTENT_REPO_URL || 'https://github.com/alchemist4real/MR-CAPSULES-CONTENT';
-          txt.textContent = "Failed to load content preview. You can open it in GitHub directly: " + `${contentRepo}/blob/main/${item.path}`;
+          txt.textContent = "Couldn't load the file. Open it on GitHub: " + `${contentRepo}/blob/main/${item.path}`;
         }
       }
     }

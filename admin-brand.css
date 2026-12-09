@@ -462,6 +462,8 @@ body .toast { background: var(--c3); color: var(--c1); border: var(--adm-line) s
 /* repository status: palette only */
 body .mount-pulse { background: var(--c3); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c3) 25%, transparent); }
 body .mount-status-tag { background: var(--c1); color: var(--c3); border: 1.5px solid var(--c3); border-radius: 11px; font-family: var(--font-primary) !important; font-size: 10.5px; letter-spacing: 0.08em; padding: 3px 9px; }
+/* the live dot is drawn, not typed */
+body .mount-status-tag::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
 /* search boxes with an icon inside */
 body .search-wrap-box { position: relative; min-width: 0; }
 body .search-wrap-box .search-icon-svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--c3); }
@@ -762,3 +764,155 @@ body .adm-code { border-radius: 999px; }
 body .btn-unified, body .btn-card, body .btn-dev-action, body .klipy-card-btn { max-width: 100%; min-width: 0; overflow: hidden; }
 body .btn-unified > span, body .btn-card > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body .user-device-drawer-header { padding-left: 16px; padding-right: 16px; }
+
+/* ═══════════════════════════════════════════════════════════════════
+   CHROME · the hidden brushed-silver mode (tokens.css, js/theme.js)
+   The palette already follows the four tokens. What is set here is only
+   for Chrome (and for the colour glide into it): the metal finishes, and
+   the few things that carry colours of their own. Avocado gets none of it,
+   not even a clear layer, so it stays exactly as it was.
+   ═══════════════════════════════════════════════════════════════════ */
+/* finishes, the same as the docs': a plate lit from above and shaded below,
+   its brushed grain, a gloss for the dark controls, a lit header bar */
+html[data-theme="chrome"] body,
+html.theme-morph body {
+  --adm-plate: linear-gradient(var(--sheen-hi), transparent 150px), linear-gradient(0deg, var(--sheen-lo), transparent 90px);
+  --adm-grain: repeating-linear-gradient(90deg, color-mix(in srgb, var(--brush) 50%, transparent) 0 1px, transparent 1px 3px);
+  --adm-gloss: linear-gradient(color-mix(in srgb, var(--sheen-hi) 40%, transparent), transparent 55%);
+  --adm-bar: linear-gradient(var(--sheen-hi), transparent);
+  --adm-band: linear-gradient(var(--sheen-hi), transparent 49%, var(--sheen-lo) 50%, transparent 85%);
+}
+/* the page is one sheet of brushed metal (.bg, tokens.css); the frames over it let it through */
+html[data-theme="chrome"] body .main-panel,
+html[data-theme="chrome"] body .toolbar,
+html[data-theme="chrome"] body .path-bar,
+html[data-theme="chrome"] body .main-content-layout,
+html[data-theme="chrome"] body .user-catalog-content,
+html[data-theme="chrome"] body .org-sidebar,
+html[data-theme="chrome"] body .syllabus-table-container { background-color: transparent; }
+html[data-theme="chrome"] body #authOverlay { background: var(--page-finish), var(--c1); }
+/* plates: cards, tiles, bars, modals, sheets */
+html[data-theme="chrome"] body .adm-card,
+html[data-theme="chrome"] body .analytics-card,
+html[data-theme="chrome"] body .api-keys-card,
+html[data-theme="chrome"] body .api-stat-tile,
+html[data-theme="chrome"] body .connector-card,
+html[data-theme="chrome"] body .user-card,
+html[data-theme="chrome"] body .kanban-column,
+html[data-theme="chrome"] body .syllabus-table-wrapper,
+html[data-theme="chrome"] body .user-table-wrapper,
+html[data-theme="chrome"] body .file-browser.grid-mode .file-item:not(:hover):not(.selected),
+html[data-theme="chrome"] body .settings-box,
+html[data-theme="chrome"] body .custom-modal,
+html[data-theme="chrome"] body .mx-sheet-panel,
+html[data-theme="chrome"] body .klipy-card,
+html[data-theme="chrome"] body .toast { background-image: var(--adm-grain), var(--adm-plate); }
+html[data-theme="chrome"] body .adm-subbar,
+html[data-theme="chrome"] body .settings-header,
+html[data-theme="chrome"] body .custom-modal .modal-header,
+html[data-theme="chrome"] body #lightboxHeader { background-image: var(--adm-grain), var(--adm-bar); }
+/* the dock is the app's keypad plate: brushed, with a band across the middle */
+html[data-theme="chrome"] body .bottom-dock {
+  background-image: var(--adm-grain), var(--adm-band), linear-gradient(color-mix(in srgb, var(--c2) 70%, var(--c1)), var(--c2));
+}
+html[data-theme="chrome"] body .bottom-dock .tab.active {
+  background-image: var(--adm-gloss), linear-gradient(var(--c3), color-mix(in srgb, var(--c3) 80%, var(--c4)));
+}
+/* gloss on the dark controls */
+html[data-theme="chrome"] body .btn-unified.primary:not(:hover):not(:disabled),
+html[data-theme="chrome"] body .btn-card.primary:not(:hover),
+html[data-theme="chrome"] body .mx-sheet-cancel,
+html[data-theme="chrome"] body .adm-pill-solid,
+html[data-theme="chrome"] body .adm-pill-alert,
+html[data-theme="chrome"] body .badge-admin,
+html[data-theme="chrome"] body .badge-banned,
+html[data-theme="chrome"] body .adm-rank-no,
+html[data-theme="chrome"] body .adm-stat-accent,
+html[data-theme="chrome"] body .couple-tab-btn.active,
+html[data-theme="chrome"] body .log-chip.active,
+html[data-theme="chrome"] body .klipy-chip.active,
+html[data-theme="chrome"] body .adm-filter-toggle[aria-expanded="true"],
+html[data-theme="chrome"] body .switch input:checked + .slider { background-image: var(--adm-gloss); }
+html[data-theme="chrome"] body .user-filter-btn.active { background-image: var(--adm-gloss) !important; }
+
+/* selects: the chevron is an image, so it is drawn again in graphite */
+html[data-theme="chrome"] body select.auth-input,
+html[data-theme="chrome"] body .mount-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%233A414B' stroke-width='2'/%3E%3C/svg%3E");
+}
+/* selection and the text caret */
+html[data-theme="chrome"] ::selection { background: var(--c3); color: var(--c1); }
+html[data-theme="chrome"] body input,
+html[data-theme="chrome"] body textarea { caret-color: var(--c4); }
+
+/* where a file lives: solid when synced, a line for the content repo, soft for the main repo */
+html[data-theme="chrome"] body .repo-tag { border: 1.5px solid var(--c3); border-radius: 6px; }
+html[data-theme="chrome"] body .repo-tag.synced { background: var(--adm-gloss, none), var(--c3); color: var(--c1); }
+html[data-theme="chrome"] body .repo-tag.content-repo { background: transparent; color: var(--c3); }
+html[data-theme="chrome"] body .repo-tag.main-repo { background: color-mix(in srgb, var(--c3) 14%, transparent); color: var(--c3); border-style: dashed; }
+/* a couple: a gunmetal bar instead of the pink one */
+html[data-theme="chrome"] body .badge-couple {
+  background: var(--adm-gloss), linear-gradient(135deg, var(--c3) 0%, var(--c4) 100%) !important;
+  color: var(--c1) !important;
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--c4) 30%, transparent);
+}
+/* covers: the sponsored card is told apart in gunmetal instead of gold */
+html[data-theme="chrome"] body .klipy-card.is-ad { border: var(--adm-line) solid var(--c4); background: var(--adm-grain), var(--adm-plate), var(--c2); }
+html[data-theme="chrome"] body .klipy-ad-badge { background: var(--adm-gloss), var(--c4); color: var(--c1); box-shadow: 0 2px 6px color-mix(in srgb, var(--c4) 45%, transparent); }
+html[data-theme="chrome"] body .klipy-card-btn.ad-cta { background: var(--adm-gloss), var(--c4); color: var(--c1); border-color: var(--c4); }
+html[data-theme="chrome"] body .klipy-card-btn.ad-cta:hover { background: var(--c3); border-color: var(--c3); }
+/* the Safari tag on a device (users.js) */
+html[data-theme="chrome"] body .adm-safari-tag { background: color-mix(in srgb, var(--c3) 14%, transparent) !important; color: var(--c3) !important; border-color: color-mix(in srgb, var(--c3) 45%, transparent) !important; }
+
+/* the code editor: gunmetal, with the syntax in steps of silver instead of Darcula's colours */
+html[data-theme="chrome"] body .editor-container { border-color: var(--c3); }
+html[data-theme="chrome"] .cm-s-darcula.CodeMirror { background: var(--c4); color: var(--c2); }
+html[data-theme="chrome"] .cm-s-darcula .CodeMirror-gutters { background: color-mix(in srgb, var(--c4) 82%, var(--c3)); border-right: 1px solid color-mix(in srgb, var(--c3) 70%, var(--c4)); }
+html[data-theme="chrome"] .cm-s-darcula .CodeMirror-linenumber { color: color-mix(in srgb, var(--c2) 45%, var(--c4)); }
+html[data-theme="chrome"] .cm-s-darcula .CodeMirror-guttermarker,
+html[data-theme="chrome"] .cm-s-darcula .CodeMirror-guttermarker-subtle { color: var(--c2); }
+html[data-theme="chrome"] .cm-s-darcula .CodeMirror-cursor { border-left: 2px solid var(--c1); }
+html[data-theme="chrome"] .cm-s-darcula .CodeMirror-activeline-background { background: color-mix(in srgb, var(--c4) 88%, var(--c2)); }
+html[data-theme="chrome"] .cm-s-darcula div.CodeMirror-selected,
+html[data-theme="chrome"] .cm-s-darcula.CodeMirror-focused div.CodeMirror-selected { background: color-mix(in srgb, var(--c3) 85%, var(--c2)); }
+html[data-theme="chrome"] .cm-s-darcula .CodeMirror-line::selection,
+html[data-theme="chrome"] .cm-s-darcula .CodeMirror-line > span::selection,
+html[data-theme="chrome"] .cm-s-darcula .CodeMirror-line > span > span::selection { background: color-mix(in srgb, var(--c3) 85%, var(--c2)); color: var(--c1); }
+html[data-theme="chrome"] .cm-s-darcula .CodeMirror-matchingbracket { background-color: var(--c3); color: var(--c1) !important; }
+html[data-theme="chrome"] .cm-s-darcula span.cm-tag { color: var(--c1); font-weight: 700; font-style: normal; text-decoration: none; }
+html[data-theme="chrome"] .cm-s-darcula span.cm-bracket { color: color-mix(in srgb, var(--c2) 60%, var(--c4)); }
+html[data-theme="chrome"] .cm-s-darcula span.cm-attribute,
+html[data-theme="chrome"] .cm-s-darcula span.cm-property { color: color-mix(in srgb, var(--c2) 78%, var(--c4)); }
+html[data-theme="chrome"] .cm-s-darcula span.cm-string,
+html[data-theme="chrome"] .cm-s-darcula span.cm-string-2,
+html[data-theme="chrome"] .cm-s-darcula span.cm-qualifier { color: color-mix(in srgb, var(--c1) 82%, var(--c2)); }
+html[data-theme="chrome"] .cm-s-darcula span.cm-keyword,
+html[data-theme="chrome"] .cm-s-darcula span.cm-atom,
+html[data-theme="chrome"] .cm-s-darcula span.cm-link,
+html[data-theme="chrome"] .cm-s-darcula span.cm-builtin,
+html[data-theme="chrome"] .cm-s-darcula span.cm-special { color: var(--c1); font-weight: 700; }
+html[data-theme="chrome"] .cm-s-darcula span.cm-number,
+html[data-theme="chrome"] .cm-s-darcula span.cm-variable-3,
+html[data-theme="chrome"] .cm-s-darcula span.cm-type { color: color-mix(in srgb, var(--c2) 88%, var(--c1)); }
+html[data-theme="chrome"] .cm-s-darcula span.cm-def,
+html[data-theme="chrome"] .cm-s-darcula span.cm-variable,
+html[data-theme="chrome"] .cm-s-darcula span.cm-variable-2,
+html[data-theme="chrome"] .cm-s-darcula span.cm-operator { color: var(--c2); }
+html[data-theme="chrome"] .cm-s-darcula span.cm-meta,
+html[data-theme="chrome"] .cm-s-darcula span.cm-comment { color: color-mix(in srgb, var(--c2) 52%, var(--c4)); }
+html[data-theme="chrome"] .cm-s-darcula span.cm-comment { font-style: italic; }
+html[data-theme="chrome"] .cm-s-darcula span.cm-error { color: var(--c1); background: color-mix(in srgb, var(--c3) 80%, transparent); text-decoration: underline wavy var(--c2); }
+html[data-theme="chrome"] .cm-s-darcula span.cm-searching,
+html[data-theme="chrome"] .cm-s-darcula span.cm-matchhighlight { color: var(--c4); background-color: var(--c2); }
+html[data-theme="chrome"] .cm-s-darcula .CodeMirror-dialog { background: var(--c3); color: var(--c1); }
+html[data-theme="chrome"] .cm-s-darcula .CodeMirror-dialog-top { border-bottom: 1px solid var(--c2); }
+html[data-theme="chrome"] .cm-s-darcula .CodeMirror-dialog-bottom { border-top: 1px solid var(--c2); }
+/* the "live" dot pulses in graphite instead of green */
+@keyframes adm-pulse-chrome {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 color-mix(in srgb, var(--c3) 70%, transparent); }
+  70% { transform: scale(1); box-shadow: 0 0 0 6px color-mix(in srgb, var(--c3) 0%, transparent); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 color-mix(in srgb, var(--c3) 0%, transparent); }
+}
+html[data-theme="chrome"] body .mount-pulse { animation-name: adm-pulse-chrome; }
+/* a couple's "30-day access" tag was set in the panel colour, so on silver it vanished */
+html[data-theme="chrome"] body .adm-access-on { color: var(--c3) !important; border-color: var(--c3) !important; background: color-mix(in srgb, var(--c3) 12%, transparent) !important; }

@@ -17,7 +17,7 @@
       try {
         await ensureCodeMirror();
       } catch (err) {
-        showToast('Editor failed to load: ' + err.message, 'error');
+        showToast("Couldn't load the editor: " + err.message, 'error');
         ModalManager.close(emodal);
         return;
       }
@@ -90,8 +90,8 @@
           try { text = decodeDownloadText(res); } catch (e) { loadError = e.message; }
         }
         if (text === null) {
-          window.cmEditor.setValue("Error loading file: " + (loadError || 'Unknown error'));
-          statusText.textContent = 'Failed to load file: ' + (loadError || 'Unknown error');
+          window.cmEditor.setValue("Couldn't load the file: " + (loadError || 'unknown error'));
+          statusText.textContent = "Couldn't load the file: " + (loadError || 'unknown error');
           return false;
         }
         editorDoc.sha = res.sha || null;
@@ -100,7 +100,7 @@
         if (item.name.endsWith('.html')) {
            iframe.srcdoc = sandboxPreviewHtml(text);
         } else {
-           iframe.srcdoc = `<html><body style="font-family:'Courier New', Courier, monospace; padding:20px;">Preview not available for this file type.</body></html>`;
+           iframe.srcdoc = `<html><body style="font-family:'Courier New', Courier, monospace; padding:20px;">No preview for this file type.</body></html>`;
         }
         editorDoc.loaded = true;
         saveBtn.disabled = false;
@@ -135,7 +135,7 @@
         saveBtn.textContent = 'SAVING…';
         let res = await adminAction('upload', payload, { quiet: true });
         if (!res.success && (res.code === 'conflict' || res.code === 'exists')) {
-          const overwrite = await customConfirm('This file changed on GitHub since you opened it. Overwrite with your version? (Cancel to reload and discard your edits)');
+          const overwrite = await customConfirm('Changed on GitHub since you opened it. Overwrite? Cancel reloads it.', '', 'Overwrite');
           if (!overwrite) {
             restoreSave();
             await loadEditorFile();
@@ -152,7 +152,7 @@
         // Keep the modal open so the edits are not lost.
         restoreSave();
         if (res.maybeSaved) await loadTree({ silent: true });
-        showToast('Save failed: ' + (res.error || 'Unknown error'), 'error');
+        showToast("Couldn't save: " + (res.error || 'unknown error'), 'error');
       };
     }
     

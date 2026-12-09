@@ -9,7 +9,7 @@ function diveIn(index) {
 
   // Guest restriction 1: Semester 3 archive lockdown
   if (isCurrentUserGuest && item.type === 'semester' && (item.title.includes('3') || item.title.includes('Semester 3'))) {
-    openGuestLimitModal('MEMBERS ONLY', 'Semester 3 is for members. Make a free account to open it.');
+    openGuestLimitModal('MEMBERS ONLY', 'Semester 3 is for members.');
     return;
   }
   
@@ -18,7 +18,7 @@ function diveIn(index) {
     if (isCurrentUserGuest) {
       let views = parseInt(localStorage.getItem('mr_guest_views') || '0', 10);
       if (views >= 3) {
-        openGuestLimitModal('3 OF 3 PREVIEWS USED', 'Guests can open 3 modules. Make a free account to open all of them.');
+        openGuestLimitModal('NO PREVIEWS LEFT', 'Guests can open 3 modules.');
         return;
       }
       views++;

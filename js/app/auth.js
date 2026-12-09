@@ -16,7 +16,7 @@ try {
       supabase.auth.exchangeCodeForSession(authCode).then(({ data, error }) => {
         if (error) {
           console.error('PKCE exchange error:', error);
-          alert('Email confirmation link is invalid or expired.');
+          alert('This email link is invalid or expired.');
         } else {
           window.history.replaceState({}, document.title, window.location.pathname);
           window.location.reload();
@@ -25,7 +25,7 @@ try {
     } else if (tokenHash && authType) {
       supabase.auth.verifyOtp({ token_hash: tokenHash, type: authType }).then(({ error }) => {
         if (error) {
-          alert('Email link is invalid or expired.');
+          alert('This email link is invalid or expired.');
         } else {
           window.history.replaceState({}, document.title, window.location.pathname);
           window.location.reload();
@@ -110,19 +110,19 @@ try {
     }
 
     function showDeviceBanError() {
-      const waUrl = 'https://wa.me/6281372406462?text=' + encodeURIComponent('halo, alchemist4real ganteng +99999 aura, pls buka blokir akun saya dong, semoga ujianya lancar terus ya ganteng');
+      const waUrl = 'https://wa.me/6281372406462?text=' + encodeURIComponent('Hi alchemist4real, my Mr. Capsules account is blocked. Could you unblock it?');
       document.body.innerHTML = `
-        <div style="display:flex; height:100vh; width:100vw; background:var(--c1); color:var(--c3); justify-content:center; align-items:center; flex-direction:column; text-align:center; position:fixed; z-index:99999999; top:0; left:0; padding:24px;">
-          <div style="max-width:480px; width:100%; background:var(--c2); border:1.5px solid var(--danger); border-radius:12px; padding:36px 24px; box-shadow:0 10px 30px rgba(0,0,0,0.5);">
-            <div style="font-size:44px; margin-bottom:12px;">🚫</div>
-            <h1 style="font-size:2rem; margin-bottom:12px; letter-spacing:1px; font-family:var(--font-sans); color:var(--danger);">ACCESS RESTRICTED</h1>
-            <p style="color:var(--text-muted); font-size:1rem; line-height:1.5; margin-bottom:24px;">This device or account has been blocked or suspended by the administrator.</p>
+        <div style="display:flex; height:100vh; width:100vw; background:var(--page-finish), var(--c1); color:var(--c3); justify-content:center; align-items:center; flex-direction:column; text-align:center; position:fixed; z-index:99999999; top:0; left:0; padding:24px;">
+          <div style="max-width:480px; width:100%; background:linear-gradient(var(--sheen-hi), transparent 65%, var(--sheen-lo)), var(--c2); border:1.5px solid var(--danger); border-radius:12px; padding:36px 24px; box-shadow:0 10px 30px rgba(0,0,0,0.5);">
+            <div class="mx-badge" style="margin:0 auto 14px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/></svg></div>
+            <h1 style="font-size:2rem; margin-bottom:12px; letter-spacing:1px; font-family:var(--font-sans); color:var(--danger);">ACCESS BLOCKED</h1>
+            <p style="color:var(--text-muted); font-size:1rem; line-height:1.5; margin-bottom:24px;">The admin blocked this device or account.</p>
             <div style="display:flex; flex-direction:column; gap:10px;">
-              <a href="${waUrl}" target="_blank" rel="noopener" style="display:flex; align-items:center; justify-content:center; gap:8px; background:#25D366; color:#ffffff; padding:12px 20px; text-decoration:none; border-radius:var(--radius-pill); font-weight:bold; font-size:13.5px; box-shadow:0 4px 14px rgba(37,211,102,0.35);">
+              <a href="${waUrl}" target="_blank" rel="noopener" style="display:flex; align-items:center; justify-content:center; gap:8px; background:var(--wa-bg, #25D366); color:var(--wa-ink, #ffffff); padding:12px 20px; text-decoration:none; border-radius:var(--radius-pill); font-weight:bold; font-size:13.5px; box-shadow:0 4px 14px var(--wa-glow, rgba(37,211,102,0.35));">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/></svg>
-                <span>HUBUNGI ALCHEMIST4REAL (BUKA BLOKIR)</span>
+                <span>ASK TO UNBLOCK</span>
               </a>
-              <a href="/?logout=true" style="font-size:12px; color:var(--text-muted); text-decoration:underline; margin-top:6px;">Log Out & Kembali ke Login</a>
+              <a href="/?logout=true" style="font-size:12px; color:var(--text-muted); text-decoration:underline; margin-top:6px;">SIGN OUT</a>
             </div>
           </div>
         </div>
@@ -256,10 +256,10 @@ try {
         }
         isSignupAllowed = config.allowSignup !== false;
         if (!isSignupAllowed && btnSignUp) {
-          btnSignUp.textContent = 'REQUEST ACCESS (SIGN UP CLOSED)';
+          btnSignUp.textContent = 'SIGN UP';
           btnSignUp.style.opacity = '0.9';
           btnSignUp.style.borderColor = 'var(--text-main)';
-          btnSignUp.title = 'Sign up is closed. Click to contact admin for access.';
+          btnSignUp.title = 'Ask the admin for an account.';
         }
         const isGuestAllowed = config.allowGuest !== false;
         const btnGuestEl = document.getElementById('btnGuest');
@@ -283,6 +283,20 @@ try {
       btnForceReload.style.display = currentUsername === 'alchemist4real' ? '' : 'none';
     }
     updateGreeting();
+
+    // Errors from Supabase arrive as long sentences: show them short and upper case,
+    // like every other line under the pills.
+    function authErr(m) {
+      const s = String(m || '');
+      if (/invalid login credentials/i.test(s)) return 'WRONG EMAIL OR PASSWORD.';
+      if (/not confirmed/i.test(s)) return 'CONFIRM YOUR EMAIL FIRST.';
+      if (/already (been )?registered/i.test(s)) return 'THAT EMAIL ALREADY HAS AN ACCOUNT.';
+      if (/rate limit|too many/i.test(s)) return 'TOO MANY TRIES, WAIT A MINUTE.';
+      if (/at least 6/i.test(s)) return 'PASSWORD NEEDS 6+ CHARACTERS.';
+      if (/different from the old/i.test(s)) return 'USE A NEW PASSWORD.';
+      if (/failed to fetch|network/i.test(s)) return "YOU'RE OFFLINE.";
+      return s.toUpperCase();
+    }
 
     function showAuthMsg(msg, isError = false) {
       authMsg.textContent = msg;
@@ -530,10 +544,10 @@ try {
             const { error } = await supabase.auth.updateUser({ password: newPassword });
             if (error) {
               msgEl.style.color = 'var(--danger)';
-              msgEl.textContent = "Error: " + error.message;
+              msgEl.textContent = authErr(error.message);
             } else {
               msgEl.style.color = 'var(--accent)';
-              msgEl.textContent = "Password updated successfully!";
+              msgEl.textContent = 'PASSWORD SAVED.';
               setTimeout(() => {
                 modal.classList.remove('active');
                 window.location.reload();
@@ -541,7 +555,7 @@ try {
             }
           } else {
             msgEl.style.color = 'var(--danger)';
-            msgEl.textContent = "Please enter a valid password.";
+            msgEl.textContent = 'ENTER A PASSWORD.';
           }
         };
         
@@ -563,7 +577,7 @@ try {
           const val = setupUsernameInput.value.trim().toLowerCase();
           if (val.length < 3 || !/^[a-z0-9_]+$/.test(val)) {
             setupUsernameMsg.style.color = 'var(--danger)';
-            setupUsernameMsg.textContent = 'Minimum 3 chars, alphanumeric and underscores only.';
+            setupUsernameMsg.textContent = 'USE 3+ LETTERS, DIGITS OR _.';
             return;
           }
           btnSubmitSetupUsername.textContent = 'SAVING…';
@@ -579,9 +593,9 @@ try {
             const { data } = await supabase.auth.refreshSession();
             if(data.session) await checkOnboarding(data.session);
           } else {
-            btnSubmitSetupUsername.textContent = 'SAVE & CONTINUE';
+            btnSubmitSetupUsername.textContent = 'CONTINUE';
             setupUsernameMsg.style.color = 'var(--danger)';
-            setupUsernameMsg.textContent = error.message;
+            setupUsernameMsg.textContent = authErr(error.message);
           }
         });
       }
@@ -597,7 +611,7 @@ try {
           const whatsapp = setupWhatsappInput.value.trim();
           if (!division_id) {
             setupDivisionMsg.style.color = 'var(--danger)';
-            setupDivisionMsg.textContent = 'Please select a division.';
+            setupDivisionMsg.textContent = 'PICK A TEAM.';
             return;
           }
           btnSubmitSetupDivision.textContent = 'SAVING…';
@@ -611,7 +625,7 @@ try {
             });
             
             const resData = await res.json();
-            if (!res.ok) throw new Error(resData.error || 'Failed to join division.');
+            if (!res.ok) throw new Error(resData.error || "COULDN'T JOIN THE TEAM.");
             
             // Mark division as selected in user metadata
             const { error } = await supabase.auth.updateUser({ data: { division_selected: true } });
@@ -622,9 +636,9 @@ try {
             const { data: refreshed } = await supabase.auth.refreshSession();
             if(refreshed.session) await checkOnboarding(refreshed.session);
           } catch(e) {
-            btnSubmitSetupDivision.textContent = 'SAVE & CONTINUE';
+            btnSubmitSetupDivision.textContent = 'CONTINUE';
             setupDivisionMsg.style.color = 'var(--danger)';
-            setupDivisionMsg.textContent = e.message;
+            setupDivisionMsg.textContent = authErr(e.message);
           }
         });
       }
@@ -683,42 +697,42 @@ try {
       const email = authEmail.value ? authEmail.value.trim().toLowerCase() : '';
       const password = authPassword.value ? authPassword.value.trim() : '';
       if (!email || !password) {
-        showAuthMsg("EMAIL AND PASSWORD REQUIRED", true);
+        showAuthMsg("ENTER EMAIL AND PASSWORD.", true);
         return;
       }
       if (!isValidEmail(email)) {
-        showAuthMsg("INVALID EMAIL FORMAT", true);
+        showAuthMsg("INVALID EMAIL.", true);
         return;
       }
-      btnSignIn.textContent = 'LOGGING IN…';
+      btnSignIn.textContent = 'SIGNING IN…';
       btnSignIn.disabled = true;
       const { error } = await supabase.auth.signInWithPassword({
         email: email,
         password: password,
       });
-      btnSignIn.textContent = 'LOG IN';
+      btnSignIn.textContent = 'SIGN IN';
       btnSignIn.disabled = false;
-      if (error) showAuthMsg(error.message, true);
+      if (error) showAuthMsg(authErr(error.message), true);
     });
 
     btnSignUp.addEventListener('click', async () => {
       if (!isSignupAllowed) {
-        showAuthMsg("Sign up is closed. Opening the admin contact…", false);
+        showAuthMsg("SIGN UP IS CLOSED.", false);
         openContactModal('request_access');
         return;
       }
       const email = authEmail.value ? authEmail.value.trim().toLowerCase() : '';
       const password = authPassword.value ? authPassword.value.trim() : '';
       if (!email || !password) {
-        showAuthMsg("EMAIL AND PASSWORD REQUIRED", true);
+        showAuthMsg("ENTER EMAIL AND PASSWORD.", true);
         return;
       }
       if (!isValidEmail(email)) {
-        showAuthMsg("INVALID EMAIL FORMAT", true);
+        showAuthMsg("INVALID EMAIL.", true);
         return;
       }
       if (password.length < 6) {
-        showAuthMsg("PASSWORD MUST BE AT LEAST 6 CHARACTERS", true);
+        showAuthMsg("PASSWORD NEEDS 6+ CHARACTERS.", true);
         return;
       }
 
@@ -739,21 +753,21 @@ try {
         });
 
         if (error) {
-          showAuthMsg(error.message, true);
+          showAuthMsg(authErr(error.message), true);
         } else {
           if (data.user && data.user.identities && data.user.identities.length === 0) {
-            showAuthMsg("Email already in use. Please log in.", true);
+            showAuthMsg("THAT EMAIL ALREADY HAS AN ACCOUNT.", true);
           } else if (data.session) {
-            showAuthMsg("Signed up. LOGGING IN…", false);
+            showAuthMsg("SIGNING IN…", false);
             authOverlay.classList.add('hidden');
             if (window.checkOnboarding) await window.checkOnboarding(data.session);
             window.location.reload();
           } else {
-            showAuthMsg("Success! Please check your email for a confirmation link.", false);
+            showAuthMsg("CHECK YOUR EMAIL TO CONFIRM.", false);
           }
         }
       } catch (err) {
-        showAuthMsg(err.message || "Registration error occurred.", true);
+        showAuthMsg(err.message ? authErr(err.message) : "COULDN'T SIGN UP.", true);
       } finally {
         btnSignUp.textContent = 'SIGN UP';
         btnSignUp.disabled = false;
@@ -796,8 +810,8 @@ try {
         });
         
         if (error) {
-          showAuthMsg("Guest Mode unavailable: " + error.message, true);
-          btnGuest.textContent = 'GUEST MODE';
+          showAuthMsg("COULDN'T START GUEST MODE.", true);
+          btnGuest.textContent = 'TRY AS GUEST';
           btnGuest.disabled = false;
           return;
         }
@@ -808,8 +822,8 @@ try {
         if (!activeSession) {
           const { data: signInData, error: signInErr } = await supabase.auth.signInWithPassword({ email, password });
           if (signInErr || !signInData.session) {
-            showAuthMsg("Guest Mode requires auto-confirm. Contact admin.", true);
-            btnGuest.textContent = 'GUEST MODE';
+            showAuthMsg("COULDN'T START GUEST MODE.", true);
+            btnGuest.textContent = 'TRY AS GUEST';
             btnGuest.disabled = false;
             return;
           }
@@ -900,12 +914,12 @@ try {
       const btnContactWaText = document.getElementById('btnContactWaText');
       if (mode === 'request_access') {
         if (contactModalTitle) contactModalTitle.textContent = 'GET AN ACCOUNT';
-        if (contactModalSubtitle) contactModalSubtitle.textContent = 'Sign up is closed. Ask the admin to make an account for you.';
+        if (contactModalSubtitle) contactModalSubtitle.textContent = 'Ask the admin to make you an account.';
         if (btnContactWaText) btnContactWaText.textContent = 'ASK ON WHATSAPP';
         if (autoResetSection) autoResetSection.style.display = 'none';
       } else {
         if (contactModalTitle) contactModalTitle.textContent = 'FORGOT PASSWORD';
-        if (contactModalSubtitle) contactModalSubtitle.textContent = 'Ask the admin to set a new password for you.';
+        if (contactModalSubtitle) contactModalSubtitle.textContent = 'Ask the admin for a new password.';
         if (btnContactWaText) btnContactWaText.textContent = 'ASK ON WHATSAPP';
         if (autoResetSection) autoResetSection.style.display = '';
       }
@@ -965,19 +979,19 @@ try {
         navigator.clipboard.writeText(ADMIN_WA_RAW).then(() => {
           if (copyAdminWaText) {
             const orig = copyAdminWaText.textContent;
-            copyAdminWaText.textContent = 'COPIED!';
+            copyAdminWaText.textContent = 'COPIED';
             setTimeout(() => {
               copyAdminWaText.textContent = orig;
             }, 2000);
           }
           if (forgotModalMsg) {
             forgotModalMsg.style.color = 'var(--accent)';
-            forgotModalMsg.textContent = `Admin WhatsApp copied: ${ADMIN_WA_RAW}`;
+            forgotModalMsg.textContent = `COPIED: ${ADMIN_WA_RAW}`;
           }
         }).catch(() => {
           if (forgotModalMsg) {
             forgotModalMsg.style.color = 'var(--text-main)';
-            forgotModalMsg.textContent = `Admin WhatsApp: ${ADMIN_WA_RAW}`;
+            forgotModalMsg.textContent = `WHATSAPP: ${ADMIN_WA_RAW}`;
           }
         });
       });
@@ -988,19 +1002,19 @@ try {
         navigator.clipboard.writeText(ADMIN_EMAIL_ADDR).then(() => {
           if (copyAdminEmailText) {
             const orig = copyAdminEmailText.textContent;
-            copyAdminEmailText.textContent = 'COPIED!';
+            copyAdminEmailText.textContent = 'COPIED';
             setTimeout(() => {
               copyAdminEmailText.textContent = orig;
             }, 2000);
           }
           if (forgotModalMsg) {
             forgotModalMsg.style.color = 'var(--accent)';
-            forgotModalMsg.textContent = `Admin email copied: ${ADMIN_EMAIL_ADDR}`;
+            forgotModalMsg.textContent = `COPIED: ${ADMIN_EMAIL_ADDR}`;
           }
         }).catch(() => {
           if (forgotModalMsg) {
             forgotModalMsg.style.color = 'var(--text-main)';
-            forgotModalMsg.textContent = `Admin email: ${ADMIN_EMAIL_ADDR}`;
+            forgotModalMsg.textContent = `EMAIL: ${ADMIN_EMAIL_ADDR}`;
           }
         });
       });
@@ -1012,14 +1026,14 @@ try {
         if (!email) {
           if (forgotModalMsg) {
             forgotModalMsg.style.color = 'var(--danger)';
-            forgotModalMsg.textContent = "PLEASE ENTER YOUR EMAIL ADDRESS";
+            forgotModalMsg.textContent = "ENTER YOUR EMAIL.";
           }
           return;
         }
         if (!isValidEmail(email)) {
           if (forgotModalMsg) {
             forgotModalMsg.style.color = 'var(--danger)';
-            forgotModalMsg.textContent = "INVALID EMAIL FORMAT";
+            forgotModalMsg.textContent = "INVALID EMAIL.";
           }
           return;
         }
@@ -1035,18 +1049,18 @@ try {
           if (error) {
             if (forgotModalMsg) {
               forgotModalMsg.style.color = 'var(--danger)';
-              forgotModalMsg.textContent = `${error.message}. Hubungi admin via WhatsApp (${ADMIN_WA_RAW}) / Email jika kendala berlanjut.`;
+              forgotModalMsg.textContent = "COULDN'T SEND THE LINK.";
             }
           } else {
             if (forgotModalMsg) {
               forgotModalMsg.style.color = 'var(--accent)';
-              forgotModalMsg.textContent = "Password reset link sent! Check your inbox/spam or contact admin.";
+              forgotModalMsg.textContent = "RESET LINK SENT TO YOUR INBOX.";
             }
           }
         } catch(e) {
           if (forgotModalMsg) {
             forgotModalMsg.style.color = 'var(--danger)';
-            forgotModalMsg.textContent = "Request failed. Please contact admin directly.";
+            forgotModalMsg.textContent = "COULDN'T SEND THE LINK.";
           }
         } finally {
           btnSendResetLink.disabled = false;
@@ -1104,7 +1118,7 @@ try {
           btnManualSync.title = `Up to date: ${totalFiles} files`;
           keyState(btnManualSync, 'ok');
         } catch(e) {
-          btnManualSync.title = 'Sync failed. Try again.';
+          btnManualSync.title = "Couldn't sync.";
           keyState(btnManualSync, 'err');
         }
       });
@@ -1200,7 +1214,7 @@ try {
       })();
 
       btnForceReload.addEventListener('click', async () => {
-        if (confirm("WARNING: This will reload MR CAPSULES on all active devices globally. Proceed?")) {
+        if (confirm("Reload Mr. Capsules on every open device?")) {
           keyState(btnForceReload, 'busy');
           await sessionRoom.send({
             type: 'broadcast',
