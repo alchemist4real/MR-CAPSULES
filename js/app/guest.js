@@ -58,7 +58,7 @@ function setupGuestRestrictions(session) {
       try { localStorage.setItem('mr_guest_expiry', expiry); } catch(e) {}
     }
     if (Date.now() > expiry) {
-      openGuestLimitModal('GUEST TIME IS UP', 'Guest visits last 15 minutes. Make a free account to keep going.');
+      openGuestLimitModal("TIME'S UP", 'Guest visits end after 15 minutes.');
       if (window.supabaseClient) window.supabaseClient.auth.signOut();
       return;
     }
@@ -68,7 +68,7 @@ function setupGuestRestrictions(session) {
         if (isCurrentUserGuest) {
           let exp = parseInt(localStorage.getItem('mr_guest_expiry') || '0', 10);
           if (exp && Date.now() > exp) {
-            openGuestLimitModal('GUEST TIME IS UP', 'Guest visits last 15 minutes. Make a free account to keep going.');
+            openGuestLimitModal("TIME'S UP", 'Guest visits end after 15 minutes.');
             if (window.supabaseClient) window.supabaseClient.auth.signOut();
           }
         }
@@ -86,12 +86,12 @@ function setupGuestRestrictions(session) {
     if (nameInput) {
       nameInput.disabled = true;
       nameInput.value = 'GUEST (READ ONLY)';
-      nameInput.title = 'Guest accounts cannot be renamed';
+      nameInput.title = "Guests can't change the name.";
     }
     if (saveNameBtn) saveNameBtn.style.display = 'none';
     if (pwdInput) {
       pwdInput.disabled = true;
-      pwdInput.placeholder = 'LOCKED IN GUEST MODE';
+      pwdInput.placeholder = 'LOCKED FOR GUESTS';
     }
     if (updatePwdBtn) updatePwdBtn.style.display = 'none';
   } else {

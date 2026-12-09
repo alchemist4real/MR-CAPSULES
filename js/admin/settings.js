@@ -54,14 +54,15 @@
   function renderMount(cfg) {
     const el = $('settingsMountSummary');
     if (!el) return;
-    if (!cfg) { el.innerHTML = '<div class="adm-empty adm-empty-alert">COULDN’T LOAD THE REPOSITORY SETTINGS</div>'; return; }
-    const show = { ALL: 'Both repositories', 'MR-CAPSULES-CONTENT': 'Content repo only', 'MR-CAPSULES': 'Main repo only' };
+    if (!cfg) { el.innerHTML = '<div class="adm-empty adm-empty-alert">COULDN’T LOAD REPO SETTINGS</div>'; return; }
+    const show = { ALL: 'Both repos', 'MR-CAPSULES-CONTENT': 'Content repo', 'MR-CAPSULES': 'Main repo' };
+    const cdn = { jsdelivr: 'jsDelivr', raw: 'GitHub raw', proxy: 'API proxy' };
     const rows = [
       ['Content repo', (cfg.owner || '') + '/' + (cfg.primaryRepo || '—')],
       ['Backup repo', (cfg.owner || '') + '/' + (cfg.fallbackRepo || '—')],
       ['Branch', cfg.branch || 'main'],
-      ['Files view shows', show[cfg.activeMount] || cfg.activeMount || 'Both repositories'],
-      ['Served through', String(cfg.cdnProvider || 'jsdelivr').replace(/^./, c => c.toUpperCase())],
+      ['Files view shows', show[cfg.activeMount] || cfg.activeMount || 'Both repos'],
+      ['Served through', cdn[cfg.cdnProvider || 'jsdelivr'] || String(cfg.cdnProvider)],
       ['Last changed', cfg.updated_at ? (window.timeAgo ? window.timeAgo(cfg.updated_at) : cfg.updated_at) : '—'],
     ];
     el.innerHTML = rows.map(([k, v]) => '<div><dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd></div>').join('');
@@ -93,7 +94,7 @@
       const btn = e.target.closest('[data-unblock]');
       if (!btn) return;
       const id = btn.getAttribute('data-unblock');
-      if (!await customConfirm('Unblock this device? It can open the app again.')) return;
+      if (!await customConfirm('Unblock this device?', '', 'Unblock')) return;
       await withButtonLoading(btn, () => saveBlocked(blocked.filter(x => x !== id), 'Device unblocked'), '…');
       if (window.sessionRoom) window.sessionRoom.send({ type: 'broadcast', event: 'unban_device', payload: { deviceId: id } }).catch(() => {});
     });
@@ -102,9 +103,9 @@
     const doBlock = async () => {
       const id = (input.value || '').trim();
       if (!id) { input.focus(); return; }
-      if (blocked.includes(id)) { showToast('That device is already blocked', 'info'); return; }
+      if (blocked.includes(id)) { showToast('Already blocked', 'info'); return; }
       const o = deviceOwner(id);
-      if (!await customConfirm('Block ' + (o ? o.user + '’s ' + (o.device || 'device') : 'device ' + id) + '? It is signed out at once.')) return;
+      if (!await customConfirm('Block ' + (o ? o.user + '’s ' + (o.device || 'device') : 'device ' + id) + '? It signs out at once.', '', 'Block')) return;
       const ok = await withButtonLoading(btnBlock, () => saveBlocked(blocked.concat(id), 'Device blocked'), 'BLOCKING…');
       if (ok !== false) {
         input.value = '';

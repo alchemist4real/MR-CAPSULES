@@ -13,7 +13,7 @@
 
     document.getElementById('btnBulkDelete').onclick = async () => {
       if (selectedFiles.size === 0) return;
-      if (!(await customConfirm(`Delete ${selectedFiles.size} selected items? This cannot be undone.`))) return;
+      if (!(await customConfirm(`Delete ${selectedFiles.size} items? This can't be undone.`, '', 'Delete'))) return;
       
       // Folder selections end in '/' and are not tree entries; they are deleted with their contents.
       const fileItems = [];
@@ -32,7 +32,7 @@
       const originalText = btn.innerHTML;
       btn.textContent = 'DELETING…';
       try {
-        const ok = await runDeletion(groups, 'Bulk delete');
+        const ok = await runDeletion(groups, 'Delete');
         if (ok) {
           selectedFiles.clear();
           updateBulkDeleteUI();

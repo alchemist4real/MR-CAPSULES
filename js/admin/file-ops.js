@@ -9,7 +9,7 @@
       const isWrite = ADMIN_WRITE_ACTIONS.includes(action);
       const fail = (error, code, status) => ({ success: false, error, code, status });
       let result;
-      if (!quiet) statusText.textContent = `Processing ${action}...`;
+      if (!quiet) statusText.textContent = `Working: ${action}…`;
       if (isWrite) adminWriteInProgress++;
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -25,7 +25,7 @@
         let data = null;
         try { data = JSON.parse(text); } catch (_) { data = null; }
         if (res.status === 413) {
-          result = fail('File is too large for a single request', 'too_large', 413);
+          result = fail('File too large to send', 'too_large', 413);
         } else if (!data || typeof data !== 'object') {
           const snippet = text.trim() ? text.slice(0, 200) : '(empty response)';
           result = fail(`HTTP ${res.status}: ${snippet}`, undefined, res.status);
@@ -44,8 +44,8 @@
             changed = !!(head.success && head.sha && lastTreeHead !== null && head.sha !== lastTreeHead);
           }
           result = changed
-            ? { ...fail('Timed out, but the repository changed — check the list', 'timeout'), maybeSaved: true }
-            : fail(`Timeout: ${action} took too long (${Math.round(timeoutMs / 1000)}s)`, 'timeout');
+            ? { ...fail('Timed out, but the repo changed. Check the list.', 'timeout'), maybeSaved: true }
+            : fail(`${action} timed out (${Math.round(timeoutMs / 1000)}s)`, 'timeout');
         } else {
           result = fail('Network error: ' + e.message, 'network');
         }
@@ -54,12 +54,12 @@
       }
       if (result.success) {
         if (!quiet) {
-          statusText.textContent = `Success: ${action}`;
-          showToast(`Action successful: ${action.replace('_', ' ')}`, 'success');
+          statusText.textContent = `Done: ${action}`;
+          showToast(`Done: ${action.replace(/_/g, ' ')}`, 'success');
         }
       } else if (!quiet) {
         statusText.textContent = `Error: ${result.error}`;
-        customAlert(`Error: ${result.error}`);
+        customAlert('Error', result.error);
       }
       return result;
     }
@@ -88,7 +88,7 @@
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = (e) => resolve(String(e.target.result).split(',')[1] || '');
-        reader.onerror = () => reject(new Error('Could not read the file'));
+        reader.onerror = () => reject(new Error("Couldn't read the file"));
         reader.readAsDataURL(blob);
       });
     }
@@ -120,7 +120,7 @@
     async function renameWithOverwrite(action, payload) {
       let res = await adminAction(action, payload, { quiet: true });
       if (!res.success && res.code === 'exists') {
-        if (!(await customConfirm(`"${payload.newPath}" already exists. Overwrite it?`))) return res;
+        if (!(await customConfirm(`"${payload.newPath}" already exists. Overwrite it?`, '', 'Overwrite'))) return res;
         res = await adminAction(action, { ...payload, overwrite: true }, { quiet: true });
       }
       return res;

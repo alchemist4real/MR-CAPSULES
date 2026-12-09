@@ -181,7 +181,7 @@
     window.ModalManager = ModalManager;
 
     // Custom Modals Logic
-    window.customPrompt = function customPrompt(title, defaultValue = '') {
+    window.customPrompt = function customPrompt(title, defaultValue = '', okLabel = 'Confirm') {
       return new Promise((resolve) => {
         const modal = document.getElementById('promptModal');
         const titleEl = document.getElementById('promptTitle');
@@ -199,7 +199,7 @@
         }
 
         if (title.length > 30) {
-          titleEl.textContent = 'INPUT REQUIRED';
+          titleEl.textContent = 'ENTER A VALUE';
           msgEl.textContent = title;
           msgEl.style.display = 'block';
         } else {
@@ -210,7 +210,7 @@
         inputEl.value = defaultValue;
         inputEl.style.display = 'block';
         btnCancel.style.display = '';
-        btnConfirm.textContent = 'Confirm';
+        btnConfirm.textContent = okLabel;
 
         let resolved = false;
         const cleanupAndResolve = (val) => {
@@ -245,7 +245,7 @@
       });
     };
 
-    window.customConfirm = function customConfirm(title, message = '') {
+    window.customConfirm = function customConfirm(title, message = '', okLabel = 'Confirm') {
       return new Promise((resolve) => {
         const modal = document.getElementById('promptModal');
         const titleEl = document.getElementById('promptTitle');
@@ -266,7 +266,7 @@
           titleEl.textContent = title;
           msgEl.textContent = message;
         } else if (title.length > 25) {
-          titleEl.textContent = 'CONFIRM ACTION';
+          titleEl.textContent = 'ARE YOU SURE?';
           msgEl.textContent = title;
         } else {
           titleEl.textContent = title;
@@ -276,7 +276,7 @@
 
         inputEl.style.display = 'none';
         btnCancel.style.display = '';
-        btnConfirm.textContent = 'Confirm';
+        btnConfirm.textContent = okLabel;
 
         let resolved = false;
         const cleanupAndResolve = (val) => {
@@ -305,7 +305,7 @@
     };
 
     window.customAlert = function customAlert(title, msg) {
-      if (!msg) { msg = title; title = 'Alert'; }
+      if (!msg) { msg = title; title = 'Notice'; }
       return new Promise((resolve) => {
         const modal = document.getElementById('promptModal');
         const titleEl = document.getElementById('promptTitle');

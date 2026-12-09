@@ -79,7 +79,7 @@ window.taskStatusLabel = function (status) {
 };
 
 async function apiCall(endpoint, payload) {
-    if(!sessionToken) return { error: 'No session' };
+    if(!sessionToken) return { error: 'Not signed in' };
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 30000);
     try {
@@ -93,7 +93,7 @@ async function apiCall(endpoint, payload) {
         return await res.json();
     } catch (e) {
         clearTimeout(timeoutId);
-        if (e.name === 'AbortError') return { error: 'Request timed out (30s)' };
+        if (e.name === 'AbortError') return { error: 'Timed out (30 s)' };
         return { error: e.message };
     }
 }
@@ -155,7 +155,7 @@ async function initWorkflow() {
                 await withButtonLoading(btnRefreshTasks, async () => {
                     await loadTasks();
                     showToast('Tasks refreshed', 'success');
-                }, 'Refreshing...');
+                }, 'REFRESHING…');
             } else {
                 await loadTasks();
                 showToast('Tasks refreshed', 'success');
@@ -169,12 +169,12 @@ async function initWorkflow() {
                 await withButtonLoading(btnRefreshOrg, async () => {
                     await loadDivisions();
                     if (window.loadUsers) await window.loadUsers();
-                    showToast('Organization data refreshed', 'success');
-                }, 'Refreshing...');
+                    showToast('People refreshed', 'success');
+                }, 'REFRESHING…');
             } else {
                 await loadDivisions();
                 if (window.loadUsers) await window.loadUsers();
-                showToast('Organization data refreshed', 'success');
+                showToast('People refreshed', 'success');
             }
         };
     }
@@ -259,7 +259,7 @@ async function loadTasks() {
         const filterCatEl = document.getElementById('filterTaskCategory');
         if (filterCatEl) {
             const currentVal = filterCatEl.value;
-            filterCatEl.innerHTML = '<option value="all">All Categories</option>';
+            filterCatEl.innerHTML = '<option value="all">All categories</option>';
             uniqueCategories.forEach(c => {
                 const opt = document.createElement('option');
                 opt.value = c; opt.textContent = c;
@@ -279,7 +279,7 @@ async function loadTasks() {
             });
             const newOpt = document.createElement('option');
             newOpt.value = '__NEW__';
-            newOpt.textContent = '+ Add New Category...';
+            newOpt.textContent = '+ New category…';
             newOpt.style.fontWeight = 'bold';
             taskCatEl.appendChild(newOpt);
             taskCatEl.value = currentVal;
@@ -295,7 +295,7 @@ async function loadTasks() {
             }
         }
     } else {
-        showToast('Failed to load tasks: ' + res.error, 'error');
+        showToast("Couldn't load tasks: " + res.error, 'error');
     }
 }
 
@@ -386,7 +386,7 @@ function renderKanban(tasks) {
         
         if (activeDateVal) {
             const actD = parseSafeDate(activeDateVal);
-            meta += `<div style="margin-top:6px; font-size:13px;"><span style="color:var(--text-main); font-weight:600;">${activeDateLabel}:</span> <span>${actD ? actD.toLocaleDateString() : '-'}</span></div>`;
+            meta += `<div style="margin-top:6px; font-size:13px;"><span style="color:var(--text-main); font-weight:600;">${activeDateLabel}:</span> <span>${actD ? actD.toLocaleDateString('en-GB') : '-'}</span></div>`;
         }
 
         if (dueDateStr) {
@@ -446,7 +446,7 @@ async function createNewTaskPrompt() {
     if (!catEl.hasAttribute('data-new-cat-bound')) {
         catEl.addEventListener('change', async (e) => {
             if (e.target.value === '__NEW__') {
-                const newCat = await customPrompt("Enter new category name:");
+                const newCat = await customPrompt('New category', '', 'Add');
                 if (newCat && newCat.trim()) {
                     const opt = document.createElement('option');
                     opt.value = newCat.trim();
@@ -462,7 +462,7 @@ async function createNewTaskPrompt() {
     }
     
     if (assignEl) {
-        assignEl.innerHTML = '<option value="">-- Unassigned --</option>';
+        assignEl.innerHTML = '<option value="">Nobody yet</option>';
         apiCall('divisions', { action: 'get_divisions' }).then(res => {
             if (res.success) {
                 const devDiv = res.divisions.find(d => d.id === 'development');
@@ -496,7 +496,7 @@ async function createNewTaskPrompt() {
         btnCancel.onclick = () => { cleanup(); resolve(null); };
         btnConfirm.onclick = async () => {
             const title = titleEl.value.trim();
-            if(!title) return showToast('Title is required', 'error');
+            if(!title) return showToast('Add a title', 'error');
             
             const dueDateEl = document.getElementById('taskDueDate');
             let descText = descEl.value.trim();
@@ -516,7 +516,7 @@ async function createNewTaskPrompt() {
                 assigned_to_email: assignEl && assignEl.value ? assignEl.value : null
             };
             cleanup();
-            showToast('Creating task...');
+            showToast('CREATING…');
             const res = await apiCall('tasks', payload);
             if(res.success) {
                 showToast('Task created', 'success');
@@ -570,7 +570,7 @@ function renderTasksAsSyllabus(tasks) {
     tbody.innerHTML = '';
     
     if(tasks.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:36px; color:var(--text-muted); font-family:var(--font-primary); font-size:14px;">NO TASKS FOUND IN SYLLABUS</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:36px; color:var(--text-muted); font-family:var(--font-primary); font-size:14px;">NO TASKS YET</td></tr>';
         return;
     }
     
@@ -628,40 +628,40 @@ function openTaskModal(task) {
 
     let actionsHtml = '';
     if (task.status === 'open' && isDev) {
-        actionsHtml += `<button class="btn-unified primary" onclick="updateTask('${task.id}', 'claim_task')">Claim Task</button>`;
+        actionsHtml += `<button class="btn-unified primary" onclick="updateTask('${task.id}', 'claim_task')">Claim</button>`;
     } else if (task.status === 'in_progress' && (isMyTask || isMgmt)) {
         if (isMyTask) actionsHtml += `<button class="btn-unified" onclick="updateTask('${task.id}', 'unclaim_task')">Unclaim</button>`;
-        actionsHtml += `<button class="btn-unified primary" onclick="updateTask('${task.id}', 'submit_task')">Submit for Review</button>`;
+        actionsHtml += `<button class="btn-unified primary" onclick="updateTask('${task.id}', 'submit_task')">Submit</button>`;
     } else if (task.status === 'developed' && isRev) {
         actionsHtml += `<button class="btn-unified primary" onclick="updateTask('${task.id}', 'start_review')">Start Review</button>`;
     } else if (task.status === 'in_review' && isRev) {
         actionsHtml += `<button class="btn-unified danger" onclick="updateTask('${task.id}', 'reject_task')">Reject</button>`;
-        actionsHtml += `<button class="btn-unified primary" onclick="updateTask('${task.id}', 'approve_task')">Approve (Done)</button>`;
+        actionsHtml += `<button class="btn-unified primary" onclick="updateTask('${task.id}', 'approve_task')">Approve</button>`;
     }
 
     // Re-submit: pull task back from developed/in_review to in_progress for rework
     if ((task.status === 'developed' || task.status === 'in_review') && (isMyTask || isMgmt)) {
-        actionsHtml += `<button class="btn-unified warning" onclick="updateTask('${task.id}', 'resubmit_task')">Re-submit (Pull Back)</button>`;
+        actionsHtml += `<button class="btn-unified warning" onclick="updateTask('${task.id}', 'resubmit_task')">Pull back</button>`;
     }
 
     // Re-Review: send a done task back to in_review
     if (task.status === 'done' && (isRev || isMgmt)) {
-        actionsHtml += `<button class="btn-unified warning" onclick="updateTask('${task.id}', 're_review_task')">Re-Review Task</button>`;
+        actionsHtml += `<button class="btn-unified warning" onclick="updateTask('${task.id}', 're_review_task')">Re-review</button>`;
     }
 
     // Retrack: reopen a done task back to open (full reset)
     if (task.status === 'done' && isMgmt) {
-        actionsHtml += `<button class="btn-unified warning" onclick="updateTask('${task.id}', 'retrack_task')">Retrack (Reopen)</button>`;
+        actionsHtml += `<button class="btn-unified warning" onclick="updateTask('${task.id}', 'retrack_task')">Reopen</button>`;
     }
 
     // Reset Phase / Re-Plan (any active status)
     if ((task.status !== 'open') && (isMgmt || isDev || isRev)) {
-        actionsHtml += `<button class="btn-unified muted" onclick="updateTask('${task.id}', 'reset_phase')">Reset Phase / Re-Plan</button>`;
+        actionsHtml += `<button class="btn-unified muted" onclick="updateTask('${task.id}', 'reset_phase')">Reset</button>`;
     }
 
     // Delete Task Button (for Management or Admin)
     if (isMgmt) {
-        actionsHtml += `<button class="btn-unified danger-fill" onclick="updateTask('${task.id}', 'delete_task')">Delete Task</button>`;
+        actionsHtml += `<button class="btn-unified danger-fill" onclick="updateTask('${task.id}', 'delete_task')">Delete task</button>`;
     }
 
     const modal = document.getElementById('contextModal');
@@ -673,30 +673,30 @@ function openTaskModal(task) {
         <div style="margin-bottom:8px;"><b>Category:</b> ${task.category || '-'}</div>
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px; flex-wrap:wrap; min-width:0;">
             <span style="min-width:0; overflow-wrap:break-word; word-break:break-all; flex:1;"><b>Developer:</b> ${task.assigned_to_user ? task.assigned_to_user.email : 'Unassigned'}</span>
-            ${task.assigned_to_user && task.assigned_to_user.whatsapp ? `<a href="https://wa.me/${task.assigned_to_user.whatsapp}?text=Hi, regarding Mr. Capsules task '${task.title}'" target="_blank" class="btn-card primary" style="text-decoration:none; flex-shrink:0;">Contact WA</a>` : ''}
+            ${task.assigned_to_user && task.assigned_to_user.whatsapp ? `<a href="https://wa.me/${task.assigned_to_user.whatsapp}?text=Hi, regarding Mr. Capsules task '${task.title}'" target="_blank" class="btn-card primary" style="text-decoration:none; flex-shrink:0;">WhatsApp</a>` : ''}
         </div>
         <div style="margin-bottom:8px;"><b>Reviewer:</b> ${task.reviewed_by_user ? (task.reviewed_by_user.username || task.reviewed_by_user.email.split('@')[0]) : 'Unassigned'}</div>
-        ${task.target_path ? `<div style="margin-top:16px; word-break:break-all; overflow-wrap:anywhere;"><b>Target File:</b> <span style="font-family:var(--font-mono); color:var(--accent);">${task.target_path}</span></div>` : ''}
+        ${task.target_path ? `<div style="margin-top:16px; word-break:break-all; overflow-wrap:anywhere;"><b>File:</b> <span style="font-family:var(--font-mono); color:var(--accent);">${task.target_path}</span></div>` : ''}
         <div style="margin-top:16px; padding-top:16px; border-top:1px solid var(--border-light);">
             <div style="font-size:12px; font-weight:700; color:var(--text-muted); margin-bottom:8px; text-transform:uppercase; letter-spacing:1px;">Timeline</div>
             <div style="display:grid; grid-template-columns:auto 1fr; gap:6px 16px; font-size:13px;">
-                <span style="color:var(--text-muted)">Created:</span> <span>${task.created_at && parseSafeDate(task.created_at) ? parseSafeDate(task.created_at).toLocaleString() : '-'}</span>
-                <span style="color:var(--text-muted)">Assigned:</span> <span>${task.assigned_at && parseSafeDate(task.assigned_at) ? parseSafeDate(task.assigned_at).toLocaleString() : '-'}</span>
-                <span style="color:var(--text-muted)">Submitted:</span> <span>${task.submitted_at && parseSafeDate(task.submitted_at) ? parseSafeDate(task.submitted_at).toLocaleString() : '-'}</span>
-                <span style="color:var(--text-muted)">Reviewed:</span> <span>${task.review_started_at && parseSafeDate(task.review_started_at) ? parseSafeDate(task.review_started_at).toLocaleString() : '-'}</span>
-                <span style="color:var(--text-muted)">Completed:</span> <span>${task.completed_at && parseSafeDate(task.completed_at) ? parseSafeDate(task.completed_at).toLocaleString() : '-'}</span>
+                <span style="color:var(--text-muted)">Created:</span> <span>${task.created_at && parseSafeDate(task.created_at) ? parseSafeDate(task.created_at).toLocaleString('en-GB') : '-'}</span>
+                <span style="color:var(--text-muted)">Assigned:</span> <span>${task.assigned_at && parseSafeDate(task.assigned_at) ? parseSafeDate(task.assigned_at).toLocaleString('en-GB') : '-'}</span>
+                <span style="color:var(--text-muted)">Submitted:</span> <span>${task.submitted_at && parseSafeDate(task.submitted_at) ? parseSafeDate(task.submitted_at).toLocaleString('en-GB') : '-'}</span>
+                <span style="color:var(--text-muted)">Reviewed:</span> <span>${task.review_started_at && parseSafeDate(task.review_started_at) ? parseSafeDate(task.review_started_at).toLocaleString('en-GB') : '-'}</span>
+                <span style="color:var(--text-muted)">Completed:</span> <span>${task.completed_at && parseSafeDate(task.completed_at) ? parseSafeDate(task.completed_at).toLocaleString('en-GB') : '-'}</span>
             </div>
         </div>
         <div style="margin-top:16px; padding-top:16px; border-top:1px solid var(--border-light);">
-            <div style="font-weight:700; margin-bottom:8px;">Description & Notes:</div>
-            <div style="white-space:pre-wrap; word-break:break-word; overflow-wrap:break-word; color:var(--text-main);">${task.description || 'No description provided.'}</div>
+            <div style="font-weight:700; margin-bottom:8px;">Notes:</div>
+            <div style="white-space:pre-wrap; word-break:break-word; overflow-wrap:break-word; color:var(--text-main);">${task.description || 'No notes.'}</div>
         </div>
-        <div style="margin-top:12px;"><button class="btn-card w-100" style="justify-content:center;" onclick="loadTaskLogs('${task.id}')">View Activity Logs</button></div>
+        <div style="margin-top:12px;"><button class="btn-card w-100" style="justify-content:center;" onclick="loadTaskLogs('${task.id}')">Show history</button></div>
         <div id="taskLogsContainer_${task.id}" style="margin-top:8px; max-height:150px; overflow-y:auto;"></div>
     </div>`;
 
     if (task.target_path) {
-        actionsHtml = `<button class="btn-unified primary" style="flex:1;" onclick="openTaskFile('${task.target_path}')">Open File in Editor</button>` + actionsHtml;
+        actionsHtml = `<button class="btn-unified primary" style="flex:1;" onclick="openTaskFile('${task.target_path}')">Open file</button>` + actionsHtml;
     }
 
     acts.innerHTML = details + `<div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">${actionsHtml}</div>`;
@@ -706,11 +706,11 @@ function openTaskModal(task) {
 
 window.loadTaskLogs = async function(taskId) {
     const container = document.getElementById('taskLogsContainer_' + taskId);
-    container.innerHTML = '<div style="text-align:center; color:var(--text-muted); font-size:13px; padding:12px;">LOADING LOGS…</div>';
+    container.innerHTML = '<div style="text-align:center; color:var(--text-muted); font-size:13px; padding:12px;">LOADING…</div>';
     const res = await apiCall('tasks', { action: 'get_task_logs', task_id: taskId });
     if(res.success) {
         if(res.logs.length === 0) {
-            container.innerHTML = '<div style="font-size:13px; color:var(--text-muted); padding:12px; text-align:center;">No activity logs found.</div>';
+            container.innerHTML = '<div style="font-size:13px; color:var(--text-muted); padding:12px; text-align:center;">No history yet.</div>';
             return;
         }
         
@@ -721,7 +721,7 @@ window.loadTaskLogs = async function(taskId) {
             const lastReject = res.logs.find(l => l.action === 'rejected');
             if (lastReject && lastReject.note) {
                 rejectNoteHtml = `<div style="margin-bottom:14px; padding:12px; background:transparent; border:1.5px solid var(--danger); border-radius:var(--radius-card);">
-                    <div style="font-size:12px; font-weight:bold; color:var(--danger); text-transform:uppercase; letter-spacing:0.5px;">Latest Rejection Reason</div>
+                    <div style="font-size:12px; font-weight:bold; color:var(--danger); text-transform:uppercase; letter-spacing:0.5px;">Why it was sent back</div>
                     <div style="font-size:13.5px; color:var(--text-main); margin-top:6px; line-height:1.4;">"${escapeWorkflowHtml(lastReject.note)}"</div>
                 </div>`;
             }
@@ -738,12 +738,12 @@ window.loadTaskLogs = async function(taskId) {
 
             return `<div style="font-size:13px; border-bottom:1px solid var(--border-light); padding:10px 0;">
                 <div><span style="color:${actionColor}; font-weight:700;">${l.action.replace(/_/g, ' ').toUpperCase()}</span> by <b>${escapeWorkflowHtml(authorName)}</b></div>
-                <div style="color:var(--text-muted); font-size:12px; margin-top:3px;">${l.created_at && parseSafeDate(l.created_at) ? parseSafeDate(l.created_at).toLocaleString() : '-'}</div>
+                <div style="color:var(--text-muted); font-size:12px; margin-top:3px;">${l.created_at && parseSafeDate(l.created_at) ? parseSafeDate(l.created_at).toLocaleString('en-GB') : '-'}</div>
                 ${noteHtml}
             </div>`;
         }).join('');
     } else {
-        container.innerHTML = `<div style="color:var(--danger); font-size:13px; padding:12px;">Failed to load logs.</div>`;
+        container.innerHTML = `<div style="color:var(--danger); font-size:13px; padding:12px;">Couldn't load the history.</div>`;
     }
 }
 
@@ -752,50 +752,50 @@ window.updateTask = async function(taskId, action) {
     let payloadExtra = {};
 
     if (action === 'delete_task') {
-        const confirmDelete = await customConfirm("Are you sure you want to permanently delete this task? This action cannot be undone.");
+        const confirmDelete = await customConfirm('Delete this task?', "This can't be undone.", 'Delete');
         if (!confirmDelete) return;
     } else if (action === 'reset_phase') {
-        const reason = await customPrompt("Mandatory: Please state the reason for resetting / re-planning this task phase:");
+        const reason = await customPrompt('Why reset this task?', '', 'Reset');
         if (!reason || !reason.trim()) {
-            showToast('Reset reason is required.', 'error');
+            showToast('Give a reason', 'error');
             return;
         }
         note = reason.trim();
-        const unassignConfirm = await customConfirm("Do you also want to UNASSIGN the developer so anyone can claim this task again?");
+        const unassignConfirm = await customConfirm('Unassign the developer too?', 'Anyone can claim it again.', 'Unassign');
         payloadExtra = { new_status: 'open', unassign: unassignConfirm };
     } else if (action === 're_review_task') {
-        const reReviewNote = await customPrompt("Mandatory: Please provide notes / feedback for re-reviewing this task:");
+        const reReviewNote = await customPrompt('Notes for the re-review', '', 'Send');
         if (!reReviewNote || !reReviewNote.trim()) {
-            showToast('Re-review note is required.', 'error');
+            showToast('Add a note', 'error');
             return;
         }
         note = reReviewNote.trim();
     } else if (action === 'retrack_task') {
-        const retrackNote = await customPrompt("Mandatory: Why is this completed task being reopened?");
+        const retrackNote = await customPrompt('Why reopen this task?', '', 'Reopen');
         if (!retrackNote || !retrackNote.trim()) {
-            showToast('Retrack reason is required.', 'error');
+            showToast('Give a reason', 'error');
             return;
         }
         note = retrackNote.trim();
-        const confirmRetrack = await customConfirm("This will fully reset the task to OPEN status, unassign the developer, and clear all timestamps. Continue?");
+        const confirmRetrack = await customConfirm('Reopen from scratch?', 'It goes back to Open with no person or dates.', 'Reopen');
         if (!confirmRetrack) return;
     } else if (action === 'resubmit_task') {
-        const resubmitNote = await customPrompt("Mandatory: Why is this task being pulled back for rework?");
+        const resubmitNote = await customPrompt('Why pull it back?', '', 'Pull back');
         if (!resubmitNote || !resubmitNote.trim()) {
-            showToast('Re-submit reason is required.', 'error');
+            showToast('Give a reason', 'error');
             return;
         }
         note = resubmitNote.trim();
     } else if (action === 'reject_task') {
-        note = await customPrompt("Mandatory: Please provide a reason for rejecting this task:");
+        note = await customPrompt('Why send it back?', '', 'Reject');
         if (!note || !note.trim()) {
-            showToast('Rejection reason is required.', 'error');
+            showToast('Give a reason', 'error');
             return;
         }
     } else if (action === 'submit_task') {
-        note = await customPrompt("Optional: Any notes for the reviewer?");
+        note = await customPrompt('Notes for the reviewer?', '', 'Submit');
     } else if (action === 'approve_task') {
-        note = await customPrompt("Optional: Any final notes?");
+        note = await customPrompt('Any final notes?', '', 'Approve');
     }
 
     const ctxModal = document.getElementById('contextModal');
@@ -803,14 +803,14 @@ window.updateTask = async function(taskId, action) {
         if (window.ModalManager) ModalManager.close(ctxModal);
         else ctxModal.classList.remove('active');
     }
-    showToast('Updating task...');
+    showToast('SAVING…');
     const payload = { action, task_id: taskId, note: note ? note.trim() : null, ...payloadExtra };
     const res = await apiCall('tasks', payload);
     if(res.success) {
         showToast(action === 'delete_task' ? 'Task deleted' : 'Task updated', 'success');
         loadTasks();
     } else {
-        showToast('Error: ' + res.error, 'error');
+        showToast("Couldn't update: " + res.error, 'error');
     }
 };
 
@@ -846,7 +846,7 @@ window.openTaskFile = function(path) {
                 showToast('File found: ' + path, 'info');
             }
         } else {
-            showToast('File not found in tree. Try refreshing Files tab.', 'error');
+            showToast('File not found. Refresh Content and try again.', 'error');
         }
     }
 };
@@ -949,14 +949,14 @@ async function loadDivisions() {
                 if (typeof withButtonLoading === 'function') {
                     await withButtonLoading(btnSaveWa, async () => {
                         const wRes = await apiCall('divisions', { action: 'update_whatsapp', whatsapp: wa });
-                        if(wRes && wRes.success) showToast('WhatsApp updated successfully!', 'success');
-                        else showToast('Failed: ' + (wRes?.error || 'Unknown error'), 'error');
-                    }, 'Saving...');
+                        if(wRes && wRes.success) showToast('WhatsApp saved', 'success');
+                        else showToast("Couldn't save: " + (wRes?.error || 'unknown error'), 'error');
+                    }, 'SAVING…');
                 } else {
-                    showToast('Saving...');
+                    showToast('SAVING…');
                     const wRes = await apiCall('divisions', { action: 'update_whatsapp', whatsapp: wa });
-                    if(wRes && wRes.success) showToast('WhatsApp updated successfully!', 'success');
-                    else showToast('Failed: ' + (wRes?.error || 'Unknown error'), 'error');
+                    if(wRes && wRes.success) showToast('WhatsApp saved', 'success');
+                    else showToast("Couldn't save: " + (wRes?.error || 'unknown error'), 'error');
                 }
             };
         }
@@ -1126,7 +1126,7 @@ window.submitAddMember = async function() {
 
     if (!email) return showToast('Choose a person first', 'error');
 
-    showToast('Assigning member...');
+    showToast('ADDING…');
     const res = await apiCall('divisions', {
         action: 'assign_member',
         target_email: email,
@@ -1135,12 +1135,12 @@ window.submitAddMember = async function() {
     });
 
     if (res && res.success) {
-        showToast(`Added ${email} to ${divId} (${role})`, 'success');
+        showToast(`Added ${email} to ${divId}`, 'success');
         window.closeAddMemberModal();
         if (typeof loadDivisions === 'function') loadDivisions();
         if (typeof loadUsers === 'function') loadUsers();
     } else {
-        showToast('Failed: ' + (res?.error || 'Unknown error'), 'error');
+        showToast("Couldn't add: " + (res?.error || 'unknown error'), 'error');
     }
 };
 
@@ -1152,14 +1152,14 @@ window.closeManageCoupleModal = function() {
 };
 
 window.removeMember = async function(email, divId) {
-    if(!await customConfirm('Remove ' + email + ' from this division?')) return;
-    showToast('Removing...');
+    if(!await customConfirm('Remove ' + email + ' from this team?', '', 'Remove')) return;
+    showToast('REMOVING…');
     const res = await apiCall('divisions', { action: 'remove_member', target_email: email, division_id: divId });
     if(res && res.success) { 
-        showToast('Removed successfully!', 'success'); 
+        showToast('Removed', 'success'); 
         loadDivisions(); 
     } else { 
-        showToast('Failed: ' + (res?.error || 'Unknown error'), 'error'); 
+        showToast("Couldn't remove: " + (res?.error || 'unknown error'), 'error'); 
     }
 };
 
@@ -1182,15 +1182,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const pathEl = document.getElementById('reviewFilePath');
         if(!pathEl) return showToast('Review panel not available', 'error');
         const path = pathEl.value.trim();
-        if(!path) return showToast('Please enter a file path', 'error');
+        if(!path) return showToast('Enter a file path', 'error');
 
-        showToast('Fetching HTML from GitHub...');
+        showToast('LOADING…');
         currentReviewLoaded = false;
         currentReviewSha = null;
         const data = await reviewApiCall('download', { path });
         if(data.success) {
             let html = null;
-            try { html = decodeReviewText(data); } catch (e) { showToast('Failed to load: ' + e.message, 'error'); }
+            try { html = decodeReviewText(data); } catch (e) { showToast("Couldn't load: " + e.message, 'error'); }
             if (html !== null) {
                 currentReviewRepo = data.repo || undefined;
                 currentReviewSha = data.sha || null;
@@ -1198,7 +1198,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 currentReviewLoaded = true;
             }
         } else {
-            showToast('Failed to load: ' + data.error, 'error');
+            showToast("Couldn't load: " + data.error, 'error');
         }
     });
 });
@@ -1219,7 +1219,7 @@ async function reviewApiCall(action, payload) {
             body: JSON.stringify({ action, ...payload })
         });
         const text = await res.text();
-        if (res.status === 413) return { success: false, error: 'File is too large for a single request', code: 'too_large' };
+        if (res.status === 413) return { success: false, error: 'File too large to send', code: 'too_large' };
         let data = null;
         try { data = JSON.parse(text); } catch (_) { data = null; }
         if (!data || typeof data !== 'object') {
@@ -1240,7 +1240,7 @@ function decodeReviewText(res) {
         for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
         return new TextDecoder('utf-8').decode(bytes);
     }
-    throw new Error('Empty content received');
+    throw new Error('The file is empty');
 }
 
 function parseCBTHtml(path, html) {
@@ -1283,13 +1283,13 @@ function parseCBTHtml(path, html) {
             block.style.cssText = 'background:var(--bg-main); padding:16px; border-radius:var(--radius-card); border:var(--border-main);';
             
             block.innerHTML = `
-                <div style="font-weight:bold; margin-bottom:8px;">Soal #${idx + 1}</div>
+                <div style="font-weight:bold; margin-bottom:8px;">Question ${idx + 1}</div>
                 <textarea id="q_edit_${idx}" class="auth-input" style="width:100%; height:120px; font-family:var(--font-mono); font-size:12px; margin-bottom:8px;">${q.outerHTML}</textarea>
-                <button class="btn-unified xs danger btn-report-issue">Report Issue</button>
+                <button class="btn-unified xs danger btn-report-issue">Report</button>
             `;
 
             block.querySelector('.btn-report-issue').addEventListener('click', async () => {
-                const desc = await customPrompt(`Report issue for Question #${idx + 1}:`);
+                const desc = await customPrompt(`What is wrong in question ${idx + 1}?`, '', 'Report');
                 if(!desc) return;
                 const r = await apiCall('admin', {
                     action: 'report_issue',
@@ -1298,8 +1298,8 @@ function parseCBTHtml(path, html) {
                     question_index: idx + 1,
                     description: desc
                 });
-                if(r.success) showToast('Issue reported!', 'success');
-                else showToast('Failed: ' + r.error, 'error');
+                if(r.success) showToast('Issue reported', 'success');
+                else showToast("Couldn't report: " + r.error, 'error');
             });
 
             listEl.appendChild(block);
@@ -1310,7 +1310,7 @@ function parseCBTHtml(path, html) {
     const btnSave = document.getElementById('btnSaveReview');
     if (btnSave) {
         btnSave.onclick = async () => {
-            if (!currentReviewLoaded) return showToast('Load the file successfully before saving', 'error');
+            if (!currentReviewLoaded) return showToast('Load the file first', 'error');
             parsedQuestions.forEach(pq => {
                 const editEl = document.getElementById(`q_edit_${pq.idx}`);
                 if (!editEl) return;
@@ -1325,21 +1325,21 @@ function parseCBTHtml(path, html) {
             const finalHtml = doc.documentElement.outerHTML;
             const base64 = utf8ToBase64(finalHtml);
 
-            showToast('Saving to GitHub...');
+            showToast('SAVING…');
             const savePayload = { path: currentReviewPath, contentBase64: base64, repo: currentReviewRepo, sha: currentReviewSha, overwrite: false };
             let data = await reviewApiCall('upload', savePayload);
             if (!data.success && (data.code === 'conflict' || data.code === 'exists')) {
-                if (await customConfirm('This file changed on GitHub since you loaded it. Overwrite with your version?')) {
+                if (await customConfirm('Changed on GitHub since you loaded it. Overwrite?', '', 'Overwrite')) {
                     data = await reviewApiCall('upload', { ...savePayload, overwrite: true });
                 } else {
-                    return showToast('Save cancelled. Reload the file to get the latest version.', 'error');
+                    return showToast('Not saved. Reload the file first.', 'error');
                 }
             }
             if(data.success) {
                 if (data.sha) currentReviewSha = data.sha;
-                showToast('Saved successfully!', 'success');
+                showToast('Saved', 'success');
             } else {
-                showToast('Save failed: ' + data.error, 'error');
+                showToast("Couldn't save: " + data.error, 'error');
             }
         };
     }

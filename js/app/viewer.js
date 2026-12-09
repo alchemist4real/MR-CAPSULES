@@ -6,6 +6,20 @@ const iframeTitle = document.getElementById('iframeTitle');
 let currentViewerIndex = -1;
 let activeModuleAbortController = null;
 
+// The module frame is a separate document: it cannot see the page's custom
+// properties, so the stand-in pages below get the palette that is on now
+// (Avocado or Chrome, tokens.css) written into their own styles.
+function viewerPalette() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (name, fallback) => (cs.getPropertyValue(name) || '').trim() || fallback;
+  const p = { c1: v('--c1', '#DCF4A2'), c2: v('--c2', '#C7E885'), c3: v('--c3', '#0055A4'), c4: v('--c4', '#003870') };
+  // the finish: brushed page and a light across the panel; all clear in Avocado
+  const finish = v('--page-finish', 'none');
+  p.page = (finish.includes('var(') ? 'none' : finish) + ', ' + p.c1;
+  p.panel = 'linear-gradient(' + v('--sheen-hi', 'transparent') + ', transparent 65%, ' + v('--sheen-lo', 'transparent') + '), ' + p.c2;
+  return p;
+}
+
 function setIframeProgress(percent, statusText) {
   const bar = document.getElementById('loaderProgressBar');
   const txt = document.getElementById('loaderStatusText');
@@ -22,7 +36,7 @@ async function openFile(path, name, index = -1) {
   if (isCurrentUserGuest) {
     let views = parseInt(localStorage.getItem('mr_guest_views') || '0', 10);
     if (views >= 3) {
-      openGuestLimitModal('3 OF 3 PREVIEWS USED', 'Guests can open 3 modules. Make a free account to open all of them.');
+      openGuestLimitModal('NO PREVIEWS LEFT', 'Guests can open 3 modules.');
       return;
     }
   }
@@ -45,7 +59,8 @@ async function openFile(path, name, index = -1) {
   if (modTitle) modTitle.textContent = name.toUpperCase();
   setIframeProgress(15, 'OPENING…');
 
-  // Reset frame with matching Creamy Avocado & French Blue fallback
+  // Reset frame with a stand-in in the current palette
+  const pal = viewerPalette();
   viewerFrame.src = 'about:blank';
   viewerFrame.srcdoc = `<!DOCTYPE html>
 <html>
@@ -53,8 +68,8 @@ async function openFile(path, name, index = -1) {
   <meta charset="utf-8">
   <style>
     body {
-      background: #DCF4A2;
-      color: #0055A4;
+      background: ${pal.page};
+      color: ${pal.c3};
       font-family: monospace, sans-serif;
       display: flex;
       flex-direction: column;
@@ -66,18 +81,18 @@ async function openFile(path, name, index = -1) {
       user-select: none;
     }
     .box {
-      background: #C7E885;
-      border: 1.5px solid #0055A4;
+      background: ${pal.panel};
+      border: 1.5px solid ${pal.c3};
       border-radius: 8px;
       padding: 24px 32px;
       text-align: center;
-      box-shadow: 4px 4px 0px #0055A4;
+      box-shadow: 4px 4px 0px ${pal.c3};
       max-width: 420px;
       width: 85%;
     }
     .badge {
       display: inline-block;
-      border: 1.5px solid #0055A4;
+      border: 1.5px solid ${pal.c3};
       border-radius: 99px;
       padding: 3px 12px;
       font-size: 11px;
@@ -93,16 +108,16 @@ async function openFile(path, name, index = -1) {
     }
     .bar {
       height: 14px;
-      border: 1.5px solid #0055A4;
+      border: 1.5px solid ${pal.c3};
       border-radius: 3px;
       padding: 2px;
-      background: #DCF4A2;
+      background: ${pal.c1};
       overflow: hidden;
       margin-bottom: 10px;
     }
     .fill {
       height: 100%;
-      background: repeating-linear-gradient(90deg, #0055A4, #0055A4 6px, transparent 6px, transparent 10px);
+      background: repeating-linear-gradient(90deg, ${pal.c3}, ${pal.c3} 6px, transparent 6px, transparent 10px);
       animation: fillAnim 1.4s ease-in-out infinite;
     }
     @keyframes fillAnim {
@@ -187,7 +202,7 @@ async function openFile(path, name, index = -1) {
     }
 
     if (!htmlText) {
-      throw new Error(`Gagal memuat modul: ${lastErr ? lastErr.message : 'File tidak ditemukan di CDN maupun GitHub'}`);
+      throw new Error("It may be missing, or you're offline.");
     }
 
     setIframeProgress(85, 'PREPARING…');
@@ -224,14 +239,15 @@ async function openFile(path, name, index = -1) {
     if (err.name === 'AbortError') return;
     console.error("Failed to load module:", err);
     if (iframeLoader) iframeLoader.classList.add('hidden');
+    const pal = viewerPalette();
     viewerFrame.srcdoc = `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
   <style>
     body {
-      background: #DCF4A2;
-      color: #0055A4;
+      background: ${pal.page};
+      color: ${pal.c3};
       font-family: monospace, sans-serif;
       display: flex;
       flex-direction: column;
@@ -244,19 +260,19 @@ async function openFile(path, name, index = -1) {
       user-select: none;
     }
     .card {
-      background: #C7E885;
-      border: 1.5px solid #0055A4;
+      background: ${pal.panel};
+      border: 1.5px solid ${pal.c3};
       border-radius: 8px;
       padding: 28px 32px;
       max-width: 460px;
       width: 90%;
       text-align: center;
-      box-shadow: 4px 4px 0px #0055A4;
+      box-shadow: 4px 4px 0px ${pal.c3};
     }
     .badge {
       display: inline-block;
-      background: #003870;
-      color: #DCF4A2;
+      background: ${pal.c4};
+      color: ${pal.c1};
       border-radius: 99px;
       padding: 3px 12px;
       font-size: 11px;
@@ -267,7 +283,7 @@ async function openFile(path, name, index = -1) {
     h2 {
       margin: 0 0 10px 0;
       font-size: 1.25rem;
-      color: #003870;
+      color: ${pal.c4};
       letter-spacing: 0.5px;
     }
     p {
@@ -277,23 +293,23 @@ async function openFile(path, name, index = -1) {
       opacity: 0.9;
     }
     .btn {
-      background: #0055A4;
-      color: #DCF4A2;
-      border: 1.5px solid #003870;
+      background: ${pal.c3};
+      color: ${pal.c1};
+      border: 1.5px solid ${pal.c4};
       padding: 8px 22px;
       border-radius: 99px;
       font-family: inherit;
       font-size: 12px;
       font-weight: 700;
       cursor: pointer;
-      box-shadow: 2px 2px 0px #003870;
+      box-shadow: 2px 2px 0px ${pal.c4};
     }
-    .btn:hover { background: #003870; }
+    .btn:hover { background: ${pal.c4}; }
   </style>
 </head>
 <body>
   <div class="card">
-    <div class="badge">NOT FOUND</div>
+    <div class="badge">ERROR</div>
     <h2>COULDN'T OPEN THIS MODULE</h2>
     <p>${err.message}</p>
     <button class="btn" onclick="location.reload()">TRY AGAIN</button>

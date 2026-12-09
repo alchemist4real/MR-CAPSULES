@@ -98,20 +98,20 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
   const authHeader = req.headers.authorization;
-  if (!authHeader) return res.status(401).json({ error: 'Missing authorization header' });
+  if (!authHeader) return res.status(401).json({ error: 'Not signed in.' });
 
   const token = authHeader.replace('Bearer ', '');
   const supabaseUrl = 'https://hdhvrlkizorscvehttzd.supabase.co';
   const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (!sbKey) return res.status(500).json({ error: 'Server config error' });
+  if (!sbKey) return res.status(500).json({ error: 'Server not set up.' });
 
   const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
     headers: { 'apikey': sbKey, 'Authorization': `Bearer ${token}`, 'Cache-Control': 'no-cache' },
     cache: 'no-store'
   });
 
-  if (!userRes.ok) return res.status(401).json({ error: 'Invalid token' });
+  if (!userRes.ok) return res.status(401).json({ error: 'Session expired.' });
   const userData = await userRes.json();
   const userId = userData.id;
 
@@ -400,7 +400,7 @@ export default async function handler(req, res) {
       const isSuperAdmin = !!process.env.SUPERADMIN_EMAIL && userData.email === process.env.SUPERADMIN_EMAIL;
       const hasAdminRole = roleData && roleData.length > 0 && roleData[0].role === 'admin';
       if (!isSuperAdmin && !hasAdminRole) {
-        return res.status(403).json({ error: 'Forbidden. Admin only.' });
+        return res.status(403).json({ error: 'Admins only.' });
       }
 
       const { partner1_email, partner2_email, package_name, unlink, swap, couple_id } = body;
@@ -415,7 +415,7 @@ export default async function handler(req, res) {
           if (allCouples.length === 1) {
             deleteUrl += `?id=eq.${allCouples[0].id}`;
           } else {
-            return res.status(400).json({ error: 'Harap tentukan ID pasangan yang ingin dihapus.' });
+            return res.status(400).json({ error: 'Choose which couple to unlink.' });
           }
         }
         const delRes = await fetch(deleteUrl, {
@@ -424,20 +424,20 @@ export default async function handler(req, res) {
         });
         if (!delRes.ok) {
           const errText = await delRes.text();
-          return res.status(500).json({ error: 'Gagal melepas pasangan: ' + errText });
+          return res.status(500).json({ error: 'Delete failed: ' + errText });
         }
-        return res.status(200).json({ success: true, message: 'Paket couple berhasil dilepas (unlinked).' });
+        return res.status(200).json({ success: true, message: 'Couple unlinked.' });
       }
 
       // SWAP ROLES ACTION
       if (swap) {
-        if (!couple_id) return res.status(400).json({ error: 'Parameter couple_id dibutuhkan untuk swap peran.' });
+        if (!couple_id) return res.status(400).json({ error: 'Couple ID missing.' });
         const targetRes = await fetch(`${supabaseUrl}/rest/v1/couple_config?id=eq.${couple_id}&select=*`, {
           headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}` }
         });
-        if (!targetRes.ok) return res.status(404).json({ error: 'Data pasangan tidak ditemukan.' });
+        if (!targetRes.ok) return res.status(404).json({ error: 'Couple not found.' });
         const targetData = await targetRes.json();
-        if (!Array.isArray(targetData) || targetData.length === 0) return res.status(404).json({ error: 'Pasangan tidak ditemukan.' });
+        if (!Array.isArray(targetData) || targetData.length === 0) return res.status(404).json({ error: 'Couple not found.' });
         const cur = targetData[0];
 
         const patchRes = await fetch(`${supabaseUrl}/rest/v1/couple_config?id=eq.${couple_id}`, {
@@ -451,16 +451,16 @@ export default async function handler(req, res) {
             updated_at: new Date().toISOString()
           })
         });
-        if (!patchRes.ok) return res.status(500).json({ error: 'Gagal menukar peran partner.' });
-        return res.status(200).json({ success: true, message: 'Peran Partner 1 & 2 berhasil ditukar.' });
+        if (!patchRes.ok) return res.status(500).json({ error: 'Save failed.' });
+        return res.status(200).json({ success: true, message: 'Partners swapped.' });
       }
 
       // CREATE OR UPDATE ACTION
       if (!partner1_email || !partner2_email) {
-        return res.status(400).json({ error: 'Email kedua partner wajib diisi.' });
+        return res.status(400).json({ error: "Enter both partners' emails." });
       }
       if (partner1_email.toLowerCase().trim() === partner2_email.toLowerCase().trim()) {
-        return res.status(400).json({ error: 'Partner 1 dan Partner 2 tidak boleh orang yang sama!' });
+        return res.status(400).json({ error: 'Pick two different people.' });
       }
 
       const allUsers = await getFastUsers(supabaseUrl, sbKey);
@@ -468,7 +468,7 @@ export default async function handler(req, res) {
       const p2 = allUsers.find(u => (u.email || '').toLowerCase().trim() === partner2_email.toLowerCase().trim());
 
       if (!p1 || !p2) {
-        return res.status(404).json({ error: 'Salah satu atau kedua akun partner tidak ditemukan dalam sistem.' });
+        return res.status(404).json({ error: 'Partner account not found.' });
       }
 
       const name1 = p1?.user_metadata?.username || p1?.username || partner1_email.split('@')[0];
@@ -491,7 +491,7 @@ export default async function handler(req, res) {
         });
         if (!patchRes.ok) {
           const errText = await patchRes.text();
-          return res.status(500).json({ error: 'Gagal memperbarui konfigurasi pasangan: ' + errText });
+          return res.status(500).json({ error: 'Save failed: ' + errText });
         }
       } else {
         // INSERT BRAND NEW COUPLE PACKAGE (Never overwrites existing couples!)
@@ -516,13 +516,13 @@ export default async function handler(req, res) {
         });
         if (!insertRes.ok) {
           const errText = await insertRes.text();
-          return res.status(500).json({ error: 'Gagal menambahkan pasangan baru: ' + errText });
+          return res.status(500).json({ error: 'Save failed: ' + errText });
         }
       }
 
       return res.status(200).json({
         success: true,
-        message: couple_id ? 'Paket pasangan berhasil diperbarui!' : 'Paket pasangan baru berhasil ditambahkan!',
+        message: couple_id ? 'Couple updated.' : 'Couple added.',
         package_name: pkgName
       });
     }

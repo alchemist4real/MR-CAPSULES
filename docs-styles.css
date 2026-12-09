@@ -12,6 +12,13 @@ body.dx {
   --dx-r: 22px;
   --dx-line: 2px;
   --dx-top: 68px;
+  /* finishes, set below for Chrome: a plate lit from above and shaded below,
+     its brushed grain, a gloss for the dark controls and a lit header bar */
+  --dx-plate: none, none;
+  --dx-grain: none;
+  --dx-gloss: none;
+  --dx-bar: none;
+  background: transparent;
   font-family: var(--font-secondary);
   font-size: 15px; line-height: 1.65;
   -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
@@ -22,6 +29,24 @@ body.dx {
 /* tokens.css locks html/body to the screen for the app; a docs page scrolls as a page */
 html:has(body.dx) { height: auto; overflow-y: visible; overflow-x: clip; }
 body.dx { height: auto; -webkit-user-select: text; user-select: text; }
+/* Chrome's finishes, from the finish tokens in tokens.css. They are switched
+   on only in Chrome and while switching: Avocado's tokens are clear, but a
+   clear layer still shifts the anti-aliasing of rounded edges, so Avocado
+   gets no layers at all and stays exactly as it was. */
+html[data-theme="chrome"] body.dx,
+html.theme-morph body.dx {
+  --dx-plate: linear-gradient(var(--sheen-hi), transparent 150px), linear-gradient(0deg, var(--sheen-lo), transparent 90px);
+  --dx-grain: repeating-linear-gradient(90deg, color-mix(in srgb, var(--brush) 50%, transparent) 0 1px, transparent 1px 3px);
+  --dx-gloss: linear-gradient(color-mix(in srgb, var(--sheen-hi) 40%, transparent), transparent 55%);
+  --dx-bar: linear-gradient(var(--sheen-hi), transparent);
+}
+/* the page's finish stays put behind the scrolling page, so a long page is
+   one sheet of metal instead of one stretched sweep */
+html[data-theme="chrome"] body.dx::before,
+html.theme-morph body.dx::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--page-finish);
+}
 h1, h2, h3, h4, b, strong, th, .dx-btn, .dx-nav-link, .dx-kicker, .dx-nav-label { font-family: var(--font-primary); font-weight: 700; }
 a { color: var(--c4); text-underline-offset: 3px; }
 p, li, td, dd { overflow-wrap: anywhere; }
@@ -35,7 +60,7 @@ img { max-width: 100%; }
   display: flex; align-items: center; gap: 12px;
   height: calc(var(--dx-top) + env(safe-area-inset-top, 0px));
   padding: env(safe-area-inset-top, 0px) max(20px, env(safe-area-inset-right, 0px)) 0 max(20px, env(safe-area-inset-left, 0px));
-  background: var(--c1); border-bottom: var(--dx-line) solid var(--c3);
+  background: var(--dx-grain), var(--dx-bar), var(--c1); border-bottom: var(--dx-line) solid var(--c3);
 }
 .dx-back {
   width: var(--dx-h); height: var(--dx-h); flex: none; border-radius: 50%;
@@ -61,7 +86,7 @@ img { max-width: 100%; }
 .dx-btn span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .dx-btn svg { flex: none; }
 .dx-btn:hover { background: var(--c3); color: var(--c1); }
-.dx-btn-primary { background: var(--c3); color: var(--c1); }
+.dx-btn-primary { background: var(--dx-gloss), var(--c3); color: var(--c1); }
 .dx-btn-primary:hover { background: var(--c4); border-color: var(--c4); }
 
 /* ── shell: section list + page ───────────────────────────────────── */
@@ -84,7 +109,7 @@ img { max-width: 100%; }
 .dx-nav-link span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .dx-nav-link svg { flex: none; }
 .dx-nav-link:hover { border-color: var(--c3); background: var(--c1); }
-.dx-nav-link.active { background: var(--c3); color: var(--c1); border-color: var(--c3); }
+.dx-nav-link.active { background: var(--dx-gloss), var(--c3); color: var(--c1); border-color: var(--c3); }
 
 .docs-content-area { min-width: 0; }
 .docs-container { display: none; min-width: 0; }
@@ -98,7 +123,7 @@ img { max-width: 100%; }
 .dx-page-head p, .dx-hero p { margin: 0; font-size: 16px; max-width: 62ch; }
 .dx-hero {
   display: flex; gap: 22px; align-items: flex-start;
-  background: var(--c2); border: var(--dx-line) solid var(--c3); border-radius: 28px;
+  background: var(--dx-grain), var(--dx-plate), var(--c2); border: var(--dx-line) solid var(--c3); border-radius: 28px;
   padding: 26px 28px; box-shadow: 0 5px 0 color-mix(in srgb, var(--c3) 20%, transparent);
 }
 .dx-hero img { width: 72px; flex: none; }
@@ -106,7 +131,7 @@ img { max-width: 100%; }
 
 /* ── sections ─────────────────────────────────────────────────────── */
 .docs-section {
-  background: var(--c2); border: var(--dx-line) solid var(--c3); border-radius: var(--dx-r);
+  background: var(--dx-grain), var(--dx-plate), var(--c2); border: var(--dx-line) solid var(--c3); border-radius: var(--dx-r);
   padding: 22px 26px; min-width: 0;
   box-shadow: 0 4px 0 color-mix(in srgb, var(--c3) 18%, transparent);
 }
@@ -142,7 +167,7 @@ pre code { border: none; padding: 0; background: none; }
 }
 .alert-box > strong:first-child, .docs-note-block > strong:first-child {
   display: inline-flex; align-items: center; height: 22px; padding: 0 10px; margin: 0 8px 6px 0;
-  border-radius: 11px; background: var(--c3); color: var(--c1); font-size: 11px; letter-spacing: 0.1em;
+  border-radius: 11px; background: var(--dx-gloss), var(--c3); color: var(--c1); font-size: 11px; letter-spacing: 0.1em;
 }
 .alert-box ul, .alert-box ol { margin: 6px 0 0; }
 .docs-alert-accent { border-left-color: var(--c4); }
@@ -192,7 +217,7 @@ pre code { border: none; padding: 0; background: none; }
 }
 .dx-steps li::before {
   content: counter(s); position: absolute; left: 14px; top: 12px; width: 28px; height: 28px; border-radius: 50%;
-  display: grid; place-items: center; background: var(--c3); color: var(--c1); font-family: var(--font-primary); font-size: 14px;
+  display: grid; place-items: center; background: var(--dx-gloss), var(--c3); color: var(--c1); font-family: var(--font-primary); font-size: 14px;
 }
 .dx-terms { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
 .dx-term { background: var(--c1); border: var(--dx-line) solid var(--c3); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -204,7 +229,7 @@ pre code { border: none; padding: 0; background: none; }
   background: var(--c1); border: var(--dx-line) solid var(--c3); font-family: var(--font-primary); font-size: 12.5px; letter-spacing: 0.06em;
 }
 .dx-path span + span::before { content: "→"; margin-right: 8px; opacity: 0.6; }
-.dx-path span:last-child { background: var(--c3); color: var(--c1); }
+.dx-path span:last-child { background: var(--dx-gloss), var(--c3); color: var(--c1); }
 
 .dx-pager { display: flex; justify-content: space-between; gap: 10px; margin-top: 6px; }
 .dx-pager .dx-btn { max-width: 48%; }
@@ -222,6 +247,8 @@ pre code { border: none; padding: 0; background: none; }
     flex-direction: row; gap: 6px; overflow-x: auto; scrollbar-width: none;
     padding: 10px max(14px, env(safe-area-inset-left, 0px)); background: var(--c2); border-bottom: var(--dx-line) solid var(--c3);
   }
+  /* a scrolling row: a layered background, even an empty one, changes how it is drawn, so only in Chrome */
+  html[data-theme="chrome"] .dx-nav, html.theme-morph .dx-nav { background: var(--dx-grain), var(--dx-plate), var(--c2); }
   .dx-nav::-webkit-scrollbar { display: none; }
   .dx-nav-group { flex-direction: row; gap: 6px; flex: none; }
   .dx-nav-label { display: none; }

@@ -230,7 +230,7 @@ function loadCatalog(newCatalog, restoreIndex = -1) {
     if (adGif) {
       const adItem = {
         id: 'ad-' + (ad.id || Date.now()),
-        title: ad.title || 'Sponsored Advertisement',
+        title: ad.title || 'Sponsored',
         type: 'ad',
         cover: adGif,
         isAd: true,

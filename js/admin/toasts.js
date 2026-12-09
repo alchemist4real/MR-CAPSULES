@@ -84,8 +84,8 @@
 
         const closeBtn = document.createElement('button');
         closeBtn.className = 'toast-close';
-        closeBtn.setAttribute('aria-label', 'Close toast');
-        closeBtn.innerHTML = '&times;';
+        closeBtn.setAttribute('aria-label', 'Close');
+        closeBtn.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
 
         const progressBar = document.createElement('div');
         progressBar.className = 'toast-progress';
@@ -144,7 +144,7 @@
       ToastManager.show(msg, type);
     };
 
-    function setButtonLoading(btn, isLoading, loadingText = 'Processing...') {
+    function setButtonLoading(btn, isLoading, loadingText = 'WORKING…') {
       const el = typeof btn === 'string' ? document.querySelector(btn) : btn;
       if (!el) return;
       if (isLoading) {
@@ -166,7 +166,7 @@
       }
     }
 
-    async function withButtonLoading(btn, asyncFn, loadingText = 'Processing...') {
+    async function withButtonLoading(btn, asyncFn, loadingText = 'WORKING…') {
       setButtonLoading(btn, true, loadingText);
       try {
         return await asyncFn();

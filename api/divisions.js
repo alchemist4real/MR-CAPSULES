@@ -2,19 +2,19 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
   const authHeader = req.headers.authorization;
-  if (!authHeader) return res.status(401).json({ error: 'Missing authorization header' });
+  if (!authHeader) return res.status(401).json({ error: 'Not signed in.' });
 
   const token = authHeader.replace('Bearer ', '');
   const supabaseUrl = 'https://hdhvrlkizorscvehttzd.supabase.co';
   const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (!sbKey) return res.status(500).json({ error: 'Server config error' });
+  if (!sbKey) return res.status(500).json({ error: 'Server not set up.' });
 
   const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
     headers: { 'apikey': sbKey, 'Authorization': `Bearer ${token}` }
   });
 
-  if (!userRes.ok) return res.status(401).json({ error: 'Invalid token' });
+  if (!userRes.ok) return res.status(401).json({ error: 'Session expired.' });
   const userData = await userRes.json();
   const userId = userData.id;
 
@@ -31,17 +31,17 @@ export default async function handler(req, res) {
 
     if (action === 'join_division') {
       if (!division_id || !['management', 'development', 'review'].includes(division_id)) {
-         return res.status(400).json({ error: 'Invalid division_id' });
+         return res.status(400).json({ error: 'Unknown team.' });
       }
       // Guests never join a division. Management and Review carry elevated powers
       // (task management, approvals, points) and must be assigned by an admin.
       const selfEmail = String(userData.email || '').toLowerCase();
       const isGuest = /^guest_/.test(selfEmail) || selfEmail.endsWith('@mrcapsules.com') || userData.user_metadata?.is_guest === true;
       if (isGuest) {
-        return res.status(403).json({ error: 'Guest accounts cannot join a division.' });
+        return res.status(403).json({ error: "Guests can't join a team." });
       }
       if (division_id !== 'development') {
-        return res.status(403).json({ error: 'Divisi Management dan Review ditugaskan oleh admin. Silakan pilih Development atau hubungi admin.' });
+        return res.status(403).json({ error: 'Admins assign Management and Review.' });
       }
       // Clear existing divisions to prevent multiple rows per user
       await fetch(`${supabaseUrl}/rest/v1/division_members?user_id=eq.${userId}`, {
@@ -55,7 +55,7 @@ export default async function handler(req, res) {
         headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ user_id: userId, division_id, whatsapp: whatsapp || null })
       });
-      if (!postRes.ok) return res.status(400).json({ error: 'Failed to join division' });
+      if (!postRes.ok) return res.status(400).json({ error: "Couldn't save the team." });
       return res.status(200).json({ success: true });
     }
 
@@ -127,15 +127,15 @@ export default async function handler(req, res) {
     const hasAdminRole = roleData && roleData.length > 0 && roleData[0].role === 'admin';
     const isAdmin = isSuperAdmin || hasAdminRole;
 
-    if (!isAdmin) return res.status(403).json({ error: 'Forbidden. Admin only.' });
+    if (!isAdmin) return res.status(403).json({ error: 'Admins only.' });
 
     if (action === 'assign_member' || action === 'remove_member') {
       const { target_email } = req.body;
-      if (!target_email) return res.status(400).json({ error: 'Missing target_email' });
+      if (!target_email) return res.status(400).json({ error: 'Email missing.' });
 
       const ALLOWED_DIVISIONS = ['management', 'development', 'review'];
       if (action === 'assign_member' && (!division_id || !ALLOWED_DIVISIONS.includes(division_id))) {
-        return res.status(400).json({ error: 'Invalid or missing division_id' });
+        return res.status(400).json({ error: 'Unknown team.' });
       }
       
       let allUsers = [];
@@ -156,7 +156,7 @@ export default async function handler(req, res) {
       }
 
       const targetUser = allUsers.find(u => u.email === target_email);
-      if (!targetUser) return res.status(404).json({ error: 'User not found' });
+      if (!targetUser) return res.status(404).json({ error: 'User not found.' });
       
       if (action === 'assign_member') {
         const { role } = req.body;

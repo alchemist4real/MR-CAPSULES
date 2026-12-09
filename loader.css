@@ -26,9 +26,12 @@
   flex: none;
   display: grid;
   place-items: center;
-  pointer-events: none;
+  /* the box itself takes the tap (a tap on the logo switches theme, js/theme.js);
+     nothing inside it does, so 3D hit-testing never comes into it */
+  pointer-events: auto;
   -webkit-user-select: none; user-select: none;
 }
+.mxl * { pointer-events: none; }
 .mxl-scene {
   position: relative;
   width: var(--mxl-bw);
@@ -128,7 +131,7 @@
   gap: 28px;
   min-height: 100vh; min-height: 100svh;
   padding: 24px 16px calc(24px + env(safe-area-inset-bottom, 0px));
-  background: var(--c1);
+  background: var(--page-finish, none), var(--c1);   /* the page's finish (tokens.css): clear in Avocado */
   color: var(--c3);
   opacity: 0; visibility: hidden; pointer-events: none;
   transition: opacity 0.35s ease, visibility 0.35s;
@@ -149,8 +152,7 @@
 
 /* ── module loader inside the viewer (#iframeLoader) ── */
 .iframe-loader.mxl-host {
-  background: var(--c1);
-  background-image: none;
+  background: var(--page-finish, none), var(--c1);   /* no dot grid; the page's finish, clear in Avocado */
   gap: 24px;
   padding: 16px;
   overflow: hidden;              /* the host, not a 3D element: safe in Safari */

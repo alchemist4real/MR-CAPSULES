@@ -38,17 +38,113 @@
    COLOR PALETTE — exactly 4 colors per mode. Nothing else in this
    stylesheet uses a raw color value: every other color below is a
    transparency-derived mix of these four tokens. To retheme, edit
-   only these twelve lines.
+   only these lines.
      --c1  base / page background
      --c2  panel / raised surface
      --c3  ink — text, borders, icons
      --c4  accent — highlights, danger, active state
+   Two modes: Avocado (the default) and Chrome, a hidden one that tapping
+   any logo switches to and back (js/theme.js). A mode may also set the
+   finish tokens below; Avocado leaves them clear, so it is flat.
    ═══════════════════════════════════════════════════════════════════ */
+/* Registered, so a switch can glide from one mode to the other instead of
+   jumping; every colour mixed from them glides along. */
+@property --c1 { syntax: '<color>'; inherits: true; initial-value: #DCF4A2; }
+@property --c2 { syntax: '<color>'; inherits: true; initial-value: #C7E885; }
+@property --c3 { syntax: '<color>'; inherits: true; initial-value: #0055A4; }
+@property --c4 { syntax: '<color>'; inherits: true; initial-value: #003870; }
+/* finish: a light from above, a shade across the middle, brushed grain,
+   and how far the logo is drained of colour (0 to 1) */
+@property --sheen-hi { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --sheen-lo { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --brush    { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --chrome   { syntax: '<number>'; inherits: true; initial-value: 0; }
+
 :root {
   --c1: #DCF4A2; /* Creamy Avocado */
   --c2: #C7E885; /* Deep Avocado panel / box fill */
   --c3: #0055A4; /* French Blue ink — typography, lines, icons */
   --c4: #003870; /* Deep French Blue — active accent, badges, danger */
+  --sheen-hi: transparent;
+  --sheen-lo: transparent;
+  --brush: transparent;
+  --chrome: 0;
+}
+/* Chrome: brushed silver, graphite ink */
+html[data-theme="chrome"] {
+  --c1: #ECEEF1; /* pale silver */
+  --c2: #C6CBD2; /* silver panel */
+  --c3: #3A414B; /* graphite ink */
+  --c4: #1B1F25; /* gunmetal accent */
+  --sheen-hi: rgb(255 255 255 / 0.6);
+  --sheen-lo: rgb(58 65 75 / 0.14);
+  --brush: rgb(255 255 255 / 0.22);
+  --chrome: 1;
+}
+/* The switch, slowly, like a chameleon's skin: the ground turns first, then
+   the panels, then the ink and the accents, each a little behind the last. */
+html.theme-morph {
+  transition:
+    --c1 2.6s cubic-bezier(.45, 0, .25, 1),
+    --sheen-hi 2.6s cubic-bezier(.45, 0, .25, 1) .2s,
+    --sheen-lo 2.6s cubic-bezier(.45, 0, .25, 1) .2s,
+    --brush 2.6s cubic-bezier(.45, 0, .25, 1) .4s,
+    --c2 2.8s cubic-bezier(.45, 0, .25, 1) .25s,
+    --chrome 2.8s cubic-bezier(.45, 0, .25, 1) .35s,
+    --c3 3s cubic-bezier(.45, 0, .25, 1) .5s,
+    --c4 3s cubic-bezier(.45, 0, .25, 1) .65s;
+}
+/* the page's finish, laid over --c1: brushed grain over a light, shade,
+   light sweep, like a sheet of brushed metal. All clear in Avocado. */
+:root {
+  --page-finish:
+    repeating-linear-gradient(90deg, var(--brush) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, var(--sheen-hi) 0%, transparent 32%, var(--sheen-lo) 52%, transparent 74%, var(--sheen-hi) 100%);
+}
+/* Where the browser has view transitions, the switch is drawn that way
+   instead: the page is captured once and the new skin spreads out from the
+   tapped logo, its front breaking up into cells like a chameleon's scales.
+   Only the reveal moves, so it costs almost nothing; the colour glide above
+   is the fallback. Everything on the page holds still while it spreads, so
+   the captured page and the live one line up at the front. */
+@property --mx-r { syntax: '<length>'; inherits: false; initial-value: 0px; }
+/* --mx-end: the farthest corner from the tap plus the fringe, set by js/theme.js */
+@keyframes mxSkin { from { --mx-r: 0px; } to { --mx-r: var(--mx-end, 175vmax); } }
+html.theme-vt *, html.theme-vt *::before, html.theme-vt *::after { animation-play-state: paused !important; }
+html.theme-vt::view-transition-old(root) { animation: none; }
+html.theme-vt::view-transition-new(root) {
+  animation: mxSkin 3.6s cubic-bezier(.4, 0, .3, 1) both;
+  /* a solid core, a fringe of cells ahead of it that thin out toward the front */
+  -webkit-mask:
+    radial-gradient(circle at var(--mx-x, 50%) var(--mx-y, 50%), #000 calc(var(--mx-r) - 26vmax), transparent calc(var(--mx-r) - 14vmax)),
+    radial-gradient(circle at var(--mx-x, 50%) var(--mx-y, 50%), #000 calc(var(--mx-r) - 20vmax), transparent var(--mx-r)),
+    radial-gradient(circle, #000 0 38%, transparent 64%) 0 0 / 14px 14px;
+  -webkit-mask-composite: source-over, source-in;
+  mask:
+    radial-gradient(circle at var(--mx-x, 50%) var(--mx-y, 50%), #000 calc(var(--mx-r) - 26vmax), transparent calc(var(--mx-r) - 14vmax)),
+    radial-gradient(circle at var(--mx-x, 50%) var(--mx-y, 50%), #000 calc(var(--mx-r) - 20vmax), transparent var(--mx-r)),
+    radial-gradient(circle, #000 0 38%, transparent 64%) 0 0 / 14px 14px;
+  mask-composite: add, intersect;
+}
+/* the logo is an image with its own colours: drained toward graphite */
+html[data-theme="chrome"] img[src^="/logo.svg"],
+html.theme-morph img[src^="/logo.svg"] { filter: grayscale(var(--chrome)); }
+/* a shimmer of skin cells that rolls out from the tapped logo while the
+   colours change; colours of its own, kept faint by soft-light */
+.mx-chameleon {
+  position: fixed; z-index: 2147483000; pointer-events: none;
+  width: 300vmax; height: 300vmax; border-radius: 50%;
+  transform: translate(-50%, -50%) scale(.02); opacity: 0;
+  background: conic-gradient(from 30deg, #FFB3E1, #B8FFCF, #A9DCFF, #FFF2A8, #D9B8FF, #FFB3E1);
+  -webkit-mask:
+    radial-gradient(closest-side, transparent 56%, #000 68%, #000 80%, transparent 93%),
+    radial-gradient(circle, #000 0 42%, transparent 50%) 0 0 / .9vmax .9vmax;
+  -webkit-mask-composite: source-in;
+  mask:
+    radial-gradient(closest-side, transparent 56%, #000 68%, #000 80%, transparent 93%),
+    radial-gradient(circle, #000 0 42%, transparent 50%) 0 0 / .9vmax .9vmax;
+  mask-composite: intersect;
+  mix-blend-mode: soft-light;
 }
 
 /* ── Derived tokens — transparency variants of the 4 palette colors and
@@ -108,7 +204,7 @@
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 html,body{
   width:100%;height:100%;overflow:hidden;
-  background:var(--c1);
+  background:var(--page-finish), var(--c1);
   color:var(--c3);
   font-family:var(--font-mono);
   -webkit-user-select:none;
@@ -136,7 +232,7 @@ input,textarea,select,[contenteditable]{
 
 .bg{
   position:fixed;inset:0;z-index:0;
-  background:var(--c1);
+  background:var(--page-finish), var(--c1);
 }
 
 

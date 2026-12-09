@@ -17,6 +17,32 @@ function canonicalizeUrl(rawUrl) {
   }
 }
 
+// A bare message page (errors) in the site's theme: js/theme.js puts the reader's
+// mode (Avocado or Chrome) on before the first paint and tokens.css supplies its
+// colours. tokens.css also resets the page for the app; the reverts below keep
+// these pages laid out as plain documents, as they were before it was loaded.
+function messagePage(title, inner) {
+  return `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>${title}</title>
+        <script src="/js/theme.js?v=1"></script>
+        <link rel="stylesheet" href="/tokens.css?v=2.4">
+        <style>
+          html { background: var(--page-finish, none), var(--c1, #DCF4A2); }
+          html, body { width: revert; overflow: revert; box-sizing: revert; -webkit-user-select: revert; user-select: revert; }
+          body { height: revert; }
+          body, h2, p { margin: revert; }
+        </style>
+      </head>
+      <body style="font-family:'Courier New',monospace; padding:40px; text-align:center; background:transparent; color:var(--c3, #0055A4);">
+        ${inner}
+      </body>
+      </html>
+    `;
+}
+
 export default async function handler(req, res) {
   const host = req.headers['x-forwarded-host'] || req.headers.host || 'mr-capsules.vercel.app';
   const SUPABASE_URL = 'https://hdhvrlkizorscvehttzd.supabase.co';
@@ -100,16 +126,10 @@ export default async function handler(req, res) {
   const canonicalResource = canonicalizeUrl(resourceParam);
 
   if (!redirectUri) {
-    return res.status(400).send(`
-      <!DOCTYPE html>
-      <html>
-      <head><title>Authorization Error | Mr. Capsules</title></head>
-      <body style="font-family:'OffBit-Dot','Courier New',monospace; padding:40px; text-align:center; background:#DCF4A2; color:#0055A4;">
-        <h2>Missing redirect_uri parameter</h2>
-        <p>This endpoint is used for OAuth 2.0 authorization by Claude.ai.</p>
-      </body>
-      </html>
-    `);
+    return res.status(400).send(messagePage('Sign-in error | Mr. Capsules', `
+        <h2>Missing redirect_uri</h2>
+        <p>This address handles OAuth 2.0 sign-in for AI apps like Claude.</p>
+    `));
   }
 
   function isAllowedRedirectUri(uri) {
@@ -165,16 +185,10 @@ export default async function handler(req, res) {
   }
 
   if (!isAllowedRedirectUri(redirectUri)) {
-    return res.status(400).send(`
-      <!DOCTYPE html>
-      <html>
-      <head><title>Authorization Error | Mr. Capsules</title></head>
-      <body style="font-family:'OffBit-Dot','Courier New',monospace; padding:40px; text-align:center; background:#DCF4A2; color:#0055A4;">
-        <h2>Invalid redirect_uri parameter</h2>
-        <p>The redirect URI <code>${escHtml(redirectUri)}</code> is not allowed.</p>
-      </body>
-      </html>
-    `);
+    return res.status(400).send(messagePage('Sign-in error | Mr. Capsules', `
+        <h2>Redirect not allowed</h2>
+        <p>The redirect URI <code>${escHtml(redirectUri)}</code> isn't allowed.</p>
+    `));
   }
 
   let errorMessage = '';
@@ -276,10 +290,10 @@ export default async function handler(req, res) {
           authenticatedUser = authData.user;
         } else {
           const authErr = await authRes.json();
-          errorMessage = authErr.error_description || authErr.msg || 'Invalid email or password.';
+          errorMessage = authErr.error_description || authErr.msg || 'Wrong email or password.';
         }
       } catch(err) {
-        errorMessage = 'Authentication error: ' + err.message;
+        errorMessage = "Couldn't sign in: " + err.message;
       }
     }
 
@@ -288,7 +302,7 @@ export default async function handler(req, res) {
       const uEmail = (authenticatedUser.email || email).toLowerCase().trim();
       const isGuest = uEmail.startsWith('guest_') || /^guest_\d+_\d+@/i.test(uEmail) || authenticatedUser.user_metadata?.is_guest === true;
       if (isGuest) {
-        errorMessage = 'Guest accounts cannot authorize external AI connectors. Please sign in with a registered account.';
+        errorMessage = "Guest accounts can't connect AI apps. Sign in with your own account.";
         authenticatedUser = null;
       }
     }
@@ -313,7 +327,7 @@ export default async function handler(req, res) {
       }
       if (!userId) {
         // Never bind a code to a fallback identity
-        return res.status(500).send('Could not resolve user account. Please try again.');
+        return res.status(500).send("Couldn't find your account. Try again.");
       }
 
       // Save code in Supabase oauth_codes with canonical resource
@@ -340,16 +354,10 @@ export default async function handler(req, res) {
       if (!saveRes.ok) {
         const errText = await saveRes.text();
         console.error(`[OAuth Code Save Error] status=${saveRes.status} body=${errText}`);
-        return res.status(500).send(`
-          <!DOCTYPE html>
-          <html>
-          <head><title>OAuth Server Error</title></head>
-          <body style="font-family:'OffBit-Dot','Courier New',monospace; padding:40px; text-align:center; background:#DCF4A2; color:#0055A4;">
-            <h2>Failed to issue authorization code</h2>
-            <p style="color:#003870;">${escHtml(errText)}</p>
-          </body>
-          </html>
-        `);
+        return res.status(500).send(messagePage('Server error | Mr. Capsules', `
+            <h2>Couldn't issue the code.</h2>
+            <p style="color:var(--c4, #003870);">${escHtml(errText)}</p>
+        `));
       }
 
       // Structured Server-Side Logging for correlation
@@ -364,11 +372,11 @@ export default async function handler(req, res) {
       return res.end();
     } else if (!errorMessage) {
       if (sessionToken && !password) {
-        errorMessage = 'Your browser session has expired. Please enter your password below.';
+        errorMessage = 'Your session expired. Enter your password.';
       } else if (!password) {
-        errorMessage = 'Please enter your password to continue.';
+        errorMessage = 'Enter your password.';
       } else {
-        errorMessage = 'Please enter your valid login credentials.';
+        errorMessage = 'Check your email and password.';
       }
     }
   }
@@ -401,9 +409,11 @@ export default async function handler(req, res) {
       <link rel="icon" type="image/svg+xml" href="/logo.svg">
       <link rel="apple-touch-icon" href="/apple-touch-icon.png">
       <link rel="shortcut icon" href="/favicon.png">
-      <link rel="stylesheet" href="/tokens.css">
+      <script src="/js/theme.js?v=1"></script>
+      <link rel="stylesheet" href="/tokens.css?v=2.4">
       <style>
-        /* ── Mr. Capsules 4-color palette (mirrors /tokens.css):
+        /* ── Mr. Capsules palette and mode from /tokens.css: Avocado, or Chrome once
+             the reader has tapped a logo (js/theme.js). The fallbacks are Avocado:
              --c1 #DCF4A2 base · --c2 #C7E885 panel · --c3 #0055A4 ink · --c4 #003870 accent ── */
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
@@ -416,7 +426,11 @@ export default async function handler(req, res) {
           justify-content: center;
           padding: 20px;
         }
+        /* tokens.css locks the page to the screen: a short screen scrolls to the card instead of cutting it off */
+        @media (max-height: 700px) { body { overflow-y: auto; } }
         .auth-card {
+          /* auto margins centre it like align-items does, but stay reachable when taller than the screen */
+          margin: auto 0;
           background: var(--c1, #DCF4A2);
           border: 1.5px solid var(--c3, #0055A4);
           border-radius: 8px;
@@ -471,7 +485,9 @@ export default async function handler(req, res) {
           text-align: left;
         }
         .session-badge {
-          display: inline-block;
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
           background: var(--c4, #003870);
           color: var(--c1, #DCF4A2);
           font-family: 'OffBit-DotBold', monospace;
@@ -582,7 +598,7 @@ export default async function handler(req, res) {
           display: inline-block;
           width: 14px;
           height: 14px;
-          border: 2px solid rgba(220, 244, 162, 0.4);
+          border: 2px solid color-mix(in srgb, var(--c1, #DCF4A2) 40%, transparent);
           border-top-color: var(--c1, #DCF4A2);
           border-radius: 50%;
           animation: spin 0.8s linear infinite;
@@ -593,6 +609,11 @@ export default async function handler(req, res) {
         .footer-note { font-size: 12px; color: var(--text-muted, #0055A4); margin-top: 20px; letter-spacing: 0.05em; }
         .footer-note a { color: var(--c4, #003870); text-decoration: underline; font-weight: 500; }
         .footer-note a:hover { opacity: 0.8; }
+        /* Chrome's brushed finish (tokens.css): the page a sheet of brushed metal, the card a
+           plate lit from above, the button a gloss of gunmetal. Avocado has none, so it stays flat. */
+        html[data-theme="chrome"] body, html.theme-morph body { background-image: var(--page-finish); }
+        html[data-theme="chrome"] .auth-card, html.theme-morph .auth-card { background-image: linear-gradient(var(--sheen-hi), transparent 65%, var(--sheen-lo)); }
+        html[data-theme="chrome"] .btn-submit, html.theme-morph .btn-submit { background-image: linear-gradient(color-mix(in srgb, var(--sheen-hi) 40%, transparent), transparent 55%); }
       </style>
     </head>
     <body>
@@ -603,19 +624,19 @@ export default async function handler(req, res) {
           <span class="client-badge">${escHtml(clientDisplayName)}</span>
         </div>
         <h1>Connect to Mr. Capsules</h1>
-        <p class="subtitle">Authorize <strong>${escHtml(clientDisplayName)}</strong> to access medical curriculum, content repository, Kanban tasks, and DoctorTablet clinical vault.</p>
+        <p class="subtitle">Give <strong>${escHtml(clientDisplayName)}</strong> access to your modules, content repository, tasks and DoctorTablet vault.</p>
 
         <!-- Active Session Card (shown and expanded when session detected) -->
         <div id="session-detected-box" class="session-detected-box">
           <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;">
-            <span class="session-badge">✓ Active Account</span>
-            <span style="font-size:11px; color:var(--c4, #003870); opacity:0.8;">One-Click Authorize</span>
+            <span class="session-badge"><svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Signed in</span>
+            <span style="font-size:11px; color:var(--c4, #003870); opacity:0.8;">One-click approve</span>
           </div>
           <div class="session-user-line">
-            Signed in as: <strong id="detected-user-email"></strong>
+            Signed in as <strong id="detected-user-email"></strong>
           </div>
           <div style="font-size:12px; color:var(--text-muted, #0055A4); margin-top:4px;">
-            Ready to connect directly with your existing browser session.
+            Connects with this browser's session.
           </div>
         </div>
 
@@ -627,14 +648,14 @@ export default async function handler(req, res) {
           <!-- Credentials inputs group: HIDDEN if active session detected, VISIBLE if no session or switcher clicked -->
           <div id="credentials-group">
             <div class="input-group">
-              <label for="email">Email Address / Username</label>
+              <label for="email">Email or username</label>
               <input type="text" id="email" name="email" placeholder="user@domain.com" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email">
             </div>
             
             <div class="input-group">
               <label for="password">Password</label>
               <div class="password-wrapper">
-                <input type="password" id="password" name="password" placeholder="Enter your password" autocomplete="current-password" required autocapitalize="none" autocorrect="off" spellcheck="false">
+                <input type="password" id="password" name="password" placeholder="Your password" autocomplete="current-password" required autocapitalize="none" autocorrect="off" spellcheck="false">
                 <button type="button" class="password-toggle" onclick="togglePasswordVisibility()">Show</button>
               </div>
             </div>
@@ -647,13 +668,13 @@ export default async function handler(req, res) {
           <!-- Toggle switch to use another account or reveal password -->
           <div id="switch-account-row" style="display:none; margin-top:14px;">
             <button type="button" id="switch-account-btn" class="btn-switch-account" onclick="switchToPasswordLogin()">
-              ⇄ Use different account or re-enter password
+              Use another account or password
             </button>
           </div>
         </form>
 
         <div class="footer-note">
-          MR-CAPSULES OAuth 2.0 PKCE Protection • <a href="/admin.html" target="_blank">Admin Portal</a>
+          Secured with OAuth 2.0 PKCE • <a href="/admin.html" target="_blank">Admin panel</a>
         </div>
       </div>
 
@@ -754,7 +775,7 @@ export default async function handler(req, res) {
           }
 
           submitBtn.disabled = true;
-          submitBtn.innerHTML = '<span class="spinner"></span> <span>CONNECTING TO ' + clientName.toUpperCase() + '...</span>';
+          submitBtn.innerHTML = '<span class="spinner"></span> <span>CONNECTING…</span>';
         });
       </script>
     </body>

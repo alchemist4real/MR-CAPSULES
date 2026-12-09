@@ -18,11 +18,11 @@
           const email = emailInput?.value.trim();
           const password = passInput?.value;
           if (!email || !password) {
-            if (errEl) { errEl.textContent = 'Please enter email and password'; errEl.style.display = 'block'; }
+            if (errEl) { errEl.textContent = 'Enter your email and password.'; errEl.style.display = 'block'; }
             return;
           }
           if (errEl) errEl.style.display = 'none';
-          if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'LOGGING IN…'; }
+          if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'SIGNING IN…'; }
           try {
             const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
             if (error) throw error;
@@ -33,7 +33,7 @@
               await verifyAdmin(data.session);
             }
           } catch (err) {
-            if (errEl) { errEl.textContent = err.message || 'Login failed'; errEl.style.display = 'block'; }
+            if (errEl) { errEl.textContent = err.message || "Couldn't sign in."; errEl.style.display = 'block'; }
           } finally {
             if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Sign In'; }
           }
@@ -73,7 +73,7 @@
             });
         } catch (e) {
             console.error("Failed to load environment or initialize Supabase", e);
-            redirectToHome("Initialization failed. Check connection.");
+            redirectToHome("Couldn't start. Check your connection.");
         }
     })();
 
@@ -145,12 +145,12 @@
           const saveFn = async () => {
             if (typeof apiCall === 'function') {
               const wRes = await apiCall('divisions', { action: 'update_whatsapp', whatsapp: wa });
-              if (wRes && wRes.success) showToast('WhatsApp updated!', 'success');
-              else showToast('Failed: ' + (wRes?.error || 'Unknown error'), 'error');
+              if (wRes && wRes.success) showToast('WhatsApp saved', 'success');
+              else showToast("Couldn't save: " + (wRes?.error || 'unknown error'), 'error');
             }
           };
           if (typeof withButtonLoading === 'function') {
-            await withButtonLoading(btnSaveWaMobile, saveFn, 'Saving...');
+            await withButtonLoading(btnSaveWaMobile, saveFn, 'SAVING…');
           } else {
             await saveFn();
           }
@@ -398,8 +398,8 @@
                       const d = payload.new;
                       const t = new Date(d.last_seen).getTime();
                       let devLabel = d.device_name || 'Device';
-                      if (d.city || d.country) devLabel += ` [📍 ${d.city ? d.city + ', ' : ''}${d.country || ''}]`;
-                      if (d.is_safari) devLabel += ' 🍎';
+                      if (d.city || d.country) devLabel += ` [${d.city ? d.city + ', ' : ''}${d.country || ''}]`;
+                      if (d.is_safari) devLabel += ' · Safari';
                       if (d.ip_hash) devLabel += ` #${d.ip_hash.substring(0, 8)}`;
 
                       let resolvedUser = 'User';
@@ -441,7 +441,7 @@
                  const txtInput = document.getElementById('announcementText');
                  const txt = txtInput ? txtInput.value.trim() : '';
                  if (!txt) {
-                   if (window.showToast) window.showToast('Please enter an announcement message', 'error');
+                   if (window.showToast) window.showToast('Type a message first', 'error');
                    return;
                  }
                  await withButtonLoading(btnSendAnn, async () => {
@@ -454,12 +454,12 @@
                        });
                      }
                      if (txtInput) txtInput.value = '';
-                     if (window.showToast) window.showToast('Announcement broadcasted successfully!', 'success');
+                     if (window.showToast) window.showToast('Announcement sent', 'success');
                    } catch(err) {
                      console.error("Broadcast failed:", err);
-                     if (window.showToast) window.showToast('Broadcast error: ' + err.message, 'error');
+                     if (window.showToast) window.showToast("Couldn't send: " + err.message, 'error');
                    }
-                 }, 'Sending...');
+                 }, 'SENDING…');
               };
             }
 
@@ -491,7 +491,7 @@
             
             if (toggle) {
               toggle.onchange = async (e) => {
-                 if (!await customConfirm('Are you sure you want to change allow signup setting?')) {
+                 if (!await customConfirm(e.target.checked ? 'Turn on sign up?' : 'Turn off sign up?', '', e.target.checked ? 'Turn on' : 'Turn off')) {
                    e.target.checked = !e.target.checked;
                    return;
                  }
@@ -500,7 +500,7 @@
             }
             if (toggleGuest) {
               toggleGuest.onchange = async (e) => {
-                 if (!await customConfirm('Are you sure you want to ' + (e.target.checked ? 'enable' : 'disable') + ' guest access?')) {
+                 if (!await customConfirm(e.target.checked ? 'Turn on guest mode?' : 'Turn off guest mode?', '', e.target.checked ? 'Turn on' : 'Turn off')) {
                    e.target.checked = !e.target.checked;
                    return;
                  }
@@ -509,7 +509,7 @@
             }
             if (toggleMaint) {
               toggleMaint.onchange = async (e) => {
-                 if (!await customConfirm('Are you sure you want to toggle maintenance mode?')) {
+                 if (!await customConfirm(e.target.checked ? 'Turn on maintenance?' : 'Turn off maintenance?', '', e.target.checked ? 'Turn on' : 'Turn off')) {
                    e.target.checked = !e.target.checked;
                    return;
                  }
@@ -540,7 +540,7 @@
             } catch(re) {}
           }
           verifyAdmin._retried = false;
-          redirectToHome(data.error || "Forbidden. You are not an admin.");
+          redirectToHome(data.error || "Admins only.");
         }
       } catch(e) {
         // On timeout or network error, retry once with refreshed token
@@ -554,7 +554,7 @@
           } catch(re) {}
         }
         verifyAdmin._retried = false;
-        redirectToHome(e.name === 'AbortError' ? "Verification timed out. Check your connection." : "Verification failed: " + e.message);
+        redirectToHome(e.name === 'AbortError' ? "Timed out. Check your connection." : "Couldn't check access: " + e.message);
       }
     }
 

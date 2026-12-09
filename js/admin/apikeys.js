@@ -112,7 +112,7 @@
         };
         var ok = await safeCopyToClipboard(JSON.stringify(configObj, null, 2));
         var orig = btnCopyAntigravityConfig.innerText;
-        btnCopyAntigravityConfig.innerText = ok ? '✓ Config Copied!' : 'Copy Failed';
+        btnCopyAntigravityConfig.innerText = ok ? 'COPIED' : 'COPY FAILED';
         setTimeout(function() { btnCopyAntigravityConfig.innerText = orig; }, 1500);
       };
     }
@@ -123,7 +123,7 @@
         var ep = window.location.origin + '/api/mcp';
         var ok = await safeCopyToClipboard(ep);
         var orig = btnCopyAntigravityEndpoint.innerText;
-        btnCopyAntigravityEndpoint.innerText = ok ? '✓ Copied Endpoint!' : 'Copy Failed';
+        btnCopyAntigravityEndpoint.innerText = ok ? 'COPIED' : 'COPY FAILED';
         setTimeout(function() { btnCopyAntigravityEndpoint.innerText = orig; }, 1500);
       };
     }
@@ -146,7 +146,7 @@
         var url = window.location.origin + '/api/openapi.json?category=' + encodeURIComponent(preset);
         var ok = await safeCopyToClipboard(url);
         var orig = btnCopyOpenApiUrl.innerText;
-        btnCopyOpenApiUrl.innerText = ok ? 'Copied!' : 'Copy Failed';
+        btnCopyOpenApiUrl.innerText = ok ? 'COPIED' : 'COPY FAILED';
         setTimeout(function() { btnCopyOpenApiUrl.innerText = orig; }, 1500);
       };
     }
@@ -156,15 +156,15 @@
       btnCopyOpenApiJson.onclick = async function() {
         var preset = (document.getElementById('chatGptPresetSelect')?.value) || 'essential';
         var url = '/api/openapi.json?category=' + encodeURIComponent(preset);
-        btnCopyOpenApiJson.innerText = 'Fetching...';
+        btnCopyOpenApiJson.innerText = 'FETCHING…';
         try {
           var res = await fetch(url);
           var json = await res.json();
           var ok = await safeCopyToClipboard(JSON.stringify(json, null, 2));
-          btnCopyOpenApiJson.innerText = ok ? 'JSON Copied!' : 'Copy Failed';
+          btnCopyOpenApiJson.innerText = ok ? 'COPIED' : 'COPY FAILED';
           setTimeout(function() { btnCopyOpenApiJson.innerText = 'Copy JSON'; }, 1500);
         } catch(e) {
-          btnCopyOpenApiJson.innerText = 'Error!';
+          btnCopyOpenApiJson.innerText = 'COPY FAILED';
           setTimeout(function() { btnCopyOpenApiJson.innerText = 'Copy JSON'; }, 1500);
         }
       };
@@ -173,10 +173,10 @@
     var btnCopyGptPrompt = document.getElementById('btnCopyGptPrompt');
     if (btnCopyGptPrompt) {
       btnCopyGptPrompt.onclick = async function() {
-        var prompt = 'Anda adalah Medical AI Assistant MR-CAPSULES & DoctorTablet. Anda terhubung ke database modul kedokteran dan catatan klinis via Actions.\n\nAturan Wajib Pembuatan Catatan Medis (doctortablet_save_note):\n1. Analisis & petakan struktur hirarki topik terlebih dahulu.\n2. Tulis materi dengan high-density reasoning, studi kasus, & jebakan ujian (BUKAN transkrip slide PPT mentah).\n3. WAJIB sertakan Callouts GitHub ([!NOTE], [!TIP], [!WARNING]), Tabel komparasi, Diagram Mermaid, dan Rumus Matematika/Skor Medis dalam format LaTeX ($...$ / $$...$$).\n4. Parameter author WAJIB nama lengkap pengguna tanpa gelar akademis (misal: "Ahmad Muqorrobin", jangan sertakan "dr." atau "S.Ked").';
+        var prompt = 'You are the Mr. Capsules and DoctorTablet medical assistant. You reach the medical modules and clinical notes through Actions.\n\nRules for notes (doctortablet_save_note):\n1. Map the topic and its hierarchy first.\n2. Write dense clinical reasoning with real cases and exam traps, not a slide transcript.\n3. Use GitHub callouts ([!NOTE], [!TIP], [!WARNING]), comparison tables, Mermaid diagrams and LaTeX for formulas and scores ($...$ / $$...$$).\n4. Set author to the user\'s full name without titles (no "dr." or "S.Ked").\n5. Write notes in Indonesian; keep medical terms as they are.';
         var ok = await safeCopyToClipboard(prompt);
         var orig = btnCopyGptPrompt.innerText;
-        btnCopyGptPrompt.innerText = ok ? '✓ Prompt Copied to Clipboard!' : 'Copy Failed';
+        btnCopyGptPrompt.innerText = ok ? 'COPIED' : 'COPY FAILED';
         setTimeout(function() { btnCopyGptPrompt.innerText = orig; }, 2000);
       };
     }
@@ -215,7 +215,7 @@
         }
       } catch(e) {}
     }
-    if (!tok) throw new Error('Not authenticated');
+    if (!tok) throw new Error('Not signed in');
 
     var res = await fetch('/api/mcp', {
       method: 'POST',
@@ -269,7 +269,7 @@
 
   window._revokeOAuthToken = async function(tokenId, userEmail, clientName) {
     var name = clientName || 'This app';
-    if (!await customConfirm('Disconnect ' + name + (userEmail ? ' for ' + userEmail : '') + '? It loses access at once.')) return;
+    if (!await customConfirm('Disconnect ' + name + (userEmail ? ' for ' + userEmail : '') + '?', '', 'Disconnect')) return;
     try {
       await mcpCall('oauth_tokens_revoke', { token_id: tokenId });
       showToast(name + ' disconnected', 'success');
@@ -292,7 +292,7 @@
       if (statActiveKeys) statActiveKeys.textContent = keys.length + ' / 5';
       if (quotaBadge) quotaBadge.textContent = keys.length + ' / 5';
       var gen = document.getElementById('btnGenerateApiKey');
-      if (gen) { gen.disabled = keys.length >= 5; gen.title = keys.length >= 5 ? 'You have 5 keys. Revoke one to make a new one.' : ''; }
+      if (gen) { gen.disabled = keys.length >= 5; gen.title = keys.length >= 5 ? '5 keys is the limit. Revoke one first.' : ''; }
       if (keys.length === 0) {
         listEl.innerHTML = '<div class="adm-empty">NO KEYS YET · MAKE ONE ABOVE</div>';
         return;
@@ -305,7 +305,7 @@
           '<div class="adm-key-main">' +
             '<div class="adm-key-title"><b>' + sanitize(k.name) + '</b><span class="adm-pill ' + (isExpired ? 'adm-pill-alert">EXPIRED' : 'adm-pill-solid">ACTIVE') + '</span></div>' +
             '<div class="adm-log-meta">' + meta.join(' · ') + '</div>' +
-            '<button type="button" class="adm-code" title="Copy the key’s first characters" onclick="window._copyKeyPrefix(\'' + jsArg(k.key_prefix) + '\')">' + sanitize(k.key_prefix) + '…</button>' +
+            '<button type="button" class="adm-code" title="Copy key prefix" onclick="window._copyKeyPrefix(\'' + jsArg(k.key_prefix) + '\')">' + sanitize(k.key_prefix) + '…</button>' +
           '</div>' +
           '<button class="btn-unified sm danger" onclick="window._revokeApiKey(\'' + jsArg(k.id) + '\', \'' + jsArg(k.name) + '\')">Revoke</button>' +
         '</div>';
@@ -322,7 +322,7 @@
 
     var name = nameInput ? nameInput.value.trim() : '';
     if (!name) {
-      showToast('Give the key a name', 'error');
+      showToast('Name the key first', 'error');
       if (nameInput) nameInput.focus();
       return;
     }
@@ -372,11 +372,11 @@
     var iconEl = document.getElementById('btnCopyCreatedKeyIcon');
     if (ok) {
       if (textEl) textEl.textContent = 'COPIED';
-      if (iconEl) iconEl.textContent = '✅';
+      if (iconEl) iconEl.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>';
       showToast('Key copied', 'success');
       setTimeout(function() {
         if (textEl) textEl.textContent = 'Copy key';
-        if (iconEl) iconEl.textContent = '📋';
+        if (iconEl) iconEl.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
       }, 2000);
     } else {
       showToast("Couldn't copy the key", 'error');
@@ -396,7 +396,7 @@
 
   // Used by onclick= in rendered key cards. Must be global.
   window._revokeApiKey = async function(keyId, keyName) {
-    var confirmed = await customConfirm('Revoke “' + keyName + '”? Anything using it stops working at once.');
+    var confirmed = await customConfirm('Revoke “' + keyName + '”? Apps using it stop working.', '', 'Revoke');
     if (!confirmed) return;
     try {
       await mcpCall('apikeys_revoke', { key_id: keyId });

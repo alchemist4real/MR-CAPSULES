@@ -132,7 +132,7 @@ window.swapCouplePartners = function() {
 window.unlinkSpecificCouple = async function(coupleId, name) {
   const token = sessionToken || window.sessionToken;
   const label = name ? `"${name}"` : 'this couple';
-  const confirmed = await customConfirm(`Unlink ${label}? Each person keeps their own points.`);
+  const confirmed = await customConfirm(`Unlink ${label}? Both keep their points.`, '', 'Unlink');
   if (!confirmed) return;
 
   try {
@@ -221,7 +221,7 @@ async function loadCouplePackageStatus() {
           const pooledPts = pkg.pooled_points || (pts1 + pts2);
           const isActive = !!pkg.has_active_access;
           const lastContribFormatted = pkg.last_contributed_at 
-            ? new Date(pkg.last_contributed_at).toLocaleDateString('id-ID', { year: 'numeric', month: 'short', day: 'numeric' })
+            ? new Date(pkg.last_contributed_at).toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: 'numeric' })
             : 'None yet';
           const pkgTitle = pkg.package_name || `${name1} & ${name2}`;
 
@@ -232,8 +232,8 @@ async function loadCouplePackageStatus() {
                   <span style="font-weight:800; font-size:13.5px; color:var(--text-main);">${sanitize(pkgTitle)}</span>
                   <span class="badge" style="font-size:10px; padding:1px 6px; background:var(--bg-surface); color:var(--text-muted); border:1px solid var(--border-light);">#${pkg.id}</span>
                 </div>
-                <span class="badge" style="background:${isActive ? 'color-mix(in srgb, var(--c2) 18%, transparent)' : 'color-mix(in srgb, var(--danger) 18%, transparent)'}; color:${isActive ? 'var(--c2)' : 'var(--danger)'}; border:1px solid ${isActive ? 'var(--c2)' : 'var(--danger)'}; font-size:10px; font-weight:700; padding:2px 8px; border-radius:3px;">
-                  ${isActive ? '30-DAY ACCESS ACTIVE' : 'ACCESS EXPIRED'}
+                <span class="badge${isActive ? ' adm-access-on' : ''}" style="background:${isActive ? 'color-mix(in srgb, var(--c2) 18%, transparent)' : 'color-mix(in srgb, var(--danger) 18%, transparent)'}; color:${isActive ? 'var(--c2)' : 'var(--danger)'}; border:1px solid ${isActive ? 'var(--c2)' : 'var(--danger)'}; font-size:10px; font-weight:700; padding:2px 8px; border-radius:3px;">
+                  ${isActive ? '30-DAY ACCESS' : 'ACCESS ENDED'}
                 </span>
               </div>
 
@@ -256,7 +256,7 @@ async function loadCouplePackageStatus() {
                     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
                   </div>
                   <div style="font-size:16px; font-weight:800; color:var(--c4); line-height:1.2;">${pooledPts} pts</div>
-                  <div style="font-size:9px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px;">POOLED SCORE</div>
+                  <div style="font-size:9px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px;">TOGETHER</div>
                 </div>
 
                 <!-- Partner 2 (Mirrored) -->
@@ -277,8 +277,8 @@ async function loadCouplePackageStatus() {
                   <span>Last points: <strong>${lastContribFormatted}</strong></span>
                 </div>
                 <div style="display:flex; gap:6px;">
-                  <button class="btn-unified" style="font-size:11px; padding:3px 8px;" onclick="window.swapCoupleRoles(${pkg.id})" title="Swap partner 1 and 2">Swap</button>
-                  <button class="btn-unified" style="font-size:11px; padding:3px 8px; color:var(--danger); border-color:color-mix(in srgb, var(--danger) 35%, transparent);" onclick="window.unlinkSpecificCouple(${pkg.id}, '${sanitize(pkgTitle)}')" title="Unlink this couple">Unlink</button>
+                  <button class="btn-unified" style="font-size:11px; padding:3px 8px;" onclick="window.swapCoupleRoles(${pkg.id})" title="Swap partners">Swap</button>
+                  <button class="btn-unified" style="font-size:11px; padding:3px 8px; color:var(--danger); border-color:color-mix(in srgb, var(--danger) 35%, transparent);" onclick="window.unlinkSpecificCouple(${pkg.id}, '${sanitize(pkgTitle)}')" title="Unlink couple">Unlink</button>
                 </div>
               </div>
             </div>
@@ -289,7 +289,7 @@ async function loadCouplePackageStatus() {
 
       if (namesEl) namesEl.textContent = `${packages.length} Active Couple${packages.length > 1 ? 's' : ''}`;
       if (statusEl) {
-        statusEl.innerHTML = `<span style="font-weight:600; color:var(--text-main);">${packages.length} Pasangan Terdaftar</span><br>` +
+        statusEl.innerHTML = `<span style="font-weight:600; color:var(--text-main);">${packages.length} linked</span><br>` +
           `<span style="color:var(--c3); font-weight:600;">On the leaderboard together</span>`;
       }
     } else {
@@ -303,7 +303,7 @@ async function loadCouplePackageStatus() {
       if (namesEl) namesEl.textContent = 'Not set up';
       if (statusEl) {
         statusEl.innerHTML = `<span id="coupleSidebarNames" style="font-weight:600; color:var(--text-muted);">Not set up</span><br>` +
-          `<span style="color:var(--text-muted);">Press Configure to link two people</span>`;
+          `<span style="color:var(--text-muted);">Link two people to start</span>`;
       }
     }
 
@@ -389,12 +389,12 @@ window.saveCouplePackage = async function() {
   const pkgName = pkgNameInput ? pkgNameInput.value.trim() : '';
 
   if (!p1Email || !p2Email) {
-    customAlert('Silakan pilih kedua partner terlebih dahulu.');
+    customAlert('Pick both partners first.');
     return;
   }
 
   if (p1Email.toLowerCase() === p2Email.toLowerCase()) {
-    customAlert('Partner 1 and partner 2 must be different people.');
+    customAlert('Pick two different people.');
     return;
   }
 
@@ -435,7 +435,7 @@ window.saveCouplePackage = async function() {
   };
 
   if (typeof withButtonLoading === 'function' && btnSave) {
-    await withButtonLoading(btnSave, saveAction, 'Menyimpan...');
+    await withButtonLoading(btnSave, saveAction, 'LINKING…');
   } else {
     await saveAction();
   }
