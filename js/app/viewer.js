@@ -5,6 +5,8 @@ const iframeTitle = document.getElementById('iframeTitle');
 
 let currentViewerIndex = -1;
 let activeModuleAbortController = null;
+let openModulePath = null;
+const APP_DOC_TITLE = document.title;
 
 // The module frame is a separate document: it cannot see the page's custom
 // properties, so the stand-in pages below get the palette that is on now
@@ -29,17 +31,27 @@ function setIframeProgress(percent, statusText) {
   if (pct) pct.textContent = Math.round(percent) + '%';
 }
 
-async function openFile(path, name, index = -1) {
+async function openFile(path, name, index = -1, opts = {}) {
   if (window.CapsuleTracker) {
     window.CapsuleTracker.trackModuleView(path, name);
   }
-  if (isCurrentUserGuest) {
+  if (isCurrentUserGuest && !opts.skipGuestLimit) {
     let views = parseInt(localStorage.getItem('mr_guest_views') || '0', 10);
     if (views >= 3) {
       openGuestLimitModal('NO PREVIEWS LEFT', 'Guests can open 3 modules.');
+      clearModuleUrl();
       return;
     }
   }
+  if (isCurrentUserGuest) {
+    try { localStorage.setItem('mr_guest_last_module', path); } catch (e) {}
+  }
+
+  // Keep the open module in the address bar (#m=...), so a reload or a shared
+  // link opens it again and the browser's back button closes it.
+  openModulePath = path;
+  setModuleUrl(path);
+  document.title = name + ' - ' + APP_DOC_TITLE;
 
   if (activeModuleAbortController) {
     activeModuleAbortController.abort();
@@ -350,14 +362,28 @@ function updateNextFileButton() {
   }
 }
 
-document.getElementById('btnIframeBack').addEventListener('click', () => {
+function closeViewer() {
   if (activeModuleAbortController) activeModuleAbortController.abort();
   iframeViewer.classList.remove('active');
   const iframeLoader = document.getElementById('iframeLoader');
   if (iframeLoader) iframeLoader.classList.add('hidden');
   viewerFrame.src = 'about:blank';
   viewerFrame.srcdoc = '';
+  openModulePath = null;
+  document.title = APP_DOC_TITLE;
   if (document.fullscreenElement) document.exitFullscreen();
+}
+
+document.getElementById('btnIframeBack').addEventListener('click', () => {
+  // If this page added the #m= entry, step back over it: the popstate handler
+  // closes the viewer, and the back button does not reopen the module.
+  const st = history.state;
+  if (st && st.mrcDoc === MRC_DOC_ID && st.mrcPushed && readModuleFromUrl()) {
+    history.back();
+    return;
+  }
+  closeViewer();
+  clearModuleUrl();
 });
 
 const btnIframePopout = document.getElementById('btnIframePopout');
@@ -472,6 +498,178 @@ window.addEventListener('message', (e) => {
   if (json.length > MODSTORE_MAX_BYTES) return;
   try { localStorage.setItem(ns, json); } catch (err) {}
 });
+
+// ---- Open module in the URL (reload, share links, back button) ----
+// The open module lives in the hash as #m=<path>, e.g.
+//   /app#m=content/semester 2/2.1/2.1 CBT_Pull up 1.html
+// Only paths that are in the catalog are opened. A module opened from another
+// module (NEXT) replaces the entry, so there is at most one module entry and
+// the back button always returns to the catalog.
+const MRC_DOC_ID = Math.random().toString(36).slice(2);
+const PENDING_MODULE_KEY = 'mr_pending_module';
+const PENDING_MODULE_TTL_MS = 30 * 60 * 1000;
+
+function readModuleFromUrl() {
+  const h = (location.hash || '').replace(/^#/, '');
+  if (!h) return null;
+  let p = null;
+  try { p = new URLSearchParams(h).get('m'); } catch (e) { return null; }
+  if (!p || typeof p !== 'string') return null;
+  p = p.replace(/^\/+/, '');
+  if (!p.startsWith('content/') || !/\.html?$/i.test(p) || p.split('/').includes('..')) return null;
+  return p;
+}
+
+function moduleHash(path) {
+  return '#m=' + encodeURIComponent(path).replace(/%2F/gi, '/');
+}
+
+function setModuleUrl(path) {
+  const url = location.pathname + location.search + moduleHash(path);
+  try {
+    const st = history.state;
+    const ownEntry = st && st.mrcDoc === MRC_DOC_ID;
+    if (readModuleFromUrl()) {
+      // already on a module entry (reload, NEXT, back/forward): replace it
+      history.replaceState({ mrcDoc: MRC_DOC_ID, mrcPushed: !!(ownEntry && st.mrcPushed), mrcModule: path }, '', url);
+    } else {
+      history.pushState({ mrcDoc: MRC_DOC_ID, mrcPushed: true, mrcModule: path }, '', url);
+    }
+  } catch (e) {}
+}
+
+function clearModuleUrl() {
+  try { sessionStorage.removeItem(PENDING_MODULE_KEY); } catch (e) {}
+  if (!location.hash) return;
+  try { history.replaceState({ mrcDoc: MRC_DOC_ID }, '', location.pathname + location.search); } catch (e) {}
+}
+
+function findModuleInCatalog(path) {
+  const data = rawData || window.appData;
+  if (!data) return null;
+  let target = path;
+  const has = (p) => (data.files || []).some(f => f.path === p);
+  if (!has(target)) {
+    // the module was renamed or moved: follow it to its newest path
+    target = null;
+    for (const newer of Object.keys(MODULE_PATH_HISTORY)) {
+      if (MODULE_PATH_HISTORY[newer].includes(path) && has(newer)) { target = newer; break; }
+    }
+    if (!target) return null;
+  }
+  for (const sem of data.semesters || []) {
+    for (const blk of sem.blocks || []) {
+      for (const cat of blk.categories || []) {
+        for (const file of cat.files || []) {
+          if (file.path === target) return { sem, blk, cat, file };
+        }
+      }
+    }
+  }
+  const flat = (data.files || []).find(f => f.path === target);
+  return flat ? { file: flat } : null;
+}
+
+// Walk the coverflow down to the module's category, as if the user had tapped
+// through it, so BACK and NEXT work as usual. Returns the module's index.
+function showModuleInCoverflow(found) {
+  const data = rawData || window.appData;
+  if (isFlatMode || !found.sem) {
+    navHistory = [];
+    loadCatalog(data.files || []);
+  } else {
+    navHistory = [];
+    loadCatalog(data.semesters || []);
+    for (const [item, children] of [[found.sem, found.sem.blocks], [found.blk, found.blk.categories], [found.cat, found.cat.files]]) {
+      navHistory.push({ array: catalog, index: Math.max(0, catalog.indexOf(item)) });
+      loadCatalog(children || []);
+    }
+  }
+  const idx = catalog.findIndex(c => c.type === 'file' && c.path === found.file.path);
+  if (idx >= 0) buildCoverflow(idx);
+  return idx;
+}
+
+function restoreModule(path) {
+  const found = findModuleInCatalog(path);
+  if (!found) {
+    clearModuleUrl();
+    if (iframeViewer.classList.contains('active')) closeViewer();
+    if (typeof showAppToast === 'function') showAppToast('That module is no longer available.', 3500);
+    return;
+  }
+  let skipGuestLimit = false;
+  if (isCurrentUserGuest) {
+    const semTitle = found.sem ? found.sem.title : (found.file.semesterName || '');
+    if (/3/.test(semTitle)) {
+      clearModuleUrl();
+      openGuestLimitModal('MEMBERS ONLY', 'Semester 3 is for members.');
+      return;
+    }
+    // Reopening the module a guest already had open does not use a preview.
+    if (localStorage.getItem('mr_guest_last_module') !== found.file.path) {
+      let views = parseInt(localStorage.getItem('mr_guest_views') || '0', 10);
+      if (views >= 3) {
+        clearModuleUrl();
+        openGuestLimitModal('NO PREVIEWS LEFT', 'Guests can open 3 modules.');
+        return;
+      }
+      views++;
+      try { localStorage.setItem('mr_guest_views', views); } catch (e) {}
+      if (typeof updateGuestBanner === 'function') updateGuestBanner();
+    }
+    skipGuestLimit = true;
+  }
+  const idx = showModuleInCoverflow(found);
+  try { sessionStorage.removeItem(PENDING_MODULE_KEY); } catch (e) {}
+  openFile(found.file.path, found.file.title, idx, { skipGuestLimit });
+}
+
+// Waits for the signed-in session and the catalog.
+function whenAppReady() {
+  return new Promise((resolve) => {
+    const ready = () => window.__mxSession && rawData && (rawData.files || []).length > 0;
+    if (ready()) return resolve();
+    const started = Date.now();
+    const iv = setInterval(() => {
+      if (ready()) { clearInterval(iv); resolve(); }
+      else if (Date.now() - started > 60000) clearInterval(iv);
+    }, 100);
+  });
+}
+
+window.addEventListener('popstate', () => {
+  const path = readModuleFromUrl();
+  const open = iframeViewer.classList.contains('active');
+  if (path) {
+    if (!open || path !== openModulePath) whenAppReady().then(() => restoreModule(path));
+  } else if (open) {
+    closeViewer();
+  }
+});
+
+(function restoreModuleOnBoot() {
+  let path = readModuleFromUrl();
+  if (path) {
+    // Kept for this tab, so the module still opens after a detour to sign in.
+    try { sessionStorage.setItem(PENDING_MODULE_KEY, JSON.stringify({ path, at: Date.now() })); } catch (e) {}
+  } else {
+    try {
+      const pending = JSON.parse(sessionStorage.getItem(PENDING_MODULE_KEY) || 'null');
+      sessionStorage.removeItem(PENDING_MODULE_KEY);
+      if (pending && typeof pending.path === 'string' && Date.now() - pending.at < PENDING_MODULE_TTL_MS) {
+        path = pending.path;
+        try { history.replaceState({ mrcDoc: MRC_DOC_ID }, '', location.pathname + location.search + moduleHash(path)); } catch (e) {}
+        path = readModuleFromUrl();
+      }
+    } catch (e) {}
+  }
+  if (!path) return;
+  whenAppReady().then(() => {
+    // the user may have moved on while the app was loading
+    if (readModuleFromUrl() === path && !iframeViewer.classList.contains('active')) restoreModule(path);
+  });
+})();
 
 // Boot
 init();
