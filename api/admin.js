@@ -678,12 +678,20 @@ export default async function handler(req, res) {
       const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
       if (!sbKey) throw new Error("SUPABASE_SERVICE_ROLE_KEY not configured");
       const { allowSignup, allowGuest, maintenanceMode, bannedDevices } = req.body;
-      
+
+      // Only the settings that were sent are changed, and the switches must be real booleans
+      // (a string "false" would be stored as true by a loose client).
       const payload = {};
-      if (allowSignup !== undefined) payload.allow_signup = allowSignup;
-      if (allowGuest !== undefined) payload.allow_guest = allowGuest;
-      if (maintenanceMode !== undefined) payload.maintenance_mode = maintenanceMode;
-      if (bannedDevices !== undefined) payload.banned_devices = bannedDevices;
+      for (const [key, col, val] of [['allowSignup', 'allow_signup', allowSignup], ['allowGuest', 'allow_guest', allowGuest], ['maintenanceMode', 'maintenance_mode', maintenanceMode]]) {
+        if (val === undefined) continue;
+        if (typeof val !== 'boolean') return res.status(400).json({ success: false, error: `${key} must be true or false`, code: 'bad_request' });
+        payload[col] = val;
+      }
+      if (bannedDevices !== undefined) {
+        if (!Array.isArray(bannedDevices)) return res.status(400).json({ success: false, error: 'bannedDevices must be a list', code: 'bad_request' });
+        payload.banned_devices = bannedDevices;
+      }
+      if (Object.keys(payload).length === 0) return res.status(400).json({ success: false, error: 'Nothing to update', code: 'bad_request' });
 
       const getRes = await fetch(`${supabaseUrl}/rest/v1/app_settings?limit=1`, {
         headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}` }
@@ -692,15 +700,26 @@ export default async function handler(req, res) {
       if (!data || data.length === 0) throw new Error("Config not found in db");
       const id = data[0].id;
 
-      const updateRes = await fetch(`${supabaseUrl}/rest/v1/app_settings?id=eq.${id}`, {
+      const updateRes = await fetch(`${supabaseUrl}/rest/v1/app_settings?id=eq.${encodeURIComponent(id)}`, {
         method: 'PATCH',
-        headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}`, 'Content-Type': 'application/json' },
+        headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}`, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
         body: JSON.stringify(payload)
       });
       if (!updateRes.ok) throw new Error("Config update failed");
-      
+      const saved = (await updateRes.json().catch(() => []))[0];
+      if (!saved) throw new Error("Config update failed");
+
       await logAdminAction('update_config', payload);
-      return res.status(200).json({ success: true, sha: 'supabase_db' });
+      return res.status(200).json({
+        success: true,
+        sha: 'supabase_db',
+        config: {
+          allowSignup: saved.allow_signup,
+          allowGuest: saved.allow_guest,
+          maintenanceMode: saved.maintenance_mode,
+          bannedDevices: saved.banned_devices
+        }
+      });
     }
 
     if (action === 'rename_file') {
@@ -1103,7 +1122,7 @@ export default async function handler(req, res) {
               password: userPass,
               email_confirm: true,
               user_metadata: { full_name: fullName || username, username, whatsapp, email: userEmail },
-              app_metadata: { provider: 'email', providers: ['email'], banned: false }
+              app_metadata: { provider: 'email', providers: ['email'], banned: false, created_by: 'admin' }
             })
           });
 

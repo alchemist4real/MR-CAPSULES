@@ -211,24 +211,29 @@
   const ADMIN_EMAIL_ADDR = 'muqorroben@gmail.com';
 
   let isSignupAllowed = true;
+  let isGuestAllowed = true;
+  let isMaintenance = false;
   let currentContactMode = 'forgot_password';
 
-  fetch('/api/config')
+  // The Access switches from the admin panel. Sign up and guest wait for this before they act,
+  // so a click that lands before the settings arrive can't skip them. The server enforces the
+  // same rules, so this only keeps the page honest.
+  const configReady = fetch('/api/config', { cache: 'no-store' })
     .then(r => r.json())
     .then(cfg => {
-      if (cfg) {
-        if (cfg.allowSignup === false) {
-          isSignupAllowed = false;
-          if (btnSignUp) {
-            btnSignUp.textContent = 'SIGN UP';
-            btnSignUp.style.opacity = '0.9';
-            btnSignUp.title = 'Ask the admin for an account.';
-          }
-        }
-        if (cfg.allowGuest === false && btnGuest) {
-          btnGuest.style.display = 'none';
-        }
+      if (!cfg) return;
+      isMaintenance = cfg.maintenanceMode === true;
+      isSignupAllowed = cfg.allowSignup !== false && !isMaintenance;
+      isGuestAllowed = cfg.allowGuest !== false && !isMaintenance;
+      if (!isSignupAllowed && btnSignUp) {
+        btnSignUp.textContent = 'SIGN UP';
+        btnSignUp.style.opacity = '0.9';
+        btnSignUp.title = 'Ask the admin for an account.';
       }
+      if (!isGuestAllowed && btnGuest) {
+        btnGuest.style.display = 'none';
+      }
+      if (isMaintenance) showAuthMsg('MAINTENANCE: ONLY ADMINS CAN SIGN IN.', false);
     })
     .catch(() => {});
 
@@ -242,6 +247,8 @@
     if (/rate limit|too many/i.test(s)) return 'TOO MANY TRIES, WAIT A MINUTE.';
     if (/at least 6/i.test(s)) return 'PASSWORD NEEDS 6+ CHARACTERS.';
     if (/failed to fetch|network/i.test(s)) return "YOU'RE OFFLINE.";
+    // The server refuses the account when an Access switch is off.
+    if (/database error saving new user/i.test(s)) return 'SIGN UP IS CLOSED.';
     return s.toUpperCase();
   }
 
@@ -304,6 +311,7 @@
     btnSignUp.addEventListener('click', async () => {
       if (!supabase) return;
       if (authPassword) authPassword.setAttribute('autocomplete', 'new-password');
+      await configReady;
       if (!isSignupAllowed) {
         showAuthMsg('SIGN UP IS CLOSED.', false);
         openContactModal('request_access');
@@ -374,6 +382,12 @@
   if (btnGuest) {
     btnGuest.addEventListener('click', async () => {
       if (!supabase) return;
+      await configReady;
+      if (!isGuestAllowed) {
+        btnGuest.style.display = 'none';
+        showAuthMsg(isMaintenance ? 'MAINTENANCE: ONLY ADMINS CAN SIGN IN.' : 'GUEST MODE IS OFF.', false);
+        return;
+      }
       btnGuest.textContent = 'LOADING…';
       btnGuest.disabled = true;
       clearAuthMsg();
@@ -398,7 +412,7 @@
         });
 
         if (error) {
-          showAuthMsg("COULDN'T START GUEST MODE.", true);
+          showAuthMsg(/database error saving new user/i.test(error.message || '') ? 'GUEST MODE IS OFF.' : "COULDN'T START GUEST MODE.", true);
           btnGuest.textContent = 'TRY AS GUEST';
           btnGuest.disabled = false;
           return;

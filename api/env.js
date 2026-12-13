@@ -151,9 +151,10 @@ export default async function handler(req, res) {
   }
 
   if (isConfigReq) {
-    // The body carries a per-device deviceId, so a shared (CDN) cache must not store it:
-    // private, short browser-only reuse. Requested public s-maxage would hand one device's ID to every visitor.
-    res.setHeader('Cache-Control', 'private, max-age=60, stale-while-revalidate=86400');
+    // Never cached: the body carries a per-device deviceId (so no shared cache), and the admin
+    // Access switches (sign up, guest, maintenance) must apply on the next page load, not a minute
+    // or a revalidation later.
+    res.setHeader('Cache-Control', 'no-store');
     // 1. Ensure durable server-side device ID cookie (Safari ITP resistant)
     let cookieDevId = null;
     const cookieHeader = req.headers.cookie || '';
