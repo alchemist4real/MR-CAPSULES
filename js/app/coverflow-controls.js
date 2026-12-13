@@ -21,11 +21,15 @@ function diveIn(index) {
         openGuestLimitModal('NO PREVIEWS LEFT', 'Guests can open 3 modules.');
         return;
       }
-      views++;
-      localStorage.setItem('mr_guest_views', views);
-      updateGuestBanner();
     }
     openFile(item.path, item.title, index);
+    // Count the view after openFile has run its own limit check (synchronously, before its first
+    // await). Counting first made openFile see 3 on the third module and refuse it.
+    if (isCurrentUserGuest) {
+      const used = parseInt(localStorage.getItem('mr_guest_views') || '0', 10);
+      localStorage.setItem('mr_guest_views', used + 1);
+      updateGuestBanner();
+    }
     return;
   }
   

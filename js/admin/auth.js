@@ -464,67 +464,65 @@
             }
 
             // Setup Config Switches
-            const cfgRes = await adminAction('get_config');
+            // Each switch saves only its own setting. Sending all three at once let a switch that had
+            // not loaded yet (or a failed load that fell back to defaults) overwrite the other two.
             const toggle = document.getElementById('toggleSignup');
             const toggleGuest = document.getElementById('toggleGuest');
             const toggleMaint = document.getElementById('toggleMaintenance');
-            
+            const switches = [
+              { el: toggle, key: 'allowSignup', on: 'Turn on sign up?', off: 'Turn off sign up?' },
+              { el: toggleGuest, key: 'allowGuest', on: 'Turn on guest mode?', off: 'Turn off guest mode?' },
+              { el: toggleMaint, key: 'maintenanceMode', on: 'Turn on maintenance?', off: 'Turn off maintenance?' },
+            ].filter(sw => sw.el);
+            const applyConfig = (c) => {
+              if (toggle) toggle.checked = c.allowSignup !== false;
+              if (toggleGuest) toggleGuest.checked = c.allowGuest !== false;
+              if (toggleMaint) toggleMaint.checked = c.maintenanceMode === true;
+            };
+
+            // Locked until the real values arrive, so nothing is saved from the page defaults.
+            switches.forEach(sw => { sw.el.disabled = true; });
+            const cfgRes = await adminAction('get_config', {}, { quiet: true });
             if (cfgRes && cfgRes.success) {
               window.configSha = cfgRes.sha;
-              const configObj = cfgRes.config || {};
-              if (toggle) toggle.checked = configObj.allowSignup !== false;
-              if (toggleGuest) toggleGuest.checked = configObj.allowGuest !== false;
-              if (toggleMaint) toggleMaint.checked = configObj.maintenanceMode === true;
+              applyConfig(cfgRes.config || {});
+              switches.forEach(sw => { sw.el.disabled = false; });
             } else {
               window.configSha = null;
-              if (toggle) toggle.checked = true;
-              if (toggleGuest) toggleGuest.checked = true;
-              if (toggleMaint) toggleMaint.checked = false;
+              if (window.showToast) window.showToast("Couldn't load Access settings. Reload to change them.", 'error');
             }
-            
-            const updateConfig = async () => {
-              const isAllowed = toggle ? toggle.checked : true;
-              const isGuestAllowed = toggleGuest ? toggleGuest.checked : true;
-              const isMaint = toggleMaint ? toggleMaint.checked : false;
-              await adminAction('update_config', { allowSignup: isAllowed, allowGuest: isGuestAllowed, maintenanceMode: isMaint });
-            };
-            
-            if (toggle) {
-              toggle.onchange = async (e) => {
-                 if (!await customConfirm(e.target.checked ? 'Turn on sign up?' : 'Turn off sign up?', '', e.target.checked ? 'Turn on' : 'Turn off')) {
-                   e.target.checked = !e.target.checked;
-                   return;
-                 }
-                 await updateConfig();
-              };
-            }
-            if (toggleGuest) {
-              toggleGuest.onchange = async (e) => {
-                 if (!await customConfirm(e.target.checked ? 'Turn on guest mode?' : 'Turn off guest mode?', '', e.target.checked ? 'Turn on' : 'Turn off')) {
-                   e.target.checked = !e.target.checked;
-                   return;
-                 }
-                 await updateConfig();
-              };
-            }
-            if (toggleMaint) {
-              toggleMaint.onchange = async (e) => {
-                 if (!await customConfirm(e.target.checked ? 'Turn on maintenance?' : 'Turn off maintenance?', '', e.target.checked ? 'Turn on' : 'Turn off')) {
-                   e.target.checked = !e.target.checked;
-                   return;
-                 }
-                 await updateConfig();
-                 if (window.sessionRoom) {
-                   try {
-                     await window.sessionRoom.send({
+
+            switches.forEach(sw => {
+              sw.el.onchange = async (e) => {
+                const want = e.target.checked;
+                if (!await customConfirm(want ? sw.on : sw.off, '', want ? 'Turn on' : 'Turn off')) {
+                  e.target.checked = !want;
+                  return;
+                }
+                e.target.disabled = true;
+                try {
+                  const res = await adminAction('update_config', { [sw.key]: want }, { quiet: true });
+                  if (!res || !res.success) {
+                    e.target.checked = !want;
+                    if (window.customAlert) window.customAlert("Couldn't save", (res && res.error) || 'Unknown error');
+                    return;
+                  }
+                  if (res.config) applyConfig(res.config);
+                  if (window.showToast) window.showToast('Saved. Applies on the next page load.', 'success');
+                  if (sw.key === 'maintenanceMode' && window.sessionRoom) {
+                    try {
+                      await window.sessionRoom.send({
                         type: 'broadcast',
-                        event: e.target.checked ? 'maintenance_on' : 'maintenance_off',
+                        event: want ? 'maintenance_on' : 'maintenance_off',
                         payload: {}
-                     });
-                   } catch(err) { console.error(err); }
-                 }
+                      });
+                    } catch(err) { console.error(err); }
+                  }
+                } finally {
+                  e.target.disabled = false;
+                }
               };
-            }
+            });
           } catch(e) { console.error("Admin setup error:", e); }
           
           loadTree();

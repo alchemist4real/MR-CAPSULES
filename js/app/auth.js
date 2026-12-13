@@ -234,7 +234,39 @@ try {
     }
 
     let isSignupAllowed = true;
-    fetch('/api/config')
+    let isGuestAllowed = true;
+    let isMaintenance = false;
+
+    // Maintenance closes the app for everyone except admins. The overlay goes up at once and
+    // comes down only after /api/admin confirms the signed-in account is an admin.
+    let adminCheck = null;
+    function isAdminSession() {
+      if (!adminCheck) {
+        adminCheck = supabase.auth.getSession().then(async ({ data }) => {
+          const token = data && data.session && data.session.access_token;
+          if (!token) return false;
+          const res = await fetch('/api/admin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+            body: JSON.stringify({ action: 'check' })
+          });
+          const body = await res.json().catch(() => ({}));
+          return !!(res.ok && body.success);
+        }).catch(() => false);
+        // A failed check may be a network blip; let the next call try again.
+        adminCheck.then(ok => { if (!ok) adminCheck = null; });
+      }
+      return adminCheck;
+    }
+    function setMaintenanceOverlay(on) {
+      const mo = document.getElementById('maintenanceOverlay');
+      if (!mo) return;
+      if (!on) { mo.style.display = 'none'; return; }
+      mo.style.display = 'flex';
+      isAdminSession().then(ok => { if (ok && isMaintenance) mo.style.display = 'none'; });
+    }
+
+    const configReady = fetch('/api/config', { cache: 'no-store' })
       .then(r => r.json())
       .then(async config => {
         if (config.deviceId && (!fpDeviceId || fpDeviceId.startsWith('dev_'))) {
@@ -250,18 +282,16 @@ try {
           return;
         }
 
-        if (config.maintenanceMode) {
-          const mo = document.getElementById('maintenanceOverlay');
-          if(mo) mo.style.display = 'flex';
-        }
-        isSignupAllowed = config.allowSignup !== false;
+        isMaintenance = config.maintenanceMode === true;
+        if (isMaintenance) setMaintenanceOverlay(true);
+        isSignupAllowed = config.allowSignup !== false && !isMaintenance;
         if (!isSignupAllowed && btnSignUp) {
           btnSignUp.textContent = 'SIGN UP';
           btnSignUp.style.opacity = '0.9';
           btnSignUp.style.borderColor = 'var(--text-main)';
           btnSignUp.title = 'Ask the admin for an account.';
         }
-        const isGuestAllowed = config.allowGuest !== false;
+        isGuestAllowed = config.allowGuest !== false && !isMaintenance;
         const btnGuestEl = document.getElementById('btnGuest');
         if (!isGuestAllowed && btnGuestEl) {
           btnGuestEl.style.display = 'none';
@@ -294,6 +324,8 @@ try {
       if (/rate limit|too many/i.test(s)) return 'TOO MANY TRIES, WAIT A MINUTE.';
       if (/at least 6/i.test(s)) return 'PASSWORD NEEDS 6+ CHARACTERS.';
       if (/different from the old/i.test(s)) return 'USE A NEW PASSWORD.';
+      // The server refuses the account when an Access switch is off.
+      if (/database error saving new user/i.test(s)) return 'SIGN UP IS CLOSED.';
       if (/failed to fetch|network/i.test(s)) return "YOU'RE OFFLINE.";
       return s.toUpperCase();
     }
@@ -716,6 +748,7 @@ try {
     });
 
     btnSignUp.addEventListener('click', async () => {
+      await configReady;
       if (!isSignupAllowed) {
         showAuthMsg("SIGN UP IS CLOSED.", false);
         openContactModal('request_access');
@@ -788,6 +821,12 @@ try {
     const btnGuest = document.getElementById('btnGuest');
     if (btnGuest) {
       btnGuest.addEventListener('click', async () => {
+        await configReady;
+        if (!isGuestAllowed) {
+          btnGuest.style.display = 'none';
+          showAuthMsg(isMaintenance ? 'MAINTENANCE: ONLY ADMINS CAN SIGN IN.' : 'GUEST MODE IS OFF.', false);
+          return;
+        }
         btnGuest.textContent = 'LOADING…';
         btnGuest.disabled = true;
         
@@ -810,7 +849,7 @@ try {
         });
         
         if (error) {
-          showAuthMsg("COULDN'T START GUEST MODE.", true);
+          showAuthMsg(/database error saving new user/i.test(error.message || '') ? 'GUEST MODE IS OFF.' : "COULDN'T START GUEST MODE.", true);
           btnGuest.textContent = 'TRY AS GUEST';
           btnGuest.disabled = false;
           return;
@@ -1174,11 +1213,11 @@ try {
           }
         }
       }).on('broadcast', { event: 'maintenance_on' }, () => {
-        const mo = document.getElementById('maintenanceOverlay');
-        if(mo) mo.style.display = 'flex';
+        isMaintenance = true;
+        setMaintenanceOverlay(true);
       }).on('broadcast', { event: 'maintenance_off' }, () => {
-        const mo = document.getElementById('maintenanceOverlay');
-        if(mo) mo.style.display = 'none';
+        isMaintenance = false;
+        setMaintenanceOverlay(false);
       }).on('broadcast', { event: 'ban_device' }, (payload) => {
         if(payload.payload && payload.payload.deviceId === getDeviceId()) {
           showDeviceBanError();
