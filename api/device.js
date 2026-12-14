@@ -1,6 +1,7 @@
 // api/device.js
 // Advanced Serverless Device Tracking, Safari ITP Recognition & Telemetry Ingest
 import crypto from 'crypto';
+import modstoreHandler from '../lib/modstore.js';
 
 function parseCookie(cookieStr, key) {
   if (!cookieStr) return null;
@@ -139,6 +140,12 @@ async function handleTelemetryIngest(req, res, supabaseUrl, serviceKey) {
 }
 
 export default async function handler(req, res) {
+  const _host = req.headers.host || 'mr-capsules.vercel.app';
+  const _urlObj = new URL(req.url, `https://${_host}`);
+  if (req.query?.action === 'modstore' || _urlObj.pathname === '/api/modstore') {
+    return modstoreHandler(req, res);
+  }
+
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-client-info');
