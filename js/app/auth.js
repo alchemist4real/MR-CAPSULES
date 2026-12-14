@@ -562,6 +562,14 @@ try {
         if (!window.__mxSession) { window.__mxSession = true; window.dispatchEvent(new Event('mx:session')); }
         await checkOnboarding(session);
       } else if (event === 'SIGNED_OUT') {
+        try {
+          const rm = [];
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith('mrc_modstore:')) rm.push(k);
+          }
+          rm.forEach(k => localStorage.removeItem(k));
+        } catch (e) {}
         window.location.href = '/?logout=true';
       } else if (event === 'PASSWORD_RECOVERY') {
         const modal = document.getElementById('resetPasswordModal');

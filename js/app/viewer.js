@@ -241,10 +241,21 @@ async function openFile(path, name, index = -1, opts = {}) {
       if (iframeLoader) iframeLoader.classList.add('hidden');
     };
     // Modules run in a sandboxed (opaque-origin) frame so they cannot read the
-    // app's session. Their localStorage is shimmed and persisted per module.
+    // app's session. Their localStorage is shimmed and synced to the user's cloud account.
+    if (window.__mrcActiveModulePath && window.__mrcActiveModulePath !== cleanPath) {
+      flushCloudModstore(true);
+    }
+    window.__mrcActiveModulePath = cleanPath;
     window.__mrcModuleNs = 'mrc_modstore:' + cleanPath;
-    htmlText = injectModuleStorageShim(htmlText, loadModuleStore(window.__mrcModuleNs, htmlText));
-    viewerFrame.addEventListener('load', hideLoader, { once: true });
+    let initialSeed = loadModuleStore(window.__mrcModuleNs, htmlText);
+    setIframeProgress(94, 'SYNCING CLOUD…');
+    const cloudInit = await hydrateModuleFromCloud(cleanPath, window.__mrcModuleNs, initialSeed);
+    initialSeed = cloudInit.seed;
+    htmlText = injectModuleStorageShim(htmlText, initialSeed, cloudInit.meta);
+    viewerFrame.addEventListener('load', () => {
+      hideLoader();
+      postCloudToFrame({ type: 'status', ...window.__mrcCloudMeta });
+    }, { once: true });
     viewerFrame.srcdoc = htmlText;
     setTimeout(hideLoader, 300);
   } catch (err) {
@@ -363,10 +374,14 @@ function updateNextFileButton() {
 }
 
 function closeViewer() {
+  flushCloudModstore(true);
   if (activeModuleAbortController) activeModuleAbortController.abort();
   iframeViewer.classList.remove('active');
   const iframeLoader = document.getElementById('iframeLoader');
   if (iframeLoader) iframeLoader.classList.add('hidden');
+  window.__mrcActiveModulePath = null;
+  window.__mrcModuleNs = null;
+  updateCloudBadge('idle', '', 0);
   viewerFrame.src = 'about:blank';
   viewerFrame.srcdoc = '';
   openModulePath = null;
@@ -410,9 +425,364 @@ document.getElementById('btnIframeFullscreen').addEventListener('click', () => {
   }
 });
 
-// ---- Sandboxed module storage bridge ----
+// ---- Sandboxed module storage + cloud sync bridge ----
 const MODSTORE_SENSITIVE = /^sb-|supabase|auth|token|password|secret|^mrc_modstore:/i;
-const MODSTORE_MAX_BYTES = 1024 * 1024;
+const MODSTORE_MAX_BYTES = 512 * 1024;
+const MODSTORE_SYNC_DEBOUNCE_MS = 700;
+const MODSTORE_POLL_COOLDOWN_MS = 5000;
+
+window.__mrcActiveModulePath = null;
+window.__mrcCloudMeta = { state: 'idle', username: '', updatedAt: 0, message: '' };
+let mrcCloudDirty = false;
+let mrcCloudTimer = null;
+let mrcCloudInFlight = false;
+let mrcCloudReschedule = false;
+let mrcLastCloudUpdatedAt = 0;
+let mrcLastCloudJson = '';
+let mrcLastCloudPollTs = 0;
+
+function mrcMergeKampungPenyebut(baseStr, incStr) {
+  let a, b;
+  try { a = JSON.parse(baseStr); } catch (e) { return incStr; }
+  try { b = JSON.parse(incStr); } catch (e) { return baseStr; }
+  if (!a || typeof a !== 'object' || a.v !== 1) return incStr;
+  if (!b || typeof b !== 'object' || b.v !== 1) return baseStr;
+  const merged = Object.assign({}, a, b, { v: 1 });
+  const sk = Object.assign({}, a.sk && typeof a.sk === 'object' ? a.sk : {});
+  const incSk = b.sk && typeof b.sk === 'object' ? b.sk : {};
+  for (const id of Object.keys(incSk)) {
+    const prev = sk[id], next = incSk[id];
+    if (!next || typeof next !== 'object') continue;
+    if (!prev || (Number(next.n) || 0) > (Number(prev.n) || 0) || ((Number(next.n) || 0) === (Number(prev.n) || 0) && (Number(next.m) || 0) > (Number(prev.m) || 0))) {
+      sk[id] = next;
+    }
+  }
+  merged.sk = sk;
+  const wg = Object.assign({}, a.wg && typeof a.wg === 'object' ? a.wg : {});
+  const incWg = b.wg && typeof b.wg === 'object' ? b.wg : {};
+  for (const id of Object.keys(incWg)) {
+    const av = wg[id] === undefined ? -1 : Number(wg[id]);
+    const bv = Number(incWg[id]);
+    if (Number.isFinite(bv)) wg[id] = Math.max(Number.isFinite(av) ? av : -1, bv);
+  }
+  merged.wg = wg;
+  for (const field of ['kb', 'tb', 'cb', 'sc']) {
+    const map = Object.assign({}, a[field] && typeof a[field] === 'object' ? a[field] : {});
+    const incMap = b[field] && typeof b[field] === 'object' ? b[field] : {};
+    for (const id of Object.keys(incMap)) {
+      const prev = map[id], next = incMap[id];
+      if (!next || typeof next !== 'object') continue;
+      if (!prev || (Number(next.n) || 0) > (Number(prev.n) || 0)) map[id] = next;
+    }
+    if (Object.keys(map).length > 0 || a[field] || b[field]) merged[field] = map;
+  }
+  const seenEx = new Set();
+  const exList = [];
+  for (const list of [Array.isArray(b.ex) ? b.ex : [], Array.isArray(a.ex) ? a.ex : []]) {
+    for (const entry of list) {
+      if (!entry || typeof entry !== 'object') continue;
+      const sig = String(entry.d || '') + JSON.stringify(entry.r || []);
+      if (seenEx.has(sig)) continue;
+      seenEx.add(sig);
+      exList.push(entry);
+      if (exList.length >= 8) break;
+    }
+    if (exList.length >= 8) break;
+  }
+  merged.ex = exList;
+  merged.coins = Math.max(Number(a.coins) || 0, Number(b.coins) || 0);
+  merged.best = Math.max(Number(a.best) || 0, Number(b.best) || 0);
+  merged.streak = Math.max(Number(a.streak) || 0, Number(b.streak) || 0);
+  merged.solved = Math.max(Number(a.solved) || 0, Number(b.solved) || 0);
+  merged.name = (typeof b.name === 'string' && b.name.trim()) ? b.name : (typeof a.name === 'string' ? a.name : '');
+  if (a.day && b.day && a.day === b.day) {
+    merged.day = a.day;
+    merged.dc = Math.max(Number(a.dc) || 0, Number(b.dc) || 0);
+    merged.cd = Boolean(a.cd || b.cd);
+  } else if (String(b.day || '') >= String(a.day || '')) {
+    merged.day = b.day || '';
+    merged.dc = Number(b.dc) || 0;
+    merged.cd = Boolean(b.cd);
+  } else {
+    merged.day = a.day || '';
+    merged.dc = Number(a.dc) || 0;
+    merged.cd = Boolean(a.cd);
+  }
+  return JSON.stringify(merged);
+}
+
+function mrcMergeModuleStores(localObj, cloudObj) {
+  const out = Object.assign({}, localObj || {});
+  const inc = cloudObj || {};
+  for (const k of Object.keys(inc)) {
+    if (k === 'kampung-penyebut-v1' && typeof out[k] === 'string' && typeof inc[k] === 'string') {
+      out[k] = mrcMergeKampungPenyebut(out[k], inc[k]);
+    } else {
+      out[k] = inc[k];
+    }
+  }
+  return out;
+}
+
+function postCloudToFrame(msg) {
+  try {
+    if (viewerFrame && viewerFrame.contentWindow) {
+      viewerFrame.contentWindow.postMessage(Object.assign({ __mrcCloud: 1 }, msg), '*');
+    }
+  } catch (e) {}
+}
+
+function updateCloudBadge(state, message, updatedAt, username) {
+  const meta = {
+    state: state || 'idle',
+    username: username !== undefined ? username : (window.__mrcCloudMeta.username || ''),
+    updatedAt: updatedAt !== undefined ? updatedAt : (window.__mrcCloudMeta.updatedAt || 0),
+    message: message || ''
+  };
+  window.__mrcCloudMeta = meta;
+  const btn = document.getElementById('iframeCloudStatus');
+  const dot = document.getElementById('iframeCloudDot');
+  const lbl = document.getElementById('iframeCloudLbl');
+  if (btn && dot && lbl) {
+    if (meta.state === 'idle') {
+      btn.hidden = true;
+      btn.style.display = 'none';
+    } else {
+      btn.hidden = false;
+      btn.style.display = 'inline-flex';
+      const labels = {
+        live: 'SYNCED',
+        syncing: 'SAVING…',
+        offline: 'LOCAL',
+        guest: 'GUEST',
+        error: 'RETRY'
+      };
+      const colors = {
+        live: '#16a34a',
+        syncing: '#d97706',
+        offline: '#6b7280',
+        guest: '#6b7280',
+        error: '#dc2626'
+      };
+      lbl.textContent = labels[meta.state] || 'CLOUD';
+      dot.style.background = colors[meta.state] || 'currentColor';
+      btn.title = meta.message || 'Click to sync cloud save now';
+    }
+  }
+  postCloudToFrame({ type: 'status', ...meta });
+}
+
+async function getMrcAuthContext() {
+  if (!window.supabaseClient) return null;
+  try {
+    const { data: { session } } = await window.supabaseClient.auth.getSession();
+    if (!session || !session.access_token || !session.user) return null;
+    const email = String(session.user.email || '').toLowerCase();
+    const isGuest = email.startsWith('guest_') || email.endsWith('@mrcapsules.com') || session.user.user_metadata?.is_guest === true;
+    const username = session.user.user_metadata?.username || (email ? email.split('@')[0] : 'Student');
+    return { token: session.access_token, user: session.user, isGuest, username };
+  } catch (e) {
+    return null;
+  }
+}
+
+function readLocalModstore(ns) {
+  try {
+    const raw = localStorage.getItem(ns);
+    return raw ? (JSON.parse(raw) || {}) : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+async function hydrateModuleFromCloud(cleanPath, ns, localSeed) {
+  mrcCloudDirty = false;
+  if (mrcCloudTimer) { clearTimeout(mrcCloudTimer); mrcCloudTimer = null; }
+  mrcLastCloudUpdatedAt = 0;
+  mrcLastCloudJson = JSON.stringify(localSeed || {});
+  const auth = await getMrcAuthContext();
+  if (!auth) {
+    updateCloudBadge('offline', 'Sign in to Mr. Capsules to sync progress.', 0, '');
+    return { seed: localSeed, meta: window.__mrcCloudMeta };
+  }
+  if (auth.isGuest) {
+    updateCloudBadge('guest', 'Guest progress is saved locally only.', 0, auth.username);
+    return { seed: localSeed, meta: window.__mrcCloudMeta };
+  }
+
+  updateCloudBadge('syncing', 'Loading cloud save…', 0, auth.username);
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3800);
+    const res = await fetch(`/api/modstore?module=${encodeURIComponent(cleanPath)}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${auth.token}` },
+      cache: 'no-store',
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (res.status === 403) {
+      updateCloudBadge('guest', 'Guest progress is saved locally only.', 0, auth.username);
+      return { seed: localSeed, meta: window.__mrcCloudMeta };
+    }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const payload = await res.json();
+    const cloudData = (payload && payload.exists && payload.data && typeof payload.data === 'object') ? payload.data : {};
+    const merged = mrcMergeModuleStores(localSeed, cloudData);
+    const mergedJson = JSON.stringify(merged);
+    if (mergedJson.length <= MODSTORE_MAX_BYTES) {
+      try { localStorage.setItem(ns, mergedJson); } catch (e) {}
+    }
+    mrcLastCloudUpdatedAt = Number(payload.updatedAt) || 0;
+    mrcLastCloudJson = JSON.stringify(cloudData);
+    updateCloudBadge('live', `Synced to ${auth.username}`, mrcLastCloudUpdatedAt, auth.username);
+    if (Object.keys(merged).length > 0 && mergedJson !== mrcLastCloudJson) {
+      mrcCloudDirty = true;
+      scheduleCloudModstoreSync(250);
+    }
+    return { seed: merged, meta: window.__mrcCloudMeta };
+  } catch (e) {
+    updateCloudBadge('offline', 'Offline — saved locally.', 0, auth.username);
+    return { seed: localSeed, meta: window.__mrcCloudMeta };
+  }
+}
+
+function scheduleCloudModstoreSync(delayMs = MODSTORE_SYNC_DEBOUNCE_MS) {
+  if (!window.__mrcActiveModulePath || !window.__mrcModuleNs) return;
+  if (window.__mrcCloudMeta.state === 'guest') return;
+  if (mrcCloudTimer) clearTimeout(mrcCloudTimer);
+  updateCloudBadge('syncing', 'Saving to cloud…');
+  mrcCloudTimer = setTimeout(() => {
+    mrcCloudTimer = null;
+    void flushCloudModstore(false);
+  }, delayMs);
+}
+
+async function flushCloudModstore(useKeepalive = false) {
+  const modPath = window.__mrcActiveModulePath;
+  const ns = window.__mrcModuleNs;
+  if (!modPath || !ns) return false;
+  if (!mrcCloudDirty) return true;
+  if (mrcCloudInFlight && !useKeepalive) {
+    mrcCloudReschedule = true;
+    return false;
+  }
+  const auth = await getMrcAuthContext();
+  if (!auth || auth.isGuest) return false;
+
+  const snapshot = readLocalModstore(ns);
+  const snapJson = JSON.stringify(snapshot);
+  if (snapJson.length > MODSTORE_MAX_BYTES) {
+    updateCloudBadge('error', 'Save exceeds 512 KB limit.');
+    return false;
+  }
+  if (mrcCloudTimer) { clearTimeout(mrcCloudTimer); mrcCloudTimer = null; }
+  mrcCloudDirty = false;
+  mrcCloudInFlight = !useKeepalive;
+  if (!useKeepalive) updateCloudBadge('syncing', 'Saving to cloud…', mrcLastCloudUpdatedAt, auth.username);
+
+  try {
+    const res = await fetch('/api/modstore', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${auth.token}`
+      },
+      body: JSON.stringify({ module: modPath, data: snapshot }),
+      cache: 'no-store',
+      ...(useKeepalive ? { keepalive: true } : {})
+    });
+    if (res.status === 403) {
+      updateCloudBadge('guest', 'Guest progress is saved locally only.', 0, auth.username);
+      return false;
+    }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const out = await res.json();
+    if (out && out.data && typeof out.data === 'object') {
+      const mergedStr = JSON.stringify(out.data);
+      mrcLastCloudJson = mergedStr;
+      mrcLastCloudUpdatedAt = Number(out.updatedAt) || Date.now();
+      if (!mrcCloudDirty && window.__mrcModuleNs === ns) {
+        try { localStorage.setItem(ns, mergedStr); } catch (e) {}
+        if (out.merged) postCloudToFrame({ type: 'pull', data: out.data, updatedAt: mrcLastCloudUpdatedAt });
+      }
+    }
+    updateCloudBadge('live', `Synced to ${auth.username}`, mrcLastCloudUpdatedAt, auth.username);
+    return true;
+  } catch (e) {
+    mrcCloudDirty = true;
+    if (!useKeepalive) updateCloudBadge('offline', 'Sync failed — saved locally, retrying.', mrcLastCloudUpdatedAt, auth.username);
+    return false;
+  } finally {
+    if (!useKeepalive) {
+      mrcCloudInFlight = false;
+      if (mrcCloudReschedule) {
+        mrcCloudReschedule = false;
+        scheduleCloudModstoreSync(400);
+      }
+    }
+  }
+}
+
+async function pollCloudModstore(force = false) {
+  const modPath = window.__mrcActiveModulePath;
+  const ns = window.__mrcModuleNs;
+  if (!modPath || !ns || !iframeViewer.classList.contains('active')) return;
+  if (mrcCloudInFlight || mrcCloudDirty) {
+    if (force) await flushCloudModstore(false);
+    return;
+  }
+  if (!force && Date.now() - mrcLastCloudPollTs < MODSTORE_POLL_COOLDOWN_MS) return;
+  const auth = await getMrcAuthContext();
+  if (!auth || auth.isGuest) return;
+
+  mrcLastCloudPollTs = Date.now();
+  if (force) updateCloudBadge('syncing', 'Syncing…', mrcLastCloudUpdatedAt, auth.username);
+  try {
+    const sinceParam = force ? 0 : mrcLastCloudUpdatedAt;
+    const res = await fetch(`/api/modstore?module=${encodeURIComponent(modPath)}&since=${sinceParam}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${auth.token}` },
+      cache: 'no-store'
+    });
+    if (res.status === 403) {
+      updateCloudBadge('guest', 'Guest progress is saved locally only.', 0, auth.username);
+      return;
+    }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const payload = await res.json();
+    if (mrcCloudDirty || mrcCloudInFlight || window.__mrcModuleNs !== ns) return;
+    if (payload && payload.exists && !payload.unchanged && payload.data) {
+      const localNow = readLocalModstore(ns);
+      const merged = mrcMergeModuleStores(localNow, payload.data);
+      const mergedStr = JSON.stringify(merged);
+      try { localStorage.setItem(ns, mergedStr); } catch (e) {}
+      mrcLastCloudUpdatedAt = Number(payload.updatedAt) || mrcLastCloudUpdatedAt;
+      mrcLastCloudJson = JSON.stringify(payload.data);
+      postCloudToFrame({ type: 'pull', data: merged, updatedAt: mrcLastCloudUpdatedAt });
+    }
+    updateCloudBadge('live', `Synced to ${auth.username}`, mrcLastCloudUpdatedAt, auth.username);
+  } catch (e) {
+    updateCloudBadge('offline', 'Offline — saved locally.', mrcLastCloudUpdatedAt, auth.username);
+  }
+}
+
+document.getElementById('iframeCloudStatus')?.addEventListener('click', () => {
+  void pollCloudModstore(true);
+});
+window.addEventListener('focus', () => {
+  if (iframeViewer && iframeViewer.classList.contains('active')) void pollCloudModstore(false);
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    if (iframeViewer && iframeViewer.classList.contains('active')) void pollCloudModstore(false);
+  } else if (mrcCloudDirty) {
+    void flushCloudModstore(true);
+  }
+});
+window.addEventListener('pagehide', () => {
+  if (mrcCloudDirty) void flushCloudModstore(true);
+});
 
 // Earlier paths of modules that were moved or renamed (newest name -> older names).
 // 2026-12-08: block 3.3 left a stray ".gitkeep/" folder; SAM files and one 2.1
@@ -460,9 +830,11 @@ function loadModuleStore(ns, htmlText) {
   return seed;
 }
 
-function injectModuleStorageShim(html, seed) {
+function injectModuleStorageShim(html, seed, cloudMeta) {
   const seedJson = JSON.stringify(seed || {}).replace(/</g, '\\u003c');
-  const shim = '<script>(function(){try{window.localStorage.getItem("__probe");return;}catch(e){}' +
+  const metaJson = JSON.stringify(cloudMeta || { state: 'idle', username: '', updatedAt: 0, message: '' }).replace(/</g, '\\u003c');
+  const shim = '<script>(function(){window.__MRC_HOST__=true;window.__MRC_CLOUD_META__=' + metaJson + ';' +
+    'try{window.localStorage.getItem("__probe");return;}catch(e){}' +
     'var d=Object.create(null),seed=' + seedJson + ';for(var k in seed)d[k]=String(seed[k]);' +
     'function post(m){try{parent.postMessage(Object.assign({__mrcStore:1},m),"*");}catch(e){}}' +
     'function mk(store,persist){var api={getItem:function(k){k=String(k);return k in store?store[k]:null;},' +
@@ -476,8 +848,8 @@ function injectModuleStorageShim(html, seed) {
     'try{Object.defineProperty(window,"localStorage",{value:mk(d,true),configurable:true});}catch(e){}' +
     'try{Object.defineProperty(window,"sessionStorage",{value:mk(Object.create(null),false),configurable:true});}catch(e){}' +
     '})();<\/script>';
-  if (/<head[^>]*>/i.test(html)) return html.replace(/(<head[^>]*>)/i, '$1' + shim);
-  if (/<html[^>]*>/i.test(html)) return html.replace(/(<html[^>]*>)/i, '$1<head>' + shim + '</head>');
+  if (/<head[^>]*>/i.test(html)) return html.replace(/(<head[^>]*>)/i, m => m + shim);
+  if (/<html[^>]*>/i.test(html)) return html.replace(/(<html[^>]*>)/i, m => m + '<head>' + shim + '</head>');
   return shim + html;
 }
 
@@ -485,18 +857,34 @@ window.addEventListener('message', (e) => {
   const m = e.data;
   // Sandboxed module iframe posts from an opaque origin ("null"); anything else must be this origin.
   if (e.origin !== 'null' && e.origin !== window.location.origin) return;
-  if (!m || m.__mrcStore !== 1 || !viewerFrame || e.source !== viewerFrame.contentWindow) return;
+  if (!m || !viewerFrame || e.source !== viewerFrame.contentWindow) return;
+  if (m.__mrcCloudReq === 1) {
+    if (m.op === 'status') {
+      postCloudToFrame({ type: 'status', ...window.__mrcCloudMeta });
+    } else if (m.op === 'sync') {
+      void pollCloudModstore(true);
+    }
+    return;
+  }
+  if (m.__mrcStore !== 1) return;
   const ns = window.__mrcModuleNs;
   if (!ns) return;
-  let store = {};
-  try { store = JSON.parse(localStorage.getItem(ns) || '{}') || {}; } catch (err) { store = {}; }
-  if (m.op === 'set' && typeof m.key === 'string') store[m.key] = String(m.value);
-  else if (m.op === 'remove' && typeof m.key === 'string') delete store[m.key];
-  else if (m.op === 'clear') store = {};
-  else return;
+  let store = readLocalModstore(ns);
+  if (m.op === 'set' && typeof m.key === 'string') {
+    if (MODSTORE_SENSITIVE.test(m.key)) return;
+    store[m.key] = String(m.value);
+  } else if (m.op === 'remove' && typeof m.key === 'string') {
+    delete store[m.key];
+  } else if (m.op === 'clear') {
+    store = {};
+  } else {
+    return;
+  }
   const json = JSON.stringify(store);
   if (json.length > MODSTORE_MAX_BYTES) return;
   try { localStorage.setItem(ns, json); } catch (err) {}
+  mrcCloudDirty = true;
+  scheduleCloudModstoreSync(MODSTORE_SYNC_DEBOUNCE_MS);
 });
 
 // ---- Open module in the URL (reload, share links, back button) ----
