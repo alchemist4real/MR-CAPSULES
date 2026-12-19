@@ -61,6 +61,9 @@ async function openFile(path, name, index = -1, opts = {}) {
 
   iframeTitle.textContent = name.toUpperCase();
   iframeViewer.classList.add('active');
+  if (iframeViewer.classList.contains('bar-hidden')) {
+    requestAnimationFrame(() => applyShowBarRatio(readShowBarRatio(), true));
+  }
   currentViewerIndex = index;
   updateNextFileButton();
 
@@ -424,6 +427,178 @@ document.getElementById('btnIframeFullscreen').addEventListener('click', () => {
     document.exitFullscreen();
   }
 });
+
+// ---- Collapsible viewer top bar (saved per device, draggable reveal pill) ----
+const IFRAME_BAR_HIDDEN_KEY = 'mr_iframe_bar_hidden';
+const IFRAME_BAR_HANDLE_X_KEY = 'mr_iframe_bar_handle_x';
+const btnIframeHideBar = document.getElementById('btnIframeHideBar');
+const btnIframeShowBar = document.getElementById('btnIframeShowBar');
+const iframeHeaderEl = document.getElementById('iframeHeader');
+
+let cachedSafeMargins = null;
+function getSafeHorizontalMargins(forceRefresh = false) {
+  if (cachedSafeMargins && !forceRefresh) return cachedSafeMargins;
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px);';
+  document.body.appendChild(probe);
+  const cs = getComputedStyle(probe);
+  cachedSafeMargins = {
+    left: parseFloat(cs.paddingLeft) || 0,
+    right: parseFloat(cs.paddingRight) || 0
+  };
+  probe.remove();
+  return cachedSafeMargins;
+}
+
+function clampShowBarX(px, safe = getSafeHorizontalMargins()) {
+  const vw = window.innerWidth || document.documentElement.clientWidth || 360;
+  const half = ((btnIframeShowBar && btnIframeShowBar.offsetWidth) || 56) / 2;
+  const minX = safe.left + half + 8;
+  const maxX = Math.max(minX, vw - safe.right - half - 8);
+  return Math.min(maxX, Math.max(minX, px));
+}
+
+function applyShowBarRatio(ratio, forceRefreshSafe = false) {
+  if (!iframeViewer || !btnIframeShowBar) return;
+  const r = Number(ratio);
+  const valid = Number.isFinite(r) ? Math.min(1, Math.max(0, r)) : 0.5;
+  const vw = window.innerWidth || document.documentElement.clientWidth || 360;
+  const x = clampShowBarX(valid * vw, getSafeHorizontalMargins(forceRefreshSafe));
+  iframeViewer.style.setProperty('--vb-handle-x', `${x.toFixed(1)}px`);
+}
+
+function readShowBarRatio() {
+  try {
+    const raw = localStorage.getItem(IFRAME_BAR_HANDLE_X_KEY);
+    if (raw !== null && raw !== '') {
+      const parsed = parseFloat(raw);
+      if (Number.isFinite(parsed)) return Math.min(1, Math.max(0, parsed));
+    }
+  } catch (e) {}
+  return 0.5;
+}
+
+function setViewerBarHidden(hidden, opts = {}) {
+  if (!iframeViewer) return;
+  const isHidden = Boolean(hidden);
+  const shouldPersist = opts.persist !== false;
+  const shouldFocus = opts.focus === true;
+
+  iframeViewer.classList.toggle('bar-hidden', isHidden);
+  if (btnIframeHideBar) btnIframeHideBar.setAttribute('aria-expanded', String(!isHidden));
+  if (btnIframeShowBar) {
+    btnIframeShowBar.setAttribute('aria-expanded', String(!isHidden));
+    btnIframeShowBar.hidden = !isHidden;
+    if (isHidden) {
+      requestAnimationFrame(() => applyShowBarRatio(readShowBarRatio(), true));
+    }
+  }
+  if (shouldPersist) {
+    try { localStorage.setItem(IFRAME_BAR_HIDDEN_KEY, isHidden ? '1' : '0'); } catch (e) {}
+  }
+  if (shouldFocus) {
+    if (isHidden && btnIframeShowBar) {
+      btnIframeShowBar.focus({ preventScroll: true });
+    } else if (!isHidden && btnIframeHideBar) {
+      btnIframeHideBar.focus({ preventScroll: true });
+    }
+  }
+}
+
+if (btnIframeHideBar) {
+  btnIframeHideBar.addEventListener('click', (e) => {
+    setViewerBarHidden(true, { focus: e.detail === 0 });
+  });
+}
+
+if (btnIframeShowBar) {
+  let barHandleDrag = null;
+  let suppressShowClick = false;
+
+  btnIframeShowBar.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const rect = btnIframeShowBar.getBoundingClientRect();
+    barHandleDrag = {
+      id: e.pointerId,
+      x0: e.clientX,
+      y0: e.clientY,
+      center0: rect.left + rect.width / 2,
+      centerNow: rect.left + rect.width / 2,
+      safe: getSafeHorizontalMargins(true),
+      mode: null
+    };
+  });
+
+  btnIframeShowBar.addEventListener('pointermove', (e) => {
+    if (!barHandleDrag || e.pointerId !== barHandleDrag.id) return;
+    const dx = e.clientX - barHandleDrag.x0;
+    const dy = e.clientY - barHandleDrag.y0;
+
+    if (!barHandleDrag.mode) {
+      if (dy >= 20 && dy > Math.abs(dx)) {
+        barHandleDrag = null;
+        suppressShowClick = true;
+        setTimeout(() => { suppressShowClick = false; }, 250);
+        setViewerBarHidden(false, { focus: false });
+        return;
+      }
+      if (Math.abs(dx) >= 6) {
+        barHandleDrag.mode = 'drag';
+        btnIframeShowBar.classList.add('dragging');
+        try { btnIframeShowBar.setPointerCapture(e.pointerId); } catch (err) {}
+      } else {
+        return;
+      }
+    }
+
+    if (barHandleDrag.mode === 'drag') {
+      const x = clampShowBarX(barHandleDrag.center0 + dx, barHandleDrag.safe);
+      barHandleDrag.centerNow = x;
+      iframeViewer.style.setProperty('--vb-handle-x', `${x.toFixed(1)}px`);
+    }
+  });
+
+  const endBarHandleDrag = (e) => {
+    if (!barHandleDrag || (e && e.pointerId !== barHandleDrag.id)) return;
+    const wasDragging = barHandleDrag.mode === 'drag';
+    const finalX = barHandleDrag.centerNow;
+    barHandleDrag = null;
+    btnIframeShowBar.classList.remove('dragging');
+    if (wasDragging) {
+      suppressShowClick = true;
+      setTimeout(() => { suppressShowClick = false; }, 50);
+      const vw = window.innerWidth || document.documentElement.clientWidth || 360;
+      const ratio = Math.min(1, Math.max(0, finalX / vw));
+      try { localStorage.setItem(IFRAME_BAR_HANDLE_X_KEY, ratio.toFixed(4)); } catch (err) {}
+    }
+  };
+
+  btnIframeShowBar.addEventListener('pointerup', endBarHandleDrag);
+  btnIframeShowBar.addEventListener('pointercancel', endBarHandleDrag);
+
+  btnIframeShowBar.addEventListener('click', (e) => {
+    if (suppressShowClick) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    setViewerBarHidden(false, { focus: e.detail === 0 });
+  });
+}
+
+window.addEventListener('resize', () => {
+  cachedSafeMargins = null;
+  if (iframeViewer && iframeViewer.classList.contains('bar-hidden')) {
+    applyShowBarRatio(readShowBarRatio(), true);
+  }
+});
+
+// Restore saved viewer bar preference on boot
+(function initViewerBarState() {
+  let savedHidden = false;
+  try { savedHidden = localStorage.getItem(IFRAME_BAR_HIDDEN_KEY) === '1'; } catch (e) {}
+  setViewerBarHidden(savedHidden, { persist: false, focus: false });
+})();
 
 // ---- Sandboxed module storage + cloud sync bridge ----
 const MODSTORE_SENSITIVE = /^sb-|supabase|auth|token|password|secret|^mrc_modstore:/i;
