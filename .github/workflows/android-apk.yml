@@ -89,7 +89,15 @@ jobs:
           fi
 
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-          "$SDK_DIR/build-tools/35.0.0/apksigner" verify --verbose "$APK_SRC"
+          "$SDK_DIR/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK_SRC"
+
+          echo "=== Auditing APK permissions ==="
+          PERMS=$("$SDK_DIR/build-tools/35.0.0/aapt2" dump permissions "$APK_SRC")
+          echo "$PERMS"
+          if echo "$PERMS" | grep -q "REQUEST_INSTALL_PACKAGES"; then
+            echo "::error::REQUEST_INSTALL_PACKAGES must not be present in release APK."
+            exit 1
+          fi
 
           mkdir -p dist
           cp "$APK_SRC" dist/mr-capsules-latest.apk
@@ -98,11 +106,13 @@ jobs:
           COMMIT_MSG=$(git log -1 --pretty=%s)
           UPDATED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
           APK_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/apk-latest/mr-capsules-latest.apk"
+          RELEASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/tag/apk-latest"
 
           jq -n \
             --argjson versionCode "$VERSION_CODE" \
             --arg versionName "$VERSION_NAME" \
             --arg apkUrl "$APK_URL" \
+            --arg releaseUrl "$RELEASE_URL" \
             --arg sha256 "$SHA256" \
             --argjson sizeBytes "$SIZE_BYTES" \
             --arg commit "$GITHUB_SHA" \
@@ -112,6 +122,7 @@ jobs:
               versionCode: $versionCode,
               versionName: $versionName,
               apkUrl: $apkUrl,
+              releaseUrl: $releaseUrl,
               sha256: $sha256,
               sizeBytes: $sizeBytes,
               commit: $commit,
@@ -141,7 +152,7 @@ jobs:
         run: |
           set -euo pipefail
           COMMIT_MSG=$(git log -1 --pretty=%s)
-          NOTES=$(printf "Mr. Capsules Android v%s (code %s)\n\n- No content bundled (loads live from https://mr-capsules.vercel.app)\n- Auto-updates web app and APK from GitHub Releases\n- Background content-update notifications from MR-CAPSULES-CONTENT\n\nCommit: %s\nSHA-256: \`%s\`" "$VERSION_NAME" "$VERSION_CODE" "$COMMIT_MSG" "$SHA256")
+          NOTES=$(printf "Mr. Capsules Android v%s (code %s)\n\n- Play-Store-safe minimal permissions: INTERNET, ACCESS_NETWORK_STATE, POST_NOTIFICATIONS\n- No REQUEST_INSTALL_PACKAGES, no in-app APK sideloader, v2/v3 signing only\n- No content bundled (loads live from https://mr-capsules.vercel.app)\n- Auto-updates web app from repo and notifies on content updates\n\nCommit: %s\nSHA-256: \`%s\`" "$VERSION_NAME" "$VERSION_CODE" "$COMMIT_MSG" "$SHA256")
 
           if gh release view apk-latest --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload apk-latest dist/mr-capsules-latest.apk dist/version.json --clobber --repo "$GITHUB_REPOSITORY"

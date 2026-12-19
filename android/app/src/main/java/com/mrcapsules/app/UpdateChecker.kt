@@ -8,8 +8,7 @@ import java.net.URL
 data class ApkReleaseInfo(
     val versionCode: Int,
     val versionName: String,
-    val apkUrl: String,
-    val sha256: String,
+    val releaseUrl: String,
     val notes: String
 )
 
@@ -75,7 +74,8 @@ object UpdateChecker {
             }
         }
 
-        // 3. Check latest signed APK release for in-place shell self-update
+        // 3. Check latest release metadata (opens official GitHub Releases page in browser;
+        //    no in-app APK sideloader or REQUEST_INSTALL_PACKAGES permission)
         val apkUpdate = fetchNewerApkRelease()
         if (apkUpdate != null && notifyInBackground && apkUpdate.versionCode > prefs.lastNotifiedApkVersion) {
             prefs.lastNotifiedApkVersion = apkUpdate.versionCode
@@ -97,18 +97,17 @@ object UpdateChecker {
             val obj = JSONObject(jsonText)
             val versionCode = obj.optInt("versionCode", 0)
             val versionName = obj.optString("versionName", "").trim()
-            val apkUrl = obj.optString("apkUrl", "").trim()
-            val sha256 = obj.optString("sha256", "").trim().lowercase()
+            val candidateUrl = obj.optString("releaseUrl", "").trim()
+                .ifEmpty { BuildConfig.RELEASES_PAGE_URL }
             val notes = obj.optString("notes", "").trim()
 
             if (versionCode <= BuildConfig.VERSION_CODE) return null
-            if (!apkUrl.startsWith(BuildConfig.ALLOWED_APK_PREFIX)) return null
+            if (!candidateUrl.startsWith(BuildConfig.ALLOWED_RELEASE_PREFIX)) return null
 
             ApkReleaseInfo(
                 versionCode = versionCode,
                 versionName = versionName.ifEmpty { versionCode.toString() },
-                apkUrl = apkUrl,
-                sha256 = sha256,
+                releaseUrl = candidateUrl,
                 notes = notes
             )
         } catch (_: Exception) {
