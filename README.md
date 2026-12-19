@@ -14,6 +14,7 @@
 
 <p align="center">
   <a href="https://mr-capsules.vercel.app"><b>[ OPEN APP ]</b></a>&nbsp;&nbsp;
+  <a href="https://github.com/alchemist4real/MR-CAPSULES/releases/tag/apk-latest"><b>[ ANDROID APK ]</b></a>&nbsp;&nbsp;
   <a href="https://mr-capsules.vercel.app/docs"><b>[ READ DOCS ]</b></a>&nbsp;&nbsp;
   <a href="https://mr-capsules.vercel.app/admin"><b>[ ADMIN PORTAL ]</b></a>&nbsp;&nbsp;
   <a href="#-local-development"><b>[ RUN LOCALLY ]</b></a>
@@ -42,6 +43,7 @@ Three things make up the platform:
 ## ◉ Contents
 
 - [Feature tour](#-feature-tour)
+- [Mobile apps (Android APK & iOS/iPadOS PWA)](#-mobile-apps)
 - [How it works](#-how-it-works)
 - [Content model](#-content-model)
 - [Project structure](#-project-structure)
@@ -61,12 +63,12 @@ Three things make up the platform:
 ### Study app — `app.html`
 
 - **Coverflow catalog.** Every module appears as a card with its cover art, grouped by semester and block. Far-away cards are hidden from rendering, so the carousel stays smooth with hundreds of modules.
-- **Module viewer.** Modules open in place. Answers, scores and position are saved per module in `localStorage` (`mrc_modstore:<path>`), and survive renames and moves through a path-history map.
+- **Module viewer.** Modules open in place with a **collapsible top bar** (draggable reveal pill, swipe/tap/keyboard friendly, notch-safe). Answers, scores and position are saved per module in `localStorage` (`mrc_modstore:<path>`), synced to the cloud via `/api/modstore`, and survive renames and moves through a path-history map.
 - **Guest pass.** Visitors can preview a limited set of modules without an account.
 - **Mr. / Mrs. persona.** One toggle switches the app's persona and accent; the choice is remembered on the device.
 - **Guided tour.** First-time users get a step-by-step walkthrough of the catalog and the viewer.
 - **GIF reactions.** A built-in GIF picker (Klipy) for the social corners of the app.
-- **Offline-friendly.** A service worker keeps the shell, fonts, covers and recently opened modules available on poor connections.
+- **Offline-friendly PWA & Web Push.** Installable on iPhone, iPad, Android, and desktop with a service worker, animated install guide, and VAPID Web Push alerts when content updates.
 
 ### Admin portal — `admin.html`
 
@@ -83,6 +85,21 @@ Three things make up the platform:
 ### Documentation — `docs.html`
 
 A tabbed handbook: getting started, using the app, accounts and access, the admin portal, one tab per division (Management, Development, Review & QA) and the MCP and API guide. AI agents can edit it through the `docs_*` tools.
+
+---
+
+## ◉ Mobile apps
+
+Mr. Capsules ships on **Android**, **iPhone**, **iPad**, and desktop without bundling `MR-CAPSULES-CONTENT` — modules always load live from Vercel and the CDN.
+
+| Platform | How to install | Updates & notifications |
+| :--- | :--- | :--- |
+| **Android (APK)** | Direct download from [GitHub Releases (`apk-latest`)](https://github.com/alchemist4real/MR-CAPSULES/releases/download/apk-latest/mr-capsules-latest.apk) | Web UI auto-updates live; `WorkManager` polls `MR-CAPSULES-CONTENT/commits/main.atom` every 15 min for content update notifications; minimal permissions only (`INTERNET`, `ACCESS_NETWORK_STATE`, `POST_NOTIFICATIONS` — no `REQUEST_INSTALL_PACKAGES`). |
+| **iPhone & iPad (PWA)** | Open [mr-capsules.vercel.app](https://mr-capsules.vercel.app) in Safari → **Share** → **Add to Home Screen** (or follow the in-app arrow guide) | Instant auto-update on every deploy; toggle **Settings → Alerts** for **Web Push (VAPID)** notifications (iOS/iPadOS 16.4+ Home Screen app). |
+| **Desktop / Android PWA** | Click **Settings → Home App → Install** (Chrome/Edge) | Instant auto-update + Web Push notifications when **Alerts** is enabled. |
+
+- **Android CI & Play Store:** `.github/workflows/android-apk.yml` builds both a v2/v3-signed APK and a Play Store App Bundle (`mr-capsules-playstore.aab`), auditing permissions via `aapt2 dump permissions`. See [`android/PLAY_STORE_GUIDE.md`](android/PLAY_STORE_GUIDE.md) for Play Console submission details.
+- **Web Push backend:** Routed via `api/device.js` (`/api/push/*` → `lib/push.js`) to stay within Vercel's 12-function Hobby cap. Subscriptions are stored in the private saves repo (`push/subscriptions.json`), and pushes are sent automatically whenever `MR-CAPSULES-CONTENT` receives a push to `main`.
 
 ---
 
@@ -156,12 +173,16 @@ MR-CAPSULES/
 │   ├── github.js         GitHub REST / Git Data helpers
 │   ├── supabase.js       Supabase client and auth helpers
 │   ├── mount.js          Content repository + branch resolution
+│   ├── modstore.js       Per-module cloud save sync
+│   ├── push.js           VAPID Web Push subscribe & broadcast
 │   ├── activity-log.js   Writes to activity_logs
 │   ├── content-commit.js Atomic multi-file commits
 │   └── mcp/              MCP server: transport, auth, dispatch, validation, catalog
 │       └── tools/        One file per tool group
 │
-├── assets/               README banners (animated SVG), cassette art and fonts (OffBit, WOFF2 + TTF)
+├── android/              Native Android WebView shell, CI APK/AAB, Play Store guide
+├── assets/               README banners (animated SVG), PWA icons, cassette art and OffBit fonts
+├── manifest.webmanifest  Web app manifest for iPhone, iPad, Android, and desktop PWA
 ├── supabase/             SQL migrations (migrations/) and legacy scripts (legacy/)
 ├── scripts/              Local servers — not deployed
 ├── docs/                 Engineering notes (docs/upgrade-plan.md)
@@ -184,7 +205,7 @@ All functions run on Node.js in the `sin1` region. Most accept an `action` query
 | `api/tasks.js` | `/api/tasks` | Kanban: list, create, claim, submit, review, approve, reject, notes, logs. |
 | `api/divisions.js` | `/api/divisions` | Division membership and WhatsApp links. |
 | `api/contributions.js` | `/api/contributions` | Points, leaderboard, couple/synergy packages. |
-| `api/device.js` | `/api/device/*`, `/api/telemetry` | Device registration, Safari ITP handling, telemetry ingest. |
+| `api/device.js` | `/api/device/*`, `/api/telemetry`, `/api/modstore`, `/api/push/*` | Device registration, Safari ITP handling, telemetry ingest, cloud save sync, and VAPID Web Push. |
 | `api/env.js` | `/api/env`, `/api/config`, `/api/uptime` | Public client config and personal uptime. |
 | `api/klipy.js` | `/api/klipy` | GIF search proxy. |
 | `api/mcp.js` | `/api/mcp`, `/api/actions/*`, `/api/upload`, `/.well-known/oauth-protected-resource` | MCP server and REST actions. |
@@ -354,6 +375,8 @@ Put these in `.env.local` (never commit it). Only the names are listed here.
 | `MCP_TOOL_SIGNING_SECRET` | Signing server-issued upload records (defaults to the service key) |
 | `DOCTORTABLET_API_URL` | DoctorTablet tools |
 | `CONTENT_CDN` | Optional CDN base for module files |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push (VAPID) notifications for PWA |
+| `PUSH_BROADCAST_SECRET` | Authenticates `POST /api/push/broadcast` from `MR-CAPSULES-CONTENT` CI |
 
 ---
 
