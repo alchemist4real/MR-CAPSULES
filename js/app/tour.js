@@ -2,11 +2,13 @@
   let guideSteps = [];
   let currentGuideStep = 0;
   let originalIframeState = false;
+  let originalIframeBarHidden = false;
   
   // skipGuide removed
   
   function startGuide(mode) {
     originalIframeState = document.getElementById('iframeViewer').classList.contains('active');
+    originalIframeBarHidden = document.getElementById('iframeViewer').classList.contains('bar-hidden');
     document.getElementById('interactionModeModal').classList.remove('active');
     
     guideSteps = [
@@ -35,7 +37,7 @@
       {
         target: '.iframe-header',
         title: 'Reader',
-        text: 'Go back, open the next file or go full screen.',
+        text: 'Go back, open the next file, hide this bar or go full screen.',
         action: 'show-iframe'
       },
       {
@@ -72,6 +74,7 @@
     }
     
     if (step.action === 'show-iframe') {
+      if (typeof setViewerBarHidden === 'function') setViewerBarHidden(false, { persist: false });
       document.getElementById('iframeViewer').classList.add('active');
     } else {
       document.getElementById('iframeViewer').classList.remove('active');
@@ -130,6 +133,9 @@
       document.getElementById('iframeViewer').classList.add('active');
     } else {
       document.getElementById('iframeViewer').classList.remove('active');
+    }
+    if (typeof setViewerBarHidden === 'function') {
+      setViewerBarHidden(originalIframeBarHidden, { persist: false });
     }
     
     updateBackButton(); 

@@ -955,7 +955,7 @@ html.perf-lite .mini-thumb img{ animation:none; }
 /* ══ IFRAME VIEWER ══ */
 .iframe-overlay {
   position: fixed; inset: 0; background: var(--page-finish), var(--c1); z-index: 1000;
-  display: none; flex-direction: column;
+  display: none; flex-direction: column; overflow: hidden;
 }
 .iframe-overlay.active { display: flex; animation: slideUp 0.3s ease; }
 @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
@@ -974,7 +974,57 @@ html.perf-lite .mini-thumb img{ animation:none; }
   position: relative; z-index: 100;
   flex-shrink: 0; box-sizing: border-box;
   min-width: 0;
+  margin-top: 0;
+  transition: margin-top 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease, visibility 0.22s ease;
 }
+.iframe-overlay.bar-hidden .iframe-header {
+  margin-top: calc(-1 * var(--vb-h));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.iframe-overlay.bar-hidden .iframe-loader { top: 0; }
+
+/* Floating pill to reveal the hidden top bar. Draggable left/right along the
+   top edge (saved per device) and swipe-down/tap/click friendly on any device. */
+.vb-show-bar {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 6px);
+  left: var(--vb-handle-x, 50%);
+  translate: -50% 0;
+  z-index: 120;
+  height: 30px; min-width: 56px;
+  padding: 0 12px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  border: 2px solid var(--c3); border-radius: 999px;
+  background: color-mix(in srgb, var(--c1) 92%, transparent);
+  color: var(--c3);
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--c3) 26%, transparent), 0 6px 14px color-mix(in srgb, var(--c4) 18%, transparent);
+  font-family: var(--font-sans); font-size: 11px; letter-spacing: 0.12em; line-height: 1; text-transform: uppercase;
+  white-space: nowrap; cursor: grab;
+  touch-action: none;
+  user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  opacity: 0.86;
+  transition: opacity 0.18s ease, background-color 0.15s ease, color 0.15s ease, transform 0.16s ease, box-shadow 0.08s ease;
+}
+/* Expanded tap target below/above without blocking module buttons beside it */
+.vb-show-bar::after {
+  content: ""; position: absolute; inset: -6px -8px -12px -8px;
+}
+.vb-show-bar[hidden] { display: none; }
+.vb-show-bar svg { width: 16px; height: 16px; flex: none; }
+.vb-show-bar:hover,
+.vb-show-bar:focus-visible,
+.vb-show-bar.dragging {
+  opacity: 1;
+  background: var(--c3);
+  color: var(--c1);
+}
+.vb-show-bar.dragging { cursor: grabbing; transform: scale(1.04); }
+.vb-show-bar:active:not(.dragging) { transform: translateY(1px); box-shadow: 0 1px 0 color-mix(in srgb, var(--c3) 26%, transparent); }
+.vb-show-bar:focus-visible { outline: 3px solid color-mix(in srgb, var(--c3) 55%, transparent); outline-offset: 2px; }
+
 .vb-key.vb-icon { padding: 0; width: var(--kh); }
 .vb-key.vb-next { max-width: 280px; min-width: 0; flex: 0 1 auto; }
 .vb-next-label { flex: none; }
@@ -994,10 +1044,25 @@ html.perf-lite .mini-thumb img{ animation:none; }
   .vb-key.vb-cloud { padding: 0; width: var(--kh); justify-content: center; }
   .vb-key.vb-cloud #iframeCloudLbl { display: none; }
   .vb-key.vb-next { padding: 0 10px; }
+  .vb-show-bar { height: 28px; min-width: 54px; padding: 0 12px; }
+  .vb-show-bar .vb-show-lbl { display: none; }
 }
 @media (max-width: 360px) {
+  .vb-key { --kh: 36px; }
+  .iframe-header { gap: 4px; padding-left: calc(6px + env(safe-area-inset-left, 0px)); padding-right: calc(6px + env(safe-area-inset-right, 0px)); }
+  .vb-actions { gap: 4px; }
   .vb-key.vb-next .vb-next-label { display: none; }
   .vb-key.vb-next { padding: 0; width: var(--kh); }
+}
+/* short landscape phones: compact bar when shown */
+@media (max-height: 500px) and (min-width: 601px) {
+  .iframe-overlay { --vb-h: calc(52px + env(safe-area-inset-top, 0px)); }
+  .vb-key { --kh: 38px; }
+}
+html.perf-lite .iframe-header,
+html.perf-lite .vb-show-bar { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .iframe-header, .vb-show-bar { transition: none !important; }
 }
 
 .btn-text {
