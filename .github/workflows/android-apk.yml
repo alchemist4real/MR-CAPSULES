@@ -1,0 +1,158 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-release
+  cancel-in-progress: false
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 35 SDK & Build Tools
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Decode release signing keystore
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_B64" ]; then
+            echo "::error::ANDROID_KEYSTORE_B64 secret is missing. Configure ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASS, ANDROID_KEY_ALIAS, ANDROID_KEY_PASS."
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/mr-capsules-release.p12"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/mr-capsules-release.p12" >> "$GITHUB_ENV"
+
+      - name: Compute APK version
+        id: version
+        run: |
+          CODE=$((100 + GITHUB_RUN_NUMBER))
+          NAME="1.0.${GITHUB_RUN_NUMBER}"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "Version: $NAME (code $CODE)"
+
+      - name: Build signed release APK
+        working-directory: android
+        env:
+          ANDROID_VERSION_CODE: ${{ steps.version.outputs.code }}
+          ANDROID_VERSION_NAME: ${{ steps.version.outputs.name }}
+          ANDROID_KEYSTORE_PATH: ${{ env.KEYSTORE_PATH }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Verify APK and prepare release metadata
+        id: meta
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          set -euo pipefail
+          APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_SRC" ]; then
+            echo "::error::Release APK not found at $APK_SRC"
+            exit 1
+          fi
+
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          "$SDK_DIR/build-tools/35.0.0/apksigner" verify --verbose "$APK_SRC"
+
+          mkdir -p dist
+          cp "$APK_SRC" dist/mr-capsules-latest.apk
+          SHA256=$(sha256sum dist/mr-capsules-latest.apk | awk '{print $1}')
+          SIZE_BYTES=$(stat -c%s dist/mr-capsules-latest.apk)
+          COMMIT_MSG=$(git log -1 --pretty=%s)
+          UPDATED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          APK_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/apk-latest/mr-capsules-latest.apk"
+
+          jq -n \
+            --argjson versionCode "$VERSION_CODE" \
+            --arg versionName "$VERSION_NAME" \
+            --arg apkUrl "$APK_URL" \
+            --arg sha256 "$SHA256" \
+            --argjson sizeBytes "$SIZE_BYTES" \
+            --arg commit "$GITHUB_SHA" \
+            --arg notes "$COMMIT_MSG" \
+            --arg updatedAt "$UPDATED_AT" \
+            '{
+              versionCode: $versionCode,
+              versionName: $versionName,
+              apkUrl: $apkUrl,
+              sha256: $sha256,
+              sizeBytes: $sizeBytes,
+              commit: $commit,
+              notes: $notes,
+              updatedAt: $updatedAt
+            }' > dist/version.json
+
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "sizeBytes=$SIZE_BYTES" >> "$GITHUB_OUTPUT"
+          cat dist/version.json
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mr-capsules-apk-v${{ steps.version.outputs.name }}
+          path: |
+            dist/mr-capsules-latest.apk
+            dist/version.json
+          retention-days: 30
+
+      - name: Publish apk-latest GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          SHA256: ${{ steps.meta.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          COMMIT_MSG=$(git log -1 --pretty=%s)
+          NOTES=$(printf "Mr. Capsules Android v%s (code %s)\n\n- No content bundled (loads live from https://mr-capsules.vercel.app)\n- Auto-updates web app and APK from GitHub Releases\n- Background content-update notifications from MR-CAPSULES-CONTENT\n\nCommit: %s\nSHA-256: \`%s\`" "$VERSION_NAME" "$VERSION_CODE" "$COMMIT_MSG" "$SHA256")
+
+          if gh release view apk-latest --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload apk-latest dist/mr-capsules-latest.apk dist/version.json --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit apk-latest --title "Mr. Capsules APK v${VERSION_NAME}" --notes "$NOTES" --latest --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create apk-latest dist/mr-capsules-latest.apk dist/version.json \
+              --title "Mr. Capsules APK v${VERSION_NAME}" \
+              --notes "$NOTES" \
+              --latest \
+              --repo "$GITHUB_REPOSITORY"
+          fi
+
+      - name: Clean up signing keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/mr-capsules-release.p12"
