@@ -37,7 +37,7 @@ function walkDir(dir, fileList = []) {
 // Everything in public/ is served to the world, so copy only what the site
 // itself needs (an allowlist), never docs, SQL, dev scripts or package files.
 const PUBLIC_DIRS = new Set(['assets', 'js']);
-const PUBLIC_EXTENSIONS = new Set(['.html', '.css', '.js', '.png', '.svg', '.ico', '.webp', '.jpg', '.jpeg', '.woff2', '.ttf']);
+const PUBLIC_EXTENSIONS = new Set(['.html', '.css', '.js', '.png', '.svg', '.ico', '.webp', '.jpg', '.jpeg', '.woff2', '.ttf', '.webmanifest']);
 const PRIVATE_FILES = new Set(['build.js']);
 
 function copyStaticAssets(publicDir) {
