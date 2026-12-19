@@ -2,6 +2,7 @@
 // Advanced Serverless Device Tracking, Safari ITP Recognition & Telemetry Ingest
 import crypto from 'crypto';
 import modstoreHandler from '../lib/modstore.js';
+import pushHandler from '../lib/push.js';
 
 function parseCookie(cookieStr, key) {
   if (!cookieStr) return null;
@@ -144,6 +145,9 @@ export default async function handler(req, res) {
   const _urlObj = new URL(req.url, `https://${_host}`);
   if (req.query?.action === 'modstore' || _urlObj.pathname === '/api/modstore') {
     return modstoreHandler(req, res);
+  }
+  if (req.query?.action === 'push' || _urlObj.pathname.startsWith('/api/push')) {
+    return pushHandler(req, res);
   }
 
   res.setHeader('Access-Control-Allow-Origin', '*');

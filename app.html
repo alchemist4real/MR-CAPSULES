@@ -25,7 +25,7 @@
 <link rel="preload" href="/assets/fonts/OffBit-Dot.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/js/theme.js?v=1"></script>
 <link rel="stylesheet" href="/tokens.css?v=2.4">
-<link rel="stylesheet" href="/index-styles.css?v=5.0">
+<link rel="stylesheet" href="/index-styles.css?v=5.1">
 <link rel="stylesheet" href="/app-styles.css?v=3">
 <link rel="stylesheet" href="/loader.css?v=3">
 <script src="/js/app/loader.js?v=2"></script>
@@ -354,17 +354,44 @@
   </div>
 </div>
 
-<!-- Install PWA Guide Modal (iPhone / iPad Safari) -->
-<div id="installPwaModal" class="mx-overlay" role="dialog" aria-modal="true" aria-labelledby="installPwaTitle">
-  <div class="mx-card">
-    <div class="mx-head" id="installPwaTitle">ADD TO HOME</div>
-    <p class="mx-sub">Install Mr. Capsules on iPhone or iPad.</p>
-    <div class="mx-steps">
-      <div class="mx-step"><span class="mx-step-num">1</span><span class="mx-step-txt">Tap <strong>Share</strong> in Safari.</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M4 13v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/></svg></div>
-      <div class="mx-step"><span class="mx-step-num">2</span><span class="mx-step-txt">Tap <strong>Add to Home Screen</strong>.</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg></div>
-      <div class="mx-step"><span class="mx-step-num">3</span><span class="mx-step-txt">Open it from your Home Screen.</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></div>
+<!-- 1-week Release Alert Modal (Android APK + iPhone/iPad PWA) -->
+<div id="releaseModal" class="mx-overlay" role="dialog" aria-modal="true" aria-labelledby="releaseModalTitle">
+  <div class="mx-card mx-release-card">
+    <div class="mx-head"><span id="releaseModalTitle">NEW RELEASE</span>
+      <button type="button" class="mx-x" id="btnCloseRelease" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
     </div>
-    <button type="button" id="btnCloseInstallModal" class="auth-btn">GOT IT</button>
+    <p class="mx-sub">Get Mr. Capsules on Android, iPhone, or iPad.</p>
+    <div class="mx-release-actions" id="releaseActions">
+      <a id="btnReleaseApk" href="https://github.com/alchemist4real/MR-CAPSULES/releases/download/apk-latest/mr-capsules-latest.apk" download rel="noopener" class="auth-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+        <span>DOWNLOAD APK</span>
+      </a>
+      <button type="button" id="btnReleasePwa" class="auth-btn auth-btn-outline">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M4 13v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/></svg>
+        <span>INSTALL PWA</span>
+      </button>
+    </div>
+    <p class="mx-release-meta">Android APK or iOS/iPadOS Home Screen app. Live updates, zero bundled content.</p>
+    <label class="mx-check" for="releaseDontShowCb">
+      <input type="checkbox" id="releaseDontShowCb">
+      <span class="mx-check-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+      <span>Don't show again</span>
+    </label>
+    <button type="button" id="btnReleaseLater" class="mx-link">NOT NOW</button>
+  </div>
+</div>
+
+<!-- Animated Arrow-Pointer PWA Install Guide -->
+<div id="pwaGuideOverlay" class="mx-overlay pwa-guide-overlay" role="dialog" aria-modal="true" aria-labelledby="pwaGuideTitle" data-guide="iphone" data-pos="bottom">
+  <div class="pwa-arrow-cue" id="pwaArrowCue" aria-hidden="true">
+    <span class="pwa-arrow-pill" id="pwaGuideLabel">TAP SHARE BELOW</span>
+    <svg class="pwa-arrow-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16"/><path d="m6 14 6 6 6-6"/></svg>
+  </div>
+  <div class="mx-card">
+    <div class="mx-head" id="pwaGuideTitle">ADD TO HOME</div>
+    <p class="mx-sub" id="pwaGuideSub">Install Mr. Capsules on iPhone or iPad.</p>
+    <div class="mx-steps" id="pwaGuideSteps"></div>
+    <button type="button" id="btnClosePwaGuide" class="auth-btn">GOT IT</button>
   </div>
 </div>
 
@@ -395,7 +422,7 @@
 <script src="/js/app/auth.js?v=6"></script>
 <script src="/js/app/admin-check.js?v=3"></script>
 <script src="/js/app/tour.js?v=4"></script>
-<script src="/js/app/pwa.js?v=1"></script>
+<script src="/js/app/pwa.js?v=2"></script>
 <script>if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){});});}</script>
 </body>
 </html>

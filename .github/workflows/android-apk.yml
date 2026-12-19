@@ -64,7 +64,7 @@ jobs:
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "Version: $NAME (code $CODE)"
 
-      - name: Build signed release APK
+      - name: Build signed release APK and Play Store AAB
         working-directory: android
         env:
           ANDROID_VERSION_CODE: ${{ steps.version.outputs.code }}
@@ -73,7 +73,7 @@ jobs:
           ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
-        run: gradle assembleRelease --no-daemon --stacktrace
+        run: gradle assembleRelease bundleRelease --no-daemon --stacktrace
 
       - name: Verify APK and prepare release metadata
         id: meta
@@ -101,6 +101,10 @@ jobs:
 
           mkdir -p dist
           cp "$APK_SRC" dist/mr-capsules-latest.apk
+          AAB_SRC="android/app/build/outputs/bundle/release/app-release.aab"
+          if [ -f "$AAB_SRC" ]; then
+            cp "$AAB_SRC" dist/mr-capsules-playstore.aab
+          fi
           SHA256=$(sha256sum dist/mr-capsules-latest.apk | awk '{print $1}')
           SIZE_BYTES=$(stat -c%s dist/mr-capsules-latest.apk)
           COMMIT_MSG=$(git log -1 --pretty=%s)
@@ -134,12 +138,13 @@ jobs:
           echo "sizeBytes=$SIZE_BYTES" >> "$GITHUB_OUTPUT"
           cat dist/version.json
 
-      - name: Upload APK artifact
+      - name: Upload APK and Play Store AAB artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: mr-capsules-apk-v${{ steps.version.outputs.name }}
+          name: mr-capsules-android-v${{ steps.version.outputs.name }}
           path: |
             dist/mr-capsules-latest.apk
+            dist/mr-capsules-playstore.aab
             dist/version.json
           retention-days: 30
 
