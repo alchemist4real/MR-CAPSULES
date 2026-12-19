@@ -29,7 +29,7 @@
  * (see vercel.json), so browsers pick up the replacement on the next visit.
  */
 
-const VERSION = 'mrc-v1';
+const VERSION = 'mrc-v2';
 const PAGES = `${VERSION}-pages`;
 const ASSETS = `${VERSION}-assets`;
 const CONTENT = `${VERSION}-content`;
@@ -81,6 +81,7 @@ function classify(req, url) {
   if (url.origin === self.location.origin) {
     if (PASS_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) return null;
     if (req.mode === 'navigate') return 'navigate';
+    if (url.pathname === '/manifest.webmanifest') return 'fresh';
     if (STATIC_RE.test(url.pathname) && url.pathname !== '/sw.js') {
       // JS/CSS must match the fresh HTML (the ?v= numbers are not always
       // bumped), so they go network-first; images and fonts can come from cache.
@@ -251,3 +252,61 @@ async function trimCache(cache, max) {
     await cache.delete(keys[i]);
   }
 }
+
+// ---------- push & notification events ----------
+
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'Content updated',
+    body: 'New or updated modules are ready in Mr. Capsules.',
+    url: '/app',
+    tag: 'mrc-content-update'
+  };
+  if (event.data) {
+    try {
+      const data = event.data.json();
+      if (data && typeof data === 'object') {
+        if (typeof data.title === 'string' && data.title.trim()) payload.title = data.title.trim();
+        if (typeof data.body === 'string' && data.body.trim()) payload.body = data.body.trim();
+        if (typeof data.url === 'string' && data.url.startsWith('/')) payload.url = data.url;
+        if (typeof data.tag === 'string' && data.tag.trim()) payload.tag = data.tag.trim();
+      }
+    } catch (err) {
+      const text = event.data.text();
+      if (text && text.trim()) payload.body = text.trim();
+    }
+  }
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/assets/icons/icon-192.png',
+      badge: '/assets/icons/icon-192.png',
+      tag: payload.tag,
+      renotify: true,
+      data: { url: payload.url }
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const rawUrl = (event.notification.data && event.notification.data.url) || '/app';
+  const targetUrl = typeof rawUrl === 'string' && rawUrl.startsWith('/') ? rawUrl : '/app';
+
+  event.waitUntil((async () => {
+    const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of windowClients) {
+      try {
+        const u = new URL(client.url);
+        if (u.origin === self.location.origin) {
+          await client.focus();
+          client.postMessage({ type: 'MRC_CONTENT_UPDATED', url: targetUrl });
+          return;
+        }
+      } catch (err) {}
+    }
+    if (self.clients.openWindow) {
+      await self.clients.openWindow(targetUrl);
+    }
+  })());
+});

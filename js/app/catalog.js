@@ -156,12 +156,21 @@ async function backgroundSync(force = false, fresh = false) {
     }
     if (res.ok) {
       lastCatalogSyncAt = Date.now();
+      const etag = res.headers.get('ETag') || '';
       const freshData = await res.json();
       if (!freshData || !freshData.semesters) return null;
 
       const currentPaths = (rawData?.files || []).map(f => f.path).sort().join(',');
       const freshPaths = (freshData.files || []).map(f => f.path).sort().join(',');
       const isContentDifferent = currentPaths !== freshPaths;
+
+      if (etag) {
+        try {
+          window.dispatchEvent(new CustomEvent('mrc:content-etag', {
+            detail: { etag, moduleCount: freshData.files?.length || 0, isDifferent: isContentDifferent }
+          }));
+        } catch (e) {}
+      }
 
       if (isContentDifferent || force || !catalog || catalog.length === 0) {
         console.log(`[Sync] Live catalog updated (${freshData.files?.length || 0} modules). Difference: ${isContentDifferent}`);
