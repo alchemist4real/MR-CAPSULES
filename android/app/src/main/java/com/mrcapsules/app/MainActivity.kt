@@ -27,7 +27,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -41,7 +40,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONObject
-import java.io.File
 import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
@@ -61,9 +59,7 @@ class MainActivity : AppCompatActivity() {
 
     private var pendingContentRefresh = false
     private var pendingApkPrompt = false
-    private var pendingApkFile: File? = null
     private var pendingApkRelease: ApkReleaseInfo? = null
-    private var waitingForInstallPermission = false
     private var updateDialog: AlertDialog? = null
     private var isPageReady = false
     private var isCheckingUpdates = false
@@ -119,14 +115,6 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         webView.onResume()
-
-        if (waitingForInstallPermission) {
-            waitingForInstallPermission = false
-            val file = pendingApkFile
-            if (file != null && file.exists() && ApkInstaller.canInstallPackages(this)) {
-                launchApkInstallSafely(file)
-            }
-        }
 
         if (pendingContentRefresh && isPageReady) {
             val currentUrl = webView.url ?: ""
@@ -200,7 +188,7 @@ class MainActivity : AppCompatActivity() {
             useWideViewPort = true
             loadWithOverviewMode = true
             setSupportMultipleWindows(true)
-            javaScriptCanOpenWindowsAutomatically = true
+            javaScriptCanOpenWindowsAutomatically = false
             cacheMode = WebSettings.LOAD_DEFAULT
             userAgentString = "$userAgentString MrCapsulesApp/${BuildConfig.VERSION_NAME}"
         }
@@ -567,14 +555,12 @@ class MainActivity : AppCompatActivity() {
         val dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_update, null)
         val titleEl = dialogView.findViewById<TextView>(R.id.updateDialogTitle)
         val msgEl = dialogView.findViewById<TextView>(R.id.updateDialogMessage)
-        val progressBar = dialogView.findViewById<ProgressBar>(R.id.updateProgressBar)
-        val progressText = dialogView.findViewById<TextView>(R.id.updateProgressText)
         val btnUpdate = dialogView.findViewById<AppCompatButton>(R.id.btnUpdateNow)
         val btnLater = dialogView.findViewById<AppCompatButton>(R.id.btnUpdateLater)
 
         titleEl.text = "UPDATE v${release.versionName}"
         val details = buildString {
-            append("A newer Mr. Capsules APK is ready.")
+            append("A newer Mr. Capsules release is available on GitHub.")
             if (release.notes.isNotBlank()) {
                 append("\n\n")
                 append(release.notes)
@@ -590,64 +576,12 @@ class MainActivity : AppCompatActivity() {
         updateDialog = dialog
 
         btnLater.setOnClickListener { dialog.dismiss() }
-
         btnUpdate.setOnClickListener {
-            btnUpdate.isEnabled = false
-            btnLater.isEnabled = false
-            btnUpdate.text = "DOWNLOADING…"
-            progressBar.visibility = View.VISIBLE
-            progressText.visibility = View.VISIBLE
-            progressBar.isIndeterminate = true
-            progressText.text = "Starting download…"
-
-            executor.execute {
-                val dlResult = ApkInstaller.downloadApk(applicationContext, release) { pct ->
-                    mainHandler.post {
-                        if (isDestroyedFlag || isFinishing) return@post
-                        progressBar.isIndeterminate = false
-                        progressBar.progress = pct
-                        progressText.text = "$pct%"
-                    }
-                }
-                mainHandler.post {
-                    if (isDestroyedFlag || isFinishing) return@post
-                    dlResult.onSuccess { apkFile ->
-                        pendingApkFile = apkFile
-                        if (ApkInstaller.canInstallPackages(this)) {
-                            dialog.dismiss()
-                            launchApkInstallSafely(apkFile)
-                        } else {
-                            waitingForInstallPermission = true
-                            btnUpdate.isEnabled = true
-                            btnLater.isEnabled = true
-                            btnUpdate.text = "ALLOW & INSTALL"
-                            progressText.text = "Enable 'Install unknown apps' for Mr. Capsules."
-                            btnUpdate.setOnClickListener {
-                                waitingForInstallPermission = true
-                                ApkInstaller.openInstallPermissionSettings(this)
-                            }
-                            ApkInstaller.openInstallPermissionSettings(this)
-                        }
-                    }.onFailure { err ->
-                        btnUpdate.isEnabled = true
-                        btnLater.isEnabled = true
-                        btnUpdate.text = getString(R.string.update_now)
-                        progressBar.visibility = View.GONE
-                        progressText.text = "Download failed: ${err.message ?: "error"}"
-                    }
-                }
-            }
+            dialog.dismiss()
+            openExternal(Uri.parse(release.releaseUrl))
         }
 
         dialog.show()
-    }
-
-    private fun launchApkInstallSafely(apkFile: File) {
-        try {
-            ApkInstaller.launchInstaller(this, apkFile)
-        } catch (e: Exception) {
-            Toast.makeText(this, "Couldn't start installer: ${e.message}", Toast.LENGTH_LONG).show()
-        }
     }
 
     companion object {

@@ -32,7 +32,8 @@ android {
         buildConfigField("String", "CONTENT_ATOM_URL", "\"https://github.com/alchemist4real/MR-CAPSULES-CONTENT/commits/main.atom\"")
         buildConfigField("String", "WEB_ATOM_URL", "\"https://github.com/alchemist4real/MR-CAPSULES/commits/main.atom\"")
         buildConfigField("String", "APK_VERSION_URL", "\"https://github.com/alchemist4real/MR-CAPSULES/releases/download/apk-latest/version.json\"")
-        buildConfigField("String", "ALLOWED_APK_PREFIX", "\"https://github.com/alchemist4real/MR-CAPSULES/\"")
+        buildConfigField("String", "RELEASES_PAGE_URL", "\"https://github.com/alchemist4real/MR-CAPSULES/releases/tag/apk-latest\"")
+        buildConfigField("String", "ALLOWED_RELEASE_PREFIX", "\"https://github.com/alchemist4real/MR-CAPSULES/releases/\"")
     }
 
     signingConfigs {
@@ -43,7 +44,8 @@ android {
                 keyAlias = keyAliasEnv
                 keyPassword = keyPassEnv
                 storeType = if (keystorePath.endsWith(".p12", ignoreCase = true) || keystorePath.endsWith(".pfx", ignoreCase = true)) "PKCS12" else "JKS"
-                enableV1Signing = true
+                // minSdk 24 supports APK Signature Scheme v2/v3; disable legacy v1 JAR signing
+                enableV1Signing = false
                 enableV2Signing = true
                 enableV3Signing = true
             }
