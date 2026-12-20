@@ -1,8 +1,11 @@
 [package]
 name = "mr-capsules"
 version = "2.0.0"
-description = "Mr. Capsules desktop and mobile shell (no content bundled)"
+description = "Interactive practice questions and study modules (live web shell, no content bundled)"
 authors = ["Mr. Capsules Community"]
+license = "MIT"
+homepage = "https://mr-capsules.vercel.app"
+repository = "https://github.com/alchemist4real/MR-CAPSULES"
 edition = "2021"
 
 [lib]
@@ -20,3 +23,14 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "charset"] }
 tokio = { version = "1", features = ["time"] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-window-state = "2"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
