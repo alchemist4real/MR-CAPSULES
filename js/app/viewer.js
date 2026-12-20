@@ -1026,7 +1026,54 @@ function injectModuleStorageShim(html, seed, cloudMeta) {
   const seedJson = JSON.stringify(seed || {}).replace(/</g, '\\u003c');
   const metaJson = JSON.stringify(cloudMeta || { state: 'idle', username: '', updatedAt: 0, message: '' }).replace(/</g, '\\u003c');
   const perfCss = '<style data-mrc-perf>html,body{-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;}button,a,label{-webkit-tap-highlight-color:transparent;touch-action:manipulation;}</style>';
-  const remoteScript = '<script>(function(){window.addEventListener("message",function(e){var d=e.data;if(!d||d.__mrcRemote!=="scroll")return;var dy=Number(d.delta)||0;try{window.scrollBy({top:dy,behavior:"smooth"});}catch(err){window.scrollBy(0,dy);}});})();<\/script>';
+  const remoteScript = '<script>(function(){' +
+    'var map=Object.create(null),seq=0,lastSig="",scanTimer=0;' +
+    'function isVis(el){if(!el||el.disabled)return false;var s=getComputedStyle(el);if(s.display==="none"||s.visibility==="hidden"||parseFloat(s.opacity)===0)return false;var r=el.getBoundingClientRect();return r.width>=16&&r.height>=16;}' +
+    'function lbl(el){var t=(el.getAttribute("aria-label")||el.innerText||el.value||el.getAttribute("placeholder")||el.title||"").replace(/\\s+/g," ").trim();return t.slice(0,32);}' +
+    'function reg(el){var id=el.getAttribute("data-mrc-cid");if(!id){id="c"+(++seq);el.setAttribute("data-mrc-cid",id);}map[id]=el;return id;}' +
+    'function isActive(el){return el.classList.contains("active")||el.classList.contains("selected")||el.getAttribute("aria-selected")==="true"||el.getAttribute("aria-pressed")==="true"||el.checked===true;}' +
+    'function scan(){' +
+    'map=Object.create(null);' +
+    'var tabs=[],choices=[],actions=[],inputs=[],generic=[],qPrev=null,qNext=null,seen=new Set();' +
+    'var els=document.querySelectorAll("[role=tab],.tab,.tab-btn,[data-tab],.option,.choice,.opt,[data-option],button,a[role=button],input[type=radio],input[type=text],input[type=number],input[type=search],textarea");' +
+    'for(var i=0;i<els.length&&i<320;i++){' +
+    'var el=els[i];if(seen.has(el)||!isVis(el))continue;seen.add(el);' +
+    'var tag=el.tagName.toLowerCase(),type=(el.type||"").toLowerCase(),cls=(typeof el.className==="string"?el.className:"").toLowerCase(),txt=lbl(el),tl=txt.toLowerCase();' +
+    'if(tag==="textarea"||(tag==="input"&&(type==="text"||type==="number"||type==="search"))){' +
+    'if(inputs.length<3)inputs.push({id:reg(el),label:(el.getAttribute("placeholder")||el.getAttribute("aria-label")||"TYPE ANSWER").slice(0,26),value:String(el.value||"").slice(0,80),kind:type==="number"?"number":"text"});' +
+    'continue;}' +
+    'if(tag==="input"&&type==="radio"){' +
+    'var lab=el.closest("label")||document.querySelector("label[for=\\""+el.id+"\\"]")||el.parentElement;' +
+    'var ltxt=lab?lbl(lab):txt;if(choices.length<6)choices.push({id:reg(el),key:String.fromCharCode(65+choices.length),label:(ltxt||String.fromCharCode(65+choices.length)).slice(0,28),active:!!el.checked});' +
+    'continue;}' +
+    'if(!txt)continue;' +
+    'if(el.getAttribute("role")==="tab"||el.hasAttribute("data-tab")||/\\btab\\b|\\btab-btn\\b/.test(cls)){' +
+    'if(tabs.length<6)tabs.push({id:reg(el),label:txt.slice(0,18),active:isActive(el)});continue;}' +
+    'if(/\\b(option|choice|opt|answer-btn|quiz-opt)\\b/.test(cls)||el.hasAttribute("data-option")||/^[a-e][.)\\s]/i.test(txt)){' +
+    'if(choices.length<6){var km=txt.match(/^([A-E])[.)\\s:]/i);choices.push({id:reg(el),key:km?km[1].toUpperCase():String.fromCharCode(65+choices.length),label:txt.slice(0,28),active:isActive(el)});}continue;}' +
+    'if(!qPrev&&/^(prev|previous|back|sebelumnya|<|←)\\b/i.test(tl)){qPrev={id:reg(el),label:txt.slice(0,16)};continue;}' +
+    'if(!qNext&&/^(next|lanjut|berikutnya|>|→)\\b/i.test(tl)){qNext={id:reg(el),label:txt.slice(0,16)};continue;}' +
+    'if(/\\b(check|submit|verify|answer|reveal|show|cek|jawab|kunci|pembahasan|explain|hint|petunjuk|flip|balik|reset|retry|ulang|mulai|start|finish|selesai|score|skor)\\b/i.test(tl)){' +
+    'if(actions.length<6)actions.push({id:reg(el),label:txt.slice(0,18),active:isActive(el)});continue;}' +
+    'if((tag==="button"||el.getAttribute("role")==="button")&&generic.length<8){generic.push({id:reg(el),label:txt.slice(0,18),active:isActive(el)});}' +
+    '}' +
+    'var out={tabs:tabs,choices:choices,actions:actions,inputs:inputs,qPrev:qPrev,qNext:qNext,generic:(choices.length||actions.length||tabs.length||qPrev||qNext||inputs.length)?[]:generic};' +
+    'var sig=JSON.stringify(out);if(sig!==lastSig){lastSig=sig;try{parent.postMessage({__mrcRemoteControls:1,controls:out},"*");}catch(e){}}' +
+    '}' +
+    'function sched(){if(scanTimer)clearTimeout(scanTimer);scanTimer=setTimeout(scan,180);}' +
+    'window.addEventListener("message",function(e){' +
+    'var d=e.data;if(!d||!d.__mrcRemote)return;' +
+    'if(d.__mrcRemote==="scroll"){var dy=Number(d.delta)||0;try{window.scrollBy({top:dy,behavior:"smooth"});}catch(err){window.scrollBy(0,dy);}return;}' +
+    'if(d.__mrcRemote==="scan"){lastSig="";scan();return;}' +
+    'if(d.__mrcRemote==="click"){var el=map[d.cid];if(el){try{el.scrollIntoView({block:"center",behavior:"smooth"});}catch(err){}try{el.click();}catch(err){}sched();}return;}' +
+    'if(d.__mrcRemote==="input"){var inp=map[d.cid];if(inp){try{inp.focus();inp.value=String(d.value||"");inp.dispatchEvent(new Event("input",{bubbles:true}));inp.dispatchEvent(new Event("change",{bubbles:true}));if(d.submit){inp.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",code:"Enter",bubbles:true}));inp.dispatchEvent(new KeyboardEvent("keyup",{key:"Enter",code:"Enter",bubbles:true}));}}catch(err){}sched();}}' +
+    '});' +
+    'document.addEventListener("click",sched,true);' +
+    'document.addEventListener("DOMContentLoaded",sched);' +
+    'window.addEventListener("load",sched);' +
+    'try{new MutationObserver(sched).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:["class","aria-selected","aria-pressed","checked","style","hidden"]});}catch(err){}' +
+    'setTimeout(scan,350);' +
+    '})();<\/script>';
   const shim = perfCss + remoteScript + '<script>(function(){window.__MRC_HOST__=true;window.__MRC_CLOUD_META__=' + metaJson + ';' +
     'try{window.localStorage.getItem("__probe");return;}catch(e){}' +
     'var d=Object.create(null),seed=' + seedJson + ';for(var k in seed)d[k]=String(seed[k]);' +
@@ -1052,6 +1099,10 @@ window.addEventListener('message', (e) => {
   // Sandboxed module iframe posts from an opaque origin ("null"); anything else must be this origin.
   if (e.origin !== 'null' && e.origin !== window.location.origin) return;
   if (!m || !viewerFrame || e.source !== viewerFrame.contentWindow) return;
+  if (m.__mrcRemoteControls === 1) {
+    window.dispatchEvent(new CustomEvent('mrc:remote-controls', { detail: m.controls }));
+    return;
+  }
   if (m.__mrcCloudReq === 1) {
     if (m.op === 'status') {
       postCloudToFrame({ type: 'status', ...window.__mrcCloudMeta });

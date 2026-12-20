@@ -29,6 +29,7 @@
   let expiresAt = 0;
   let mode = 'idle'; // idle | host | remote | approving
   let remoteState = { title: 'MR. CAPSULES', viewing: false, barHidden: false };
+  let lastControls = null;
 
   // ── Web Crypto helpers ──
   function toBase64Url(bytes) {
@@ -288,12 +289,27 @@
   function broadcastHostState() {
     if (!activeChannel || mode !== 'host') return;
     try {
+      const state = getHostViewerState();
       activeChannel.send({
         type: 'broadcast',
         event: 'state',
-        payload: getHostViewerState()
+        payload: state
       }).catch(() => {});
+      if (state.viewing && lastControls) {
+        activeChannel.send({
+          type: 'broadcast',
+          event: 'controls',
+          payload: lastControls
+        }).catch(() => {});
+      }
     } catch (e) {}
+  }
+
+  function requestHostRescan() {
+    const frame = document.getElementById('viewerFrame');
+    if (frame && frame.contentWindow) {
+      try { frame.contentWindow.postMessage({ __mrcRemote: 'scan' }, '*'); } catch (e) {}
+    }
   }
 
   function execRemoteCommand(cmd) {
@@ -354,6 +370,24 @@
         break;
       case 'sync':
         document.getElementById('btnManualSyncCatalog')?.click();
+        break;
+      case 'rescan':
+        requestHostRescan();
+        break;
+      case 'ctrl_click':
+        if (viewing && frame && frame.contentWindow && cmd.cid) {
+          frame.contentWindow.postMessage({ __mrcRemote: 'click', cid: String(cmd.cid) }, '*');
+        }
+        break;
+      case 'ctrl_input':
+        if (viewing && frame && frame.contentWindow && cmd.cid) {
+          frame.contentWindow.postMessage({
+            __mrcRemote: 'input',
+            cid: String(cmd.cid),
+            value: String(cmd.value || ''),
+            submit: Boolean(cmd.submit)
+          }, '*');
+        }
         break;
       default:
         break;
@@ -468,6 +502,7 @@
 
     ch.on('broadcast', { event: 'request_state' }, () => {
       broadcastHostState();
+      requestHostRescan();
     });
 
     ch.on('broadcast', { event: 'disconnect' }, () => {
@@ -506,6 +541,142 @@
     return modal;
   }
 
+  function makeEl(tag, cls, text) {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function sendCmd(payload) {
+    if (!activeChannel) return;
+    if (navigator.vibrate) try { navigator.vibrate(14); } catch (e) {}
+    activeChannel.send({ type: 'broadcast', event: 'cmd', payload }).catch(() => {});
+  }
+
+  function renderAdaptiveControls(controls) {
+    const host = document.getElementById('remoteAdaptiveArea');
+    const browsePad = document.getElementById('remoteBrowsePad');
+    const viewBar = document.getElementById('remoteViewBar');
+    if (!host) return;
+
+    const viewing = Boolean(remoteState.viewing);
+    if (browsePad) browsePad.hidden = viewing;
+    if (viewBar) viewBar.hidden = !viewing;
+    host.hidden = !viewing;
+    host.replaceChildren();
+    if (!viewing) return;
+
+    const c = controls || {};
+    const tabs = Array.isArray(c.tabs) ? c.tabs : [];
+    const choices = Array.isArray(c.choices) ? c.choices : [];
+    const actions = Array.isArray(c.actions) ? c.actions : [];
+    const inputs = Array.isArray(c.inputs) ? c.inputs : [];
+    const generic = Array.isArray(c.generic) ? c.generic : [];
+    const hasAny = tabs.length || choices.length || actions.length || inputs.length || c.qPrev || c.qNext || generic.length;
+
+    // 1. Shoulder Tabs (e.g. Lecture / Quiz / Flashcard)
+    if (tabs.length) {
+      const strip = makeEl('div', 'remote-tabs');
+      tabs.forEach((t) => {
+        const b = makeEl('button', 'remote-tab' + (t.active ? ' is-active' : ''), t.label);
+        b.type = 'button';
+        b.addEventListener('click', () => sendCmd({ action: 'ctrl_click', cid: t.id }));
+        strip.appendChild(b);
+      });
+      host.appendChild(strip);
+    }
+
+    // 2. Adaptive Input Box (fill-in / isian questions)
+    if (inputs.length) {
+      inputs.slice(0, 2).forEach((inp) => {
+        const row = makeEl('form', 'remote-input-row');
+        const field = makeEl('input', 'auth-input remote-input');
+        field.type = inp.kind === 'number' ? 'number' : 'text';
+        field.placeholder = (inp.label || 'TYPE ANSWER').toUpperCase();
+        field.value = inp.value || '';
+        const sendBtn = makeEl('button', 'remote-send-btn', 'SEND');
+        sendBtn.type = 'submit';
+        row.addEventListener('submit', (e) => {
+          e.preventDefault();
+          sendCmd({ action: 'ctrl_input', cid: inp.id, value: field.value, submit: true });
+        });
+        row.appendChild(field);
+        row.appendChild(sendBtn);
+        host.appendChild(row);
+      });
+    }
+
+    // 3. Arcade Choice Diamond (A / B / C / D / E)
+    if (choices.length) {
+      const label = makeEl('div', 'remote-section-lbl', 'CHOICES');
+      host.appendChild(label);
+      const grid = makeEl('div', 'remote-choices' + (choices.length === 5 ? ' is-5' : ''));
+      choices.forEach((ch) => {
+        const btn = makeEl('button', 'remote-choice' + (ch.active ? ' is-active' : ''));
+        btn.type = 'button';
+        const k = makeEl('strong', 'remote-choice-key', ch.key || '?');
+        const sub = makeEl('span', 'remote-choice-txt', (ch.label || '').replace(/^[A-E][.)\s:]+/i, '').trim() || 'OPTION');
+        btn.appendChild(k);
+        btn.appendChild(sub);
+        btn.addEventListener('click', () => sendCmd({ action: 'ctrl_click', cid: ch.id }));
+        grid.appendChild(btn);
+      });
+      host.appendChild(grid);
+    }
+
+    // 4. Question Step Nav (inside module)
+    if (c.qPrev || c.qNext) {
+      const nav = makeEl('div', 'remote-qnav');
+      const prevBtn = makeEl('button', 'remote-key remote-key-sm', c.qPrev ? ('< ' + c.qPrev.label.toUpperCase()) : '< PREV');
+      prevBtn.type = 'button';
+      prevBtn.disabled = !c.qPrev;
+      if (c.qPrev) prevBtn.addEventListener('click', () => sendCmd({ action: 'ctrl_click', cid: c.qPrev.id }));
+      const nextBtn = makeEl('button', 'remote-key remote-key-sm remote-key-primary', c.qNext ? (c.qNext.label.toUpperCase() + ' >') : 'NEXT >');
+      nextBtn.type = 'button';
+      nextBtn.disabled = !c.qNext;
+      if (c.qNext) nextBtn.addEventListener('click', () => sendCmd({ action: 'ctrl_click', cid: c.qNext.id }));
+      nav.appendChild(prevBtn);
+      nav.appendChild(nextBtn);
+      host.appendChild(nav);
+    }
+
+    // 5. Quiz / Module Action Buttons (Check, Reveal, Flip, Hint, Reset)
+    if (actions.length) {
+      const actGrid = makeEl('div', 'remote-actions');
+      actions.forEach((a) => {
+        const b = makeEl('button', 'remote-action' + (a.active ? ' is-active' : ''), a.label.toUpperCase());
+        b.type = 'button';
+        b.addEventListener('click', () => sendCmd({ action: 'ctrl_click', cid: a.id }));
+        actGrid.appendChild(b);
+      });
+      host.appendChild(actGrid);
+    }
+
+    // 6. Generic fallback buttons when module uses custom controls
+    if (generic.length) {
+      const label = makeEl('div', 'remote-section-lbl', 'MODULE CONTROLS');
+      host.appendChild(label);
+      const genGrid = makeEl('div', 'remote-actions');
+      generic.forEach((g) => {
+        const b = makeEl('button', 'remote-action' + (g.active ? ' is-active' : ''), g.label.toUpperCase());
+        b.type = 'button';
+        b.addEventListener('click', () => sendCmd({ action: 'ctrl_click', cid: g.id }));
+        genGrid.appendChild(b);
+      });
+      host.appendChild(genGrid);
+    }
+
+    if (!hasAny) {
+      const empty = makeEl('div', 'remote-empty', 'SCANNING MODULE… USE SCROLL BELOW');
+      const rescan = makeEl('button', 'mx-row-btn', 'RESCAN');
+      rescan.type = 'button';
+      rescan.addEventListener('click', () => sendCmd({ action: 'rescan' }));
+      empty.appendChild(rescan);
+      host.appendChild(empty);
+    }
+  }
+
   function openRemoteController() {
     let ov = document.getElementById('remoteController');
     if (ov) ov.remove();
@@ -517,58 +688,54 @@
     ov.setAttribute('aria-label', 'Phone Remote Controller');
     ov.innerHTML =
       '<div class="remote-head">' +
-        '<span class="remote-live"><i></i>LIVE REMOTE</span>' +
+        '<span class="remote-live"><i></i>ADAPTIVE REMOTE</span>' +
         '<button type="button" class="mx-row-btn" id="btnRemoteDisconnect">DONE</button>' +
       '</div>' +
       '<div class="remote-screen">' +
         '<span class="remote-mode" id="remoteModeBadge">BROWSING</span>' +
         '<div class="remote-title" id="remoteTitleVal">MR. CAPSULES</div>' +
       '</div>' +
-      '<div class="remote-transport">' +
-        '<button type="button" class="remote-key" data-cmd="prev" aria-label="Previous">' +
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>' +
-          '<span>PREV</span>' +
-        '</button>' +
-        '<button type="button" class="remote-key remote-key-primary" data-cmd="open_close" id="btnRemoteMain">' +
-          '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>' +
-          '<span id="btnRemoteMainLbl">OPEN</span>' +
-        '</button>' +
-        '<button type="button" class="remote-key" data-cmd="next" aria-label="Next">' +
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>' +
-          '<span>NEXT</span>' +
-        '</button>' +
+      '<div id="remoteAdaptiveArea" class="remote-adaptive" hidden></div>' +
+      '<div id="remoteBrowsePad" class="remote-browse-pad">' +
+        '<div class="remote-transport">' +
+          '<button type="button" class="remote-key" data-cmd="prev" aria-label="Previous">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>' +
+            '<span>PREV</span>' +
+          '</button>' +
+          '<button type="button" class="remote-key remote-key-primary" data-cmd="open_close" id="btnRemoteMain">' +
+            '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>' +
+            '<span id="btnRemoteMainLbl">OPEN</span>' +
+          '</button>' +
+          '<button type="button" class="remote-key" data-cmd="next" aria-label="Next">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>' +
+            '<span>NEXT</span>' +
+          '</button>' +
+        '</div>' +
+        '<div class="remote-foot">' +
+          '<button type="button" class="auth-btn auth-btn-outline" data-cmd="sync">SYNC</button>' +
+          '<button type="button" class="auth-btn auth-btn-outline" data-cmd="fullscreen">FULLSCREEN</button>' +
+        '</div>' +
       '</div>' +
-      '<div class="remote-grid">' +
-        '<button type="button" class="remote-key" data-cmd="scroll_up">' +
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>' +
-          '<span>SCROLL UP</span>' +
-        '</button>' +
-        '<button type="button" class="remote-key" data-cmd="scroll_down">' +
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>' +
-          '<span>SCROLL DOWN</span>' +
-        '</button>' +
-        '<button type="button" class="remote-key" data-cmd="toggle_bar">' +
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>' +
-          '<span>TOP BAR</span>' +
-        '</button>' +
-        '<button type="button" class="remote-key" data-cmd="fullscreen">' +
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>' +
-          '<span>FULLSCREEN</span>' +
-        '</button>' +
-      '</div>' +
-      '<div class="remote-foot">' +
-        '<button type="button" class="auth-btn auth-btn-outline" data-cmd="home">HOME</button>' +
-        '<button type="button" class="auth-btn auth-btn-outline" data-cmd="sync">SYNC</button>' +
+      '<div id="remoteViewBar" class="remote-view-bar" hidden>' +
+        '<div class="remote-mini-row">' +
+          '<button type="button" class="remote-mini" data-cmd="scroll_up">SCROLL ▲</button>' +
+          '<button type="button" class="remote-mini" data-cmd="scroll_down">SCROLL ▼</button>' +
+          '<button type="button" class="remote-mini" data-cmd="toggle_bar">BAR</button>' +
+          '<button type="button" class="remote-mini" data-cmd="fullscreen">FULL</button>' +
+        '</div>' +
+        '<div class="remote-mini-row">' +
+          '<button type="button" class="remote-mini" data-cmd="prev">MOD ◄</button>' +
+          '<button type="button" class="remote-mini" data-cmd="home">EXIT</button>' +
+          '<button type="button" class="remote-mini" data-cmd="rescan">SCAN</button>' +
+          '<button type="button" class="remote-mini" data-cmd="next">MOD ►</button>' +
+        '</div>' +
       '</div>';
 
     document.body.appendChild(ov);
 
     ov.querySelectorAll('[data-cmd]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        if (!activeChannel) return;
-        const action = btn.getAttribute('data-cmd');
-        if (navigator.vibrate) try { navigator.vibrate(14); } catch (e) {}
-        activeChannel.send({ type: 'broadcast', event: 'cmd', payload: { action } }).catch(() => {});
+        sendCmd({ action: btn.getAttribute('data-cmd') });
       });
     });
 
@@ -580,6 +747,7 @@
       cleanupChannel();
     });
 
+    renderAdaptiveControls(lastControls);
     if (activeChannel) {
       activeChannel.send({ type: 'broadcast', event: 'request_state', payload: {} }).catch(() => {});
     }
@@ -590,9 +758,10 @@
     const modeBadge = document.getElementById('remoteModeBadge');
     const titleEl = document.getElementById('remoteTitleVal');
     const mainLbl = document.getElementById('btnRemoteMainLbl');
-    if (modeBadge) modeBadge.textContent = remoteState.viewing ? 'VIEWING' : 'BROWSING';
+    if (modeBadge) modeBadge.textContent = remoteState.viewing ? 'IN MODULE · GAMEPAD' : 'BROWSING';
     if (titleEl) titleEl.textContent = String(remoteState.title || 'MR. CAPSULES').toUpperCase();
     if (mainLbl) mainLbl.textContent = remoteState.viewing ? 'CLOSE' : 'OPEN';
+    renderAdaptiveControls(lastControls);
   }
 
   async function handleIncomingPair(info) {
@@ -625,6 +794,10 @@
     });
     activeChannel = ch;
     ch.on('broadcast', { event: 'state' }, (msg) => updateRemoteUi(msg.payload));
+    ch.on('broadcast', { event: 'controls' }, (msg) => {
+      lastControls = msg.payload || null;
+      renderAdaptiveControls(lastControls);
+    });
     let subResolve;
     const subscribed = new Promise((resolve) => { subResolve = resolve; });
     ch.subscribe((status) => {
@@ -681,9 +854,22 @@
     });
   }
 
-  // Keep connected phone remote updated whenever desktop changes module/bar state
-  window.addEventListener('mrc:viewer-state', () => {
+  // Keep connected phone remote updated whenever desktop changes module/bar/controls state
+  window.addEventListener('mrc:viewer-state', (e) => {
+    if (e.detail && !e.detail.viewing) lastControls = null;
     setTimeout(broadcastHostState, 60);
+  });
+  window.addEventListener('mrc:remote-controls', (e) => {
+    lastControls = e.detail || null;
+    if (activeChannel && mode === 'host') {
+      try {
+        activeChannel.send({
+          type: 'broadcast',
+          event: 'controls',
+          payload: lastControls
+        }).catch(() => {});
+      } catch (err) {}
+    }
   });
 
   // Wire buttons on both index.html and app.html
