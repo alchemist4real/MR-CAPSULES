@@ -1,0 +1,68 @@
+name: "Medusa AI Security Scanner"
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  schedule:
+    - cron: '11 6 * * 3'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  medusa:
+    name: Medusa Scan (AI, MCP, SAST, Secrets)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install medusa-security
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          pip install "medusa-security==2026.7.0"
+          medusa --version || true
+
+      - name: Run Medusa scan
+        shell: bash
+        run: |
+          mkdir -p medusa-reports
+          medusa scan . --format sarif -o medusa-reports --force || true
+          SARIF_FILE="$(find medusa-reports -maxdepth 3 -name '*.sarif' -type f | head -n 1)"
+          if [ -n "$SARIF_FILE" ]; then
+            cp "$SARIF_FILE" medusa.sarif
+            echo "Found SARIF report: $SARIF_FILE"
+          else
+            echo "No SARIF file found in medusa-reports; listing output:"
+            ls -la medusa-reports || true
+          fi
+
+      - name: Upload Medusa report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: medusa-report
+          path: medusa-reports
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Upload Medusa SARIF to GitHub Code Scanning
+        if: always() && hashFiles('medusa.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: medusa.sarif
+          category: medusa
