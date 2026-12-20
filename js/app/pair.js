@@ -374,6 +374,46 @@
       case 'rescan':
         requestHostRescan();
         break;
+      case 'zoom_in':
+        if (viewing && frame && frame.contentWindow) {
+          frame.contentWindow.postMessage({ __mrcRemote: 'zoom', delta: 0.15 }, '*');
+        }
+        break;
+      case 'zoom_out':
+        if (viewing && frame && frame.contentWindow) {
+          frame.contentWindow.postMessage({ __mrcRemote: 'zoom', delta: -0.15 }, '*');
+        }
+        break;
+      case 'zoom_reset':
+        if (viewing && frame && frame.contentWindow) {
+          frame.contentWindow.postMessage({ __mrcRemote: 'zoom', reset: true }, '*');
+        }
+        break;
+      case 'cursor_move':
+        if (viewing && frame && frame.contentWindow) {
+          frame.contentWindow.postMessage({ __mrcRemote: 'cursor_move', dx: Number(cmd.dx) || 0, dy: Number(cmd.dy) || 0 }, '*');
+        }
+        break;
+      case 'cursor_click':
+        if (viewing && frame && frame.contentWindow) {
+          frame.contentWindow.postMessage({ __mrcRemote: 'cursor_click' }, '*');
+        }
+        break;
+      case 'cursor_rclick':
+        if (viewing && frame && frame.contentWindow) {
+          frame.contentWindow.postMessage({ __mrcRemote: 'cursor_rclick' }, '*');
+        }
+        break;
+      case 'cursor_scroll':
+        if (viewing && frame && frame.contentWindow) {
+          frame.contentWindow.postMessage({ __mrcRemote: 'cursor_scroll', delta: Number(cmd.delta) || 0 }, '*');
+        }
+        break;
+      case 'cursor_hide':
+        if (viewing && frame && frame.contentWindow) {
+          frame.contentWindow.postMessage({ __mrcRemote: 'cursor_hide' }, '*');
+        }
+        break;
       case 'ctrl_click':
         if (viewing && frame && frame.contentWindow && cmd.cid) {
           frame.contentWindow.postMessage({ __mrcRemote: 'click', cid: String(cmd.cid) }, '*');
@@ -638,8 +678,47 @@
     const choices = Array.isArray(c.choices) ? c.choices : [];
     const actions = Array.isArray(c.actions) ? c.actions : [];
     const inputs = Array.isArray(c.inputs) ? c.inputs : [];
+    const sliders = Array.isArray(c.sliders) ? c.sliders : [];
+    const selects = Array.isArray(c.selects) ? c.selects : [];
+    const toggles = Array.isArray(c.toggles) ? c.toggles : [];
     const generic = Array.isArray(c.generic) ? c.generic : [];
-    const hasAny = tabs.length || choices.length || actions.length || inputs.length || c.qPrev || c.qNext || generic.length;
+    const total = Number(c.total) || (tabs.length + choices.length + actions.length + inputs.length + sliders.length + selects.length + toggles.length + generic.length + (c.qPrev ? 1 : 0) + (c.qNext ? 1 : 0));
+    const zoomPct = Number(c.zoom) || 100;
+    const hasAny = total > 0;
+
+    // 0. Zoom + Touchpad + Rescan utility strip
+    const util = makeEl('div', 'remote-util-bar');
+    const zOut = makeEl('button', 'remote-util-btn', 'ZOOM -');
+    zOut.type = 'button';
+    zOut.addEventListener('click', () => sendCmd({ action: 'zoom_out' }));
+    const zVal = makeEl('button', 'remote-util-btn remote-util-val', zoomPct + '%');
+    zVal.type = 'button';
+    zVal.title = 'Reset zoom';
+    zVal.addEventListener('click', () => sendCmd({ action: 'zoom_reset' }));
+    const zIn = makeEl('button', 'remote-util-btn', 'ZOOM +');
+    zIn.type = 'button';
+    zIn.addEventListener('click', () => sendCmd({ action: 'zoom_in' }));
+    const padBtn = makeEl('button', 'remote-util-btn remote-util-pad', 'TOUCHPAD');
+    padBtn.type = 'button';
+    padBtn.addEventListener('click', openTouchpadModal);
+    util.appendChild(zOut);
+    util.appendChild(zVal);
+    util.appendChild(zIn);
+    util.appendChild(padBtn);
+    host.appendChild(util);
+
+    const statusLine = makeEl('div', 'remote-scan-line');
+    const foundTxt = makeEl('span', 'remote-section-lbl', total + ' CONTROLS FOUND');
+    const rescanBtn = makeEl('button', 'remote-rescan-pill', 'RESCAN');
+    rescanBtn.type = 'button';
+    rescanBtn.addEventListener('click', () => {
+      rescanBtn.textContent = 'SCANNING…';
+      sendCmd({ action: 'rescan' });
+      setTimeout(() => { rescanBtn.textContent = 'RESCAN'; }, 550);
+    });
+    statusLine.appendChild(foundTxt);
+    statusLine.appendChild(rescanBtn);
+    host.appendChild(statusLine);
 
     // 1. Shoulder Tabs (e.g. Lecture / Quiz / Flashcard)
     if (tabs.length) {
@@ -653,18 +732,28 @@
       host.appendChild(strip);
     }
 
-    // 2. Adaptive Input Box (fill-in / isian questions)
+    // 2. Adaptive Live Input Boxes (fill-in / isian / search / contenteditable)
     if (inputs.length) {
-      inputs.slice(0, 2).forEach((inp) => {
+      host.appendChild(makeEl('div', 'remote-section-lbl', 'REMOTE KEYBOARD (' + inputs.length + ')'));
+      inputs.forEach((inp) => {
         const row = makeEl('form', 'remote-input-row');
         const field = makeEl('input', 'auth-input remote-input');
-        field.type = inp.kind === 'number' ? 'number' : 'text';
+        field.type = inp.kind === 'number' ? 'number' : (inp.kind === 'password' ? 'password' : (inp.kind === 'email' ? 'email' : 'text'));
         field.placeholder = (inp.label || 'TYPE ANSWER').toUpperCase();
         field.value = inp.value || '';
-        const sendBtn = makeEl('button', 'remote-send-btn', 'SEND');
+        field.setAttribute('data-mrc-input-id', inp.id);
+        let liveTimer = 0;
+        field.addEventListener('input', () => {
+          if (liveTimer) clearTimeout(liveTimer);
+          liveTimer = setTimeout(() => {
+            sendCmd({ action: 'ctrl_input', cid: inp.id, value: field.value, submit: false });
+          }, 120);
+        });
+        const sendBtn = makeEl('button', 'remote-send-btn', 'ENTER');
         sendBtn.type = 'submit';
         row.addEventListener('submit', (e) => {
           e.preventDefault();
+          if (liveTimer) clearTimeout(liveTimer);
           sendCmd({ action: 'ctrl_input', cid: inp.id, value: field.value, submit: true });
         });
         row.appendChild(field);
@@ -719,9 +808,62 @@
       host.appendChild(actGrid);
     }
 
-    // 6. Generic fallback buttons when module uses custom controls
+    // 5b. Dropdowns (<select>)
+    if (selects.length) {
+      selects.forEach((sel) => {
+        const wrap = makeEl('div', 'remote-field-wrap');
+        wrap.appendChild(makeEl('div', 'remote-section-lbl', (sel.label || 'SELECT').toUpperCase()));
+        const sEl = makeEl('select', 'auth-input remote-select');
+        (sel.options || []).forEach((o) => {
+          const opt = makeEl('option', '', o.l || o.v);
+          opt.value = o.v;
+          if (String(o.v) === String(sel.value)) opt.selected = true;
+          sEl.appendChild(opt);
+        });
+        sEl.addEventListener('change', () => sendCmd({ action: 'ctrl_input', cid: sel.id, value: sEl.value, submit: false }));
+        wrap.appendChild(sEl);
+        host.appendChild(wrap);
+      });
+    }
+
+    // 5c. Sliders (<input type="range">)
+    if (sliders.length) {
+      sliders.forEach((sl) => {
+        const wrap = makeEl('div', 'remote-field-wrap');
+        const valLbl = makeEl('div', 'remote-section-lbl', (sl.label || 'SLIDER').toUpperCase() + ' · ' + sl.value);
+        const rEl = makeEl('input', 'remote-slider');
+        rEl.type = 'range';
+        rEl.min = sl.min;
+        rEl.max = sl.max;
+        rEl.step = sl.step;
+        rEl.value = sl.value;
+        let slTimer = 0;
+        rEl.addEventListener('input', () => {
+          valLbl.textContent = (sl.label || 'SLIDER').toUpperCase() + ' · ' + rEl.value;
+          if (slTimer) clearTimeout(slTimer);
+          slTimer = setTimeout(() => sendCmd({ action: 'ctrl_input', cid: sl.id, value: rEl.value, submit: false }), 60);
+        });
+        wrap.appendChild(valLbl);
+        wrap.appendChild(rEl);
+        host.appendChild(wrap);
+      });
+    }
+
+    // 5d. Toggles / Checkboxes
+    if (toggles.length) {
+      const tGrid = makeEl('div', 'remote-actions');
+      toggles.forEach((tg) => {
+        const b = makeEl('button', 'remote-action' + (tg.active ? ' is-active' : ''), (tg.active ? 'ON · ' : 'OFF · ') + tg.label.toUpperCase());
+        b.type = 'button';
+        b.addEventListener('click', () => sendCmd({ action: 'ctrl_click', cid: tg.id }));
+        tGrid.appendChild(b);
+      });
+      host.appendChild(tGrid);
+    }
+
+    // 6. Generic / custom clickable controls detected aggressively
     if (generic.length) {
-      const label = makeEl('div', 'remote-section-lbl', 'MODULE CONTROLS');
+      const label = makeEl('div', 'remote-section-lbl', 'MORE CONTROLS');
       host.appendChild(label);
       const genGrid = makeEl('div', 'remote-actions');
       generic.forEach((g) => {
@@ -734,13 +876,173 @@
     }
 
     if (!hasAny) {
-      const empty = makeEl('div', 'remote-empty', 'SCANNING MODULE… USE SCROLL BELOW');
-      const rescan = makeEl('button', 'mx-row-btn', 'RESCAN');
-      rescan.type = 'button';
-      rescan.addEventListener('click', () => sendCmd({ action: 'rescan' }));
-      empty.appendChild(rescan);
+      const empty = makeEl('div', 'remote-empty', 'NO BUTTONS DETECTED · USE TOUCHPAD OR SCROLL');
       host.appendChild(empty);
     }
+  }
+
+  // ── Full-screen Virtual Touchpad Modal ──
+  function openTouchpadModal() {
+    let modal = document.getElementById('remoteTouchpadModal');
+    if (modal) modal.remove();
+
+    modal = makeEl('div', 'remote-pad-overlay active');
+    modal.id = 'remoteTouchpadModal';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-label', 'Touchpad');
+
+    // Inherit live chameleon theme variables from #remoteController
+    const rc = document.getElementById('remoteController');
+    if (rc) {
+      ['--rm-bg', '--rm-surface', '--rm-fg', '--rm-accent', '--rm-on-accent'].forEach((v) => {
+        const val = rc.style.getPropertyValue(v);
+        if (val) modal.style.setProperty(v, val);
+      });
+    }
+
+    const head = makeEl('div', 'remote-head');
+    head.appendChild(makeEl('span', 'remote-live', 'TOUCHPAD'));
+    const closeBtn = makeEl('button', 'mx-row-btn', 'CLOSE');
+    closeBtn.type = 'button';
+    head.appendChild(closeBtn);
+    modal.appendChild(head);
+
+    const body = makeEl('div', 'remote-pad-body');
+    const surface = makeEl('div', 'remote-pad-surface');
+    surface.appendChild(makeEl('span', 'remote-pad-hint', 'DRAG TO MOVE · TAP TO CLICK'));
+    const scrollStrip = makeEl('div', 'remote-pad-scroll');
+    scrollStrip.appendChild(makeEl('span', 'remote-pad-scroll-lbl', 'SCROLL'));
+    body.appendChild(surface);
+    body.appendChild(scrollStrip);
+    modal.appendChild(body);
+
+    const foot = makeEl('div', 'remote-pad-foot');
+    const leftBtn = makeEl('button', 'remote-key remote-key-sm remote-key-primary', 'LEFT CLICK');
+    leftBtn.type = 'button';
+    const rightBtn = makeEl('button', 'remote-key remote-key-sm', 'RIGHT CLICK');
+    rightBtn.type = 'button';
+    foot.appendChild(leftBtn);
+    foot.appendChild(rightBtn);
+    modal.appendChild(foot);
+
+    document.body.appendChild(modal);
+
+    // Smooth rAF-throttled drag tracking + tap-to-click detection
+    let lastX = 0, lastY = 0, startX = 0, startY = 0, downTime = 0, moved = false;
+    let pendingDx = 0, pendingDy = 0, rafId = 0;
+
+    function flushMove() {
+      rafId = 0;
+      if (pendingDx !== 0 || pendingDy !== 0) {
+        sendCmd({ action: 'cursor_move', dx: Math.round(pendingDx), dy: Math.round(pendingDy) });
+        pendingDx = 0;
+        pendingDy = 0;
+      }
+    }
+
+    surface.addEventListener('pointerdown', (e) => {
+      surface.setPointerCapture?.(e.pointerId);
+      lastX = startX = e.clientX;
+      lastY = startY = e.clientY;
+      downTime = Date.now();
+      moved = false;
+    });
+    surface.addEventListener('pointermove', (e) => {
+      if (!downTime) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > 6) moved = true;
+      // Slight pointer sensitivity boost (1.8x) for comfy one-thumb reach
+      pendingDx += dx * 1.85;
+      pendingDy += dy * 1.85;
+      if (!rafId) rafId = requestAnimationFrame(flushMove);
+    });
+    const endPointer = () => {
+      if (!downTime) return;
+      const elapsed = Date.now() - downTime;
+      downTime = 0;
+      if (!moved && elapsed < 260) {
+        sendCmd({ action: 'cursor_click' });
+      }
+    };
+    surface.addEventListener('pointerup', endPointer);
+    surface.addEventListener('pointercancel', () => { downTime = 0; });
+
+    // Dedicated right-edge vertical scroll strip
+    let sy = 0, scrollPending = 0, sRaf = 0;
+    function flushScroll() {
+      sRaf = 0;
+      if (scrollPending !== 0) {
+        sendCmd({ action: 'cursor_scroll', delta: Math.round(scrollPending) });
+        scrollPending = 0;
+      }
+    }
+    scrollStrip.addEventListener('pointerdown', (e) => {
+      scrollStrip.setPointerCapture?.(e.pointerId);
+      sy = e.clientY;
+    });
+    scrollStrip.addEventListener('pointermove', (e) => {
+      if (!sy) return;
+      const dy = sy - e.clientY;
+      sy = e.clientY;
+      scrollPending += dy * 3.0;
+      if (!sRaf) sRaf = requestAnimationFrame(flushScroll);
+    });
+    scrollStrip.addEventListener('pointerup', () => { sy = 0; });
+    scrollStrip.addEventListener('pointercancel', () => { sy = 0; });
+
+    leftBtn.addEventListener('click', () => sendCmd({ action: 'cursor_click' }));
+    rightBtn.addEventListener('click', () => sendCmd({ action: 'cursor_rclick' }));
+    closeBtn.addEventListener('click', () => {
+      sendCmd({ action: 'cursor_hide' });
+      modal.remove();
+    });
+  }
+
+  function openQuickKeyboardModal(fieldInfo) {
+    let modal = document.getElementById('remoteKeyboardModal');
+    if (modal) modal.remove();
+    modal = makeEl('div', 'mx-overlay active');
+    modal.id = 'remoteKeyboardModal';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    const card = makeEl('div', 'mx-card pair-card');
+    const head = makeEl('div', 'mx-head');
+    head.appendChild(makeEl('span', '', 'REMOTE KEYBOARD'));
+    const x = makeEl('button', 'mx-x', '×');
+    x.type = 'button';
+    x.setAttribute('aria-label', 'Close');
+    x.addEventListener('click', () => modal.remove());
+    head.appendChild(x);
+    card.appendChild(head);
+    card.appendChild(makeEl('p', 'mx-sub', (fieldInfo.label || 'TYPE ON THIS DEVICE').toUpperCase()));
+    const form = makeEl('form', 'remote-input-row');
+    const inp = makeEl('input', 'auth-input remote-input');
+    inp.type = fieldInfo.kind === 'number' ? 'number' : (fieldInfo.kind === 'password' ? 'password' : (fieldInfo.kind === 'email' ? 'email' : 'text'));
+    inp.value = fieldInfo.value || '';
+    inp.placeholder = (fieldInfo.label || 'TYPE HERE').toUpperCase();
+    let t = 0;
+    inp.addEventListener('input', () => {
+      if (t) clearTimeout(t);
+      t = setTimeout(() => sendCmd({ action: 'ctrl_input', cid: fieldInfo.id, value: inp.value, submit: false }), 120);
+    });
+    const sendBtn = makeEl('button', 'remote-send-btn', 'ENTER');
+    sendBtn.type = 'submit';
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (t) clearTimeout(t);
+      sendCmd({ action: 'ctrl_input', cid: fieldInfo.id, value: inp.value, submit: true });
+      modal.remove();
+    });
+    form.appendChild(inp);
+    form.appendChild(sendBtn);
+    card.appendChild(form);
+    modal.appendChild(card);
+    document.body.appendChild(modal);
+    setTimeout(() => { try { inp.focus(); } catch (e) {} }, 60);
   }
 
   function openRemoteController() {
@@ -864,6 +1166,17 @@
       lastControls = msg.payload || null;
       renderAdaptiveControls(lastControls);
     });
+    ch.on('broadcast', { event: 'input_focus' }, (msg) => {
+      const f = msg.payload;
+      if (!f || !f.id) return;
+      // If touchpad modal is open, close pointer first so phone keyboard is usable
+      const existing = document.querySelector('[data-mrc-input-id="' + String(f.id).replace(/[^a-zA-Z0-9_-]/g, '') + '"]');
+      if (existing) {
+        try { existing.focus(); existing.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+      } else {
+        openQuickKeyboardModal(f);
+      }
+    });
     let subResolve;
     const subscribed = new Promise((resolve) => { subResolve = resolve; });
     ch.subscribe((status) => {
@@ -933,6 +1246,17 @@
           type: 'broadcast',
           event: 'controls',
           payload: lastControls
+        }).catch(() => {});
+      } catch (err) {}
+    }
+  });
+  window.addEventListener('mrc:remote-focus', (e) => {
+    if (activeChannel && mode === 'host' && e.detail) {
+      try {
+        activeChannel.send({
+          type: 'broadcast',
+          event: 'input_focus',
+          payload: e.detail
         }).catch(() => {});
       } catch (err) {}
     }
