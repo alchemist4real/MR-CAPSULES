@@ -1,0 +1,27 @@
+name: "OWASP ZAP Baseline"
+
+on:
+  schedule:
+    - cron: '30 6 * * 6'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  zap-baseline:
+    name: Passive DAST scan (mr-capsules.vercel.app)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run OWASP ZAP Baseline Scan
+        uses: zaproxy/action-baseline@v0.15.0
+        with:
+          target: 'https://mr-capsules.vercel.app'
+          fail_action: false
+          allow_issue_writing: false
+          cmd_options: '-a'
