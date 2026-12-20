@@ -1,0 +1,50 @@
+name: "Semgrep SAST"
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  semgrep:
+    name: Semgrep Scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Semgrep (OSS rules)
+        shell: bash
+        run: |
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}:/src" \
+            -w /src \
+            semgrep/semgrep:1.190.0 \
+            semgrep scan \
+              --config p/javascript \
+              --config p/owasp-top-ten \
+              --config p/secrets \
+              --exclude node_modules \
+              --exclude android/.gradle \
+              --exclude src-tauri/target \
+              --sarif \
+              --output semgrep.sarif \
+              . || true
+          test -s semgrep.sarif
+
+      - name: Upload Semgrep SARIF to GitHub Code Scanning
+        if: always() && hashFiles('semgrep.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
