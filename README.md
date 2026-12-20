@@ -14,7 +14,7 @@
 
 <p align="center">
   <a href="https://mr-capsules.vercel.app"><b>[ OPEN APP ]</b></a>&nbsp;&nbsp;
-  <a href="https://github.com/alchemist4real/MR-CAPSULES/releases/tag/apk-latest"><b>[ ANDROID APK ]</b></a>&nbsp;&nbsp;
+  <a href="#-native-apps--downloads"><b>[ DOWNLOAD APPS ]</b></a>&nbsp;&nbsp;
   <a href="https://mr-capsules.vercel.app/docs"><b>[ READ DOCS ]</b></a>&nbsp;&nbsp;
   <a href="https://mr-capsules.vercel.app/admin"><b>[ ADMIN PORTAL ]</b></a>&nbsp;&nbsp;
   <a href="#-local-development"><b>[ RUN LOCALLY ]</b></a>
@@ -43,7 +43,7 @@ Three things make up the platform:
 ## ◉ Contents
 
 - [Feature tour](#-feature-tour)
-- [Mobile apps (Android APK & iOS/iPadOS PWA)](#-mobile-apps)
+- [Native apps & downloads](#-native-apps--downloads)
 - [How it works](#-how-it-works)
 - [Content model](#-content-model)
 - [Project structure](#-project-structure)
@@ -88,18 +88,29 @@ A tabbed handbook: getting started, using the app, accounts and access, the admi
 
 ---
 
-## ◉ Mobile apps
+## ◉ Native apps & downloads
 
-Mr. Capsules ships on **Android**, **iPhone**, **iPad**, and desktop without bundling `MR-CAPSULES-CONTENT` — modules always load live from Vercel and the CDN.
+Mr. Capsules ships on **Windows**, **macOS**, **Android**, **iPhone**, and **iPad** without bundling `MR-CAPSULES-CONTENT` — modules always load live from `https://mr-capsules.vercel.app` and the CDN. You can also open this download list anytime inside the app via **Settings → Apps → Download**.
 
-| Platform | How to install | Updates & notifications |
+| Platform | Download | Engine & notes |
 | :--- | :--- | :--- |
-| **Android (APK)** | Direct download from [GitHub Releases (`apk-latest`)](https://github.com/alchemist4real/MR-CAPSULES/releases/download/apk-latest/mr-capsules-latest.apk) | Web UI auto-updates live; `WorkManager` polls `MR-CAPSULES-CONTENT/commits/main.atom` every 15 min for content update notifications; minimal permissions only (`INTERNET`, `ACCESS_NETWORK_STATE`, `POST_NOTIFICATIONS` — no `REQUEST_INSTALL_PACKAGES`). |
-| **iPhone & iPad (PWA)** | Open [mr-capsules.vercel.app](https://mr-capsules.vercel.app) in Safari → **Share** → **Add to Home Screen** (or follow the in-app arrow guide) | Instant auto-update on every deploy; toggle **Settings → Alerts** for **Web Push (VAPID)** notifications (iOS/iPadOS 16.4+ Home Screen app). |
+| **Windows (x64)** | [EXE Setup](https://github.com/alchemist4real/MR-CAPSULES/releases/download/tauri-latest/Mr.Capsules_2.0.0_x64-setup.exe) · [MSI](https://github.com/alchemist4real/MR-CAPSULES/releases/download/tauri-latest/Mr.Capsules_2.0.0_x64_en-US.msi) | **Tauri v2** (`currentUser` install, no admin needed). If SmartScreen prompts, choose *More info → Run anyway*. |
+| **macOS (Apple Silicon)** | [DMG (arm64)](https://github.com/alchemist4real/MR-CAPSULES/releases/download/tauri-latest/Mr.Capsules_2.0.0_aarch64.dmg) | **Tauri v2** (unsigned). On first launch, right-click the app → **Open** (or *Privacy & Security → Open Anyway*). |
+| **Android** | [APK (`apk-latest`)](https://github.com/alchemist4real/MR-CAPSULES/releases/download/apk-latest/mr-capsules-latest.apk) | Native WebView shell (v2/v3 signed, Play-Protect-safe minimal permissions: `INTERNET`, `ACCESS_NETWORK_STATE`, `POST_NOTIFICATIONS` — no `REQUEST_INSTALL_PACKAGES`). |
+| **iPhone & iPad (PWA)** | Open [mr-capsules.vercel.app](https://mr-capsules.vercel.app) in Safari → **Share** → **Add to Home Screen** | **Recommended on iOS/iPadOS.** Free, instant updates, zero expiry, and Web Push alerts on iOS 16.4+. Use the in-app arrow guide via **Settings → Apps → Download**. |
+| **iOS (Unsigned IPA)** | [IPA (sideload)](https://github.com/alchemist4real/MR-CAPSULES/releases/download/tauri-latest/mr-capsules-ios-unsigned.ipa) | **Tauri v2** unsigned build — requires **AltStore / SideStore / Sideloadly** (free Apple ID signing expires every 7 days). |
 | **Desktop / Android PWA** | Click **Settings → Home App → Install** (Chrome/Edge) | Instant auto-update + Web Push notifications when **Alerts** is enabled. |
 
-- **Android CI & Play Store:** `.github/workflows/android-apk.yml` builds both a v2/v3-signed APK and a Play Store App Bundle (`mr-capsules-playstore.aab`), auditing permissions via `aapt2 dump permissions`. See [`android/PLAY_STORE_GUIDE.md`](android/PLAY_STORE_GUIDE.md) for Play Console submission details.
-- **Web Push backend:** Routed via `api/device.js` (`/api/push/*` → `lib/push.js`) to stay within Vercel's 12-function Hobby cap. Subscriptions are stored in the private saves repo (`push/subscriptions.json`), and pushes are sent automatically whenever `MR-CAPSULES-CONTENT` receives a push to `main`.
+All releases live on GitHub:
+- **Android APK & Play Store AAB:** [releases/tag/apk-latest](https://github.com/alchemist4real/MR-CAPSULES/releases/tag/apk-latest) (built by `.github/workflows/android-apk.yml`; see [`android/PLAY_STORE_GUIDE.md`](android/PLAY_STORE_GUIDE.md)).
+- **Windows, macOS & iOS (Tauri v2):** [releases/tag/tauri-latest](https://github.com/alchemist4real/MR-CAPSULES/releases/tag/tauri-latest) (built by `.github/workflows/tauri-build.yml` from `src-tauri/`).
+
+### Realtime updates & notifications
+
+- **Open apps (Web, PWA, Android APK, Tauri v2):** subscribed to **Supabase Realtime** (`mrc-content-updates` / `content_updated`) for `<1s` in-app toast + live catalog sync whenever `MR-CAPSULES-CONTENT` is pushed.
+- **Closed PWAs (iPhone/iPad 16.4+, Android, Desktop):** **VAPID Web Push** routed via `api/device.js` (`/api/push/*` → `lib/push.js`, staying within Vercel's 12-function limit). Subscriptions are stored in the private saves repo (`push/subscriptions.json`).
+- **Closed native apps:** background Atom feed polling (`MR-CAPSULES-CONTENT/commits/main.atom`) every 15 minutes via `WorkManager` (Android) and `tauri-plugin-notification` (Tauri v2).
+- **CDN freshness:** `MR-CAPSULES-CONTENT/.github/workflows/notify-content-update.yml` automatically purges jsDelivr cache for changed files and triggers `/api/push/broadcast` on every push to `main`.
 
 ---
 
@@ -181,6 +192,8 @@ MR-CAPSULES/
 │       └── tools/        One file per tool group
 │
 ├── android/              Native Android WebView shell, CI APK/AAB, Play Store guide
+├── src-tauri/            Tauri v2 shell for Windows, macOS, and iOS
+├── tauri-dist/           Minimal offline fallback page for Tauri v2
 ├── assets/               README banners (animated SVG), PWA icons, cassette art and OffBit fonts
 ├── manifest.webmanifest  Web app manifest for iPhone, iPad, Android, and desktop PWA
 ├── supabase/             SQL migrations (migrations/) and legacy scripts (legacy/)

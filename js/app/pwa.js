@@ -74,6 +74,13 @@
   const releaseDontShowCb = document.getElementById('releaseDontShowCb');
   const releaseActions = document.getElementById('releaseActions');
 
+  const appsModal = document.getElementById('appsDownloadModal');
+  const btnOpenAppsModal = document.getElementById('btnOpenAppsModal');
+  const btnCloseAppsModal = document.getElementById('btnCloseAppsModal');
+  const btnAppsLater = document.getElementById('btnAppsLater');
+  const btnAppsPwa = document.getElementById('btnAppsPwa');
+  const appsList = document.getElementById('appsDownloadList');
+
   function updateInstallRowVisibility() {
     if (!installRow) return;
     if (isStandalone() || isNativeApk()) {
@@ -172,8 +179,50 @@
     const settingsModal = document.getElementById('settingsModal');
     if (settingsModal) settingsModal.classList.remove('active');
     if (releaseModal) releaseModal.classList.remove('active');
+    if (appsModal) appsModal.classList.remove('active');
     renderGuideSteps(detectPlatform());
     pwaGuideOverlay.classList.add('active');
+  }
+
+  function detectDesktopOs() {
+    const ua = navigator.userAgent || '';
+    if (/Macintosh|Mac OS X/i.test(ua) && !isIosDevice()) return 'macos';
+    if (/Windows/i.test(ua)) return 'windows';
+    return 'desktop';
+  }
+
+  function openAppsModal() {
+    if (!appsModal) return;
+    const settingsModal = document.getElementById('settingsModal');
+    if (settingsModal) settingsModal.classList.remove('active');
+    if (appsList) {
+      const plat = detectPlatform();
+      const target = (plat === 'iphone' || plat === 'ipad')
+        ? 'ios'
+        : (plat === 'android' ? 'android' : detectDesktopOs());
+      appsList.querySelectorAll('.mx-row[data-app-os]').forEach((row) => {
+        if (row.getAttribute('data-app-os') === target) {
+          row.setAttribute('data-this-device', 'true');
+        } else {
+          row.removeAttribute('data-this-device');
+        }
+      });
+    }
+    appsModal.classList.add('active');
+  }
+
+  function closeAppsModal() {
+    if (appsModal) appsModal.classList.remove('active');
+  }
+
+  if (btnOpenAppsModal) btnOpenAppsModal.addEventListener('click', openAppsModal);
+  if (btnCloseAppsModal) btnCloseAppsModal.addEventListener('click', closeAppsModal);
+  if (btnAppsLater) btnAppsLater.addEventListener('click', closeAppsModal);
+  if (btnAppsPwa) btnAppsPwa.addEventListener('click', triggerPwaInstall);
+  if (appsModal) {
+    appsModal.addEventListener('click', (e) => {
+      if (e.target === appsModal) closeAppsModal();
+    });
   }
 
   function closePwaGuide() {
@@ -311,6 +360,8 @@
     if (e.key !== 'Escape') return;
     if (pwaGuideOverlay && pwaGuideOverlay.classList.contains('active')) {
       closePwaGuide();
+    } else if (appsModal && appsModal.classList.contains('active')) {
+      closeAppsModal();
     } else if (releaseModal && releaseModal.classList.contains('active')) {
       closeReleaseModal(false);
     }
