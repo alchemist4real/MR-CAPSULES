@@ -127,13 +127,21 @@ jobs:
 
       - name: Build macOS DMG (Apple Silicon)
         env:
+          HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' && '1' || '' }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: tauri build --target aarch64-apple-darwin --bundles dmg
+        run: |
+          if [ -n "$HAS_APPLE_CERT" ]; then
+            tauri build --target aarch64-apple-darwin --bundles dmg
+          else
+            echo "Apple signing secrets not configured; building ad-hoc signed DMG."
+            env -u APPLE_CERTIFICATE -u APPLE_CERTIFICATE_PASSWORD -u APPLE_SIGNING_IDENTITY -u APPLE_ID -u APPLE_PASSWORD -u APPLE_TEAM_ID \
+              tauri build --target aarch64-apple-darwin --bundles dmg
+          fi
 
       - name: Stage macOS artifacts (stable filenames)
         run: |
@@ -249,10 +257,10 @@ jobs:
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           NDK_DIR=$(ls -1d "$SDK_ROOT/ndk/"* 2>/dev/null | sort -V | tail -n1 || true)
           if [ -z "$NDK_DIR" ]; then
-            yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null
+            { yes || true; } | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null
             NDK_DIR="$SDK_ROOT/ndk/27.2.12479018"
           fi
-          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          { yes || true; } | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
