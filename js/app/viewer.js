@@ -61,6 +61,8 @@ async function openFile(path, name, index = -1, opts = {}) {
 
   iframeTitle.textContent = name.toUpperCase();
   iframeViewer.classList.add('active');
+  document.documentElement.classList.add('viewer-open');
+  window.dispatchEvent(new CustomEvent('mrc:viewer-state', { detail: { viewing: true, title: name || '' } }));
   if (iframeViewer.classList.contains('bar-hidden')) {
     requestAnimationFrame(() => applyShowBarRatio(readShowBarRatio(), true));
   }
@@ -380,6 +382,8 @@ function closeViewer() {
   flushCloudModstore(true);
   if (activeModuleAbortController) activeModuleAbortController.abort();
   iframeViewer.classList.remove('active');
+  document.documentElement.classList.remove('viewer-open');
+  window.dispatchEvent(new CustomEvent('mrc:viewer-state', { detail: { viewing: false, title: '' } }));
   const iframeLoader = document.getElementById('iframeLoader');
   if (iframeLoader) iframeLoader.classList.add('hidden');
   window.__mrcActiveModulePath = null;
@@ -1008,7 +1012,9 @@ function loadModuleStore(ns, htmlText) {
 function injectModuleStorageShim(html, seed, cloudMeta) {
   const seedJson = JSON.stringify(seed || {}).replace(/</g, '\\u003c');
   const metaJson = JSON.stringify(cloudMeta || { state: 'idle', username: '', updatedAt: 0, message: '' }).replace(/</g, '\\u003c');
-  const shim = '<script>(function(){window.__MRC_HOST__=true;window.__MRC_CLOUD_META__=' + metaJson + ';' +
+  const perfCss = '<style data-mrc-perf>html,body{-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;}button,a,label{-webkit-tap-highlight-color:transparent;touch-action:manipulation;}</style>';
+  const remoteScript = '<script>(function(){window.addEventListener("message",function(e){var d=e.data;if(!d||d.__mrcRemote!=="scroll")return;var dy=Number(d.delta)||0;try{window.scrollBy({top:dy,behavior:"smooth"});}catch(err){window.scrollBy(0,dy);}});})();<\/script>';
+  const shim = perfCss + remoteScript + '<script>(function(){window.__MRC_HOST__=true;window.__MRC_CLOUD_META__=' + metaJson + ';' +
     'try{window.localStorage.getItem("__probe");return;}catch(e){}' +
     'var d=Object.create(null),seed=' + seedJson + ';for(var k in seed)d[k]=String(seed[k]);' +
     'function post(m){try{parent.postMessage(Object.assign({__mrcStore:1},m),"*");}catch(e){}}' +
