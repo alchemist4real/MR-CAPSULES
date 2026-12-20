@@ -7,7 +7,10 @@ export default async function handler(req, res) {
     return res.status(200).end();
   }
 
-  const appKey = process.env.KLIPY_API_KEY || 'REMOVED_KLIPY_API_KEY';
+  const appKey = process.env.KLIPY_API_KEY;
+  if (!appKey) {
+    return res.status(503).json({ success: false, error: 'Klipy API key not configured' });
+  }
   const action = req.query.action || (req.query.q ? 'search' : 'trending');
   const query = req.query.q ? encodeURIComponent(String(req.query.q).trim()) : '';
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 24, 1), 50);

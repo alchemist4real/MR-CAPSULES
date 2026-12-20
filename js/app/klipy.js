@@ -1,5 +1,4 @@
 /* ══ KLIPY GIF & ADS STREAM ENGINE (HIGH SPEED) ══ */
-const KLIPY_APP_KEY = 'REMOVED_KLIPY_API_KEY';
 const KLIPY_CACHE_KEY = 'mr_klipy_cache_v2';
 const KLIPY_CACHE_TTL = 3 * 3600 * 1000; // 3 hours
 
@@ -112,31 +111,7 @@ async function initKlipyGifs() {
       }
     } catch(err) {}
 
-    // 2. Direct fallback to Klipy API if proxy fails
-    if (!items.length) {
-      const res = await fetch(`https://api.klipy.com/api/v1/${KLIPY_APP_KEY}/gifs/trending?${params.toString()}`);
-      if (res.ok) {
-        const json = await res.json();
-        const rawItems = json.data?.data || [];
-        items = rawItems.map(item => {
-          const isAd = item.type === 'ad';
-          const file = item.file || {};
-          const fastUrl = file.sm?.webp?.url || file.sm?.gif?.url || file.md?.webp?.url || file.md?.gif?.url || item.url || '';
-          return {
-            id: item.id,
-            type: item.type || 'gif',
-            is_ad: isAd,
-            title: item.title,
-            fast_url: fastUrl,
-            gif_url: fastUrl,
-            thumb_url: fastUrl,
-            blur_preview: item.blur_preview || null,
-            click_url: item.click_url || item.target_url || item.url,
-            file: file
-          };
-        });
-      }
-    }
+    // Use server-side /api/klipy proxy only (keeps API key off the client)
 
     if (!items.length) return;
 
