@@ -483,10 +483,20 @@ export default async function handler(req, res) {
 
   // Which AI app is asking: its name and its own mark on the page
   const ruri = redirectUri || '';
-  const isGemini = clientId.includes('gemini') || ruri.startsWith('gemini://') || ruri.includes('gemini.google.com');
-  const isAntigravity = !isGemini && (clientId.includes('antigravity') || ruri.includes('antigravity'));
-  const isChatGPT = !isGemini && !isAntigravity && (ruri.includes('openai.com') || ruri.includes('chatgpt.com') || clientId.includes('chatgpt') || clientId.includes('openai'));
-  const isClaude = !isGemini && !isAntigravity && !isChatGPT && (clientId.includes('claude') || ruri.includes('claude.ai'));
+  let rProtocol = '';
+  let rHost = '';
+  try {
+    const parsedRedirect = new URL(ruri);
+    rProtocol = parsedRedirect.protocol.toLowerCase();
+    rHost = parsedRedirect.hostname.toLowerCase();
+  } catch {
+    // Non-standard or missing redirect URI; fall back to clientId matching
+  }
+  const matchesDomain = (host, domain) => host === domain || host.endsWith('.' + domain);
+  const isGemini = clientId.includes('gemini') || rProtocol === 'gemini:' || matchesDomain(rHost, 'gemini.google.com');
+  const isAntigravity = !isGemini && (clientId.includes('antigravity') || rProtocol === 'antigravity:' || matchesDomain(rHost, 'antigravity.google'));
+  const isChatGPT = !isGemini && !isAntigravity && (matchesDomain(rHost, 'openai.com') || matchesDomain(rHost, 'chatgpt.com') || clientId.includes('chatgpt') || clientId.includes('openai'));
+  const isClaude = !isGemini && !isAntigravity && !isChatGPT && (clientId.includes('claude') || matchesDomain(rHost, 'claude.ai'));
   const app = isGemini ? AI_APPS.gemini : isAntigravity ? AI_APPS.antigravity : isChatGPT ? AI_APPS.chatgpt : isClaude ? AI_APPS.claude : null;
   const clientDisplayName = app ? app.name : 'your AI app';
   const appTile = app
