@@ -16,6 +16,7 @@ jobs:
   scanrepo:
     name: scanrepo Git History Secret Scan
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository (full history)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -41,7 +42,11 @@ jobs:
         shell: bash
         run: |
           set +e
-          git log -p | scanrepo > scanrepo-report.txt 2>&1
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            git log -p | scanrepo > scanrepo-report.txt 2>&1
+          else
+            git log -n 50 -p | scanrepo > scanrepo-report.txt 2>&1
+          fi
           EXIT_CODE=$?
           set -e
           COUNT=$(grep -c '^Violation ' scanrepo-report.txt || true)
