@@ -44,7 +44,7 @@ jobs:
         run: tauri icon assets/icons/icon-maskable-512.png
 
       - name: Build Windows NSIS & MSI
-        run: tauri build --bundles nsis,msi
+        run: tauri build --bundles nsis msi
 
       - name: Stage Windows artifacts
         shell: bash
@@ -139,40 +139,25 @@ jobs:
       - name: Build unsigned iOS app and package IPA
         run: |
           set -euo pipefail
-          XCODEPROJ=$(find src-tauri/gen/apple -maxdepth 2 -name "*.xcodeproj" | head -n1)
-          if [ -z "$XCODEPROJ" ]; then
-            echo "::error::Generated Xcode project not found under src-tauri/gen/apple"
-            exit 1
+          tauri ios build --ci --no-sign --target aarch64
+          mkdir -p dist-ios
+          EXISTING_IPA=$(find src-tauri/gen/apple/build -name "*.ipa" | head -n1 || true)
+          if [ -n "$EXISTING_IPA" ]; then
+            echo "Found built IPA: $EXISTING_IPA"
+            cp "$EXISTING_IPA" dist-ios/mr-capsules-ios-unsigned.ipa
+          else
+            APP_DIR=$(find src-tauri/gen/apple/build -name "*.app" -type d | head -n1 || true)
+            if [ -z "$APP_DIR" ]; then
+              echo "::error::Built .app or .ipa not found under src-tauri/gen/apple/build"
+              find src-tauri/gen/apple/build -maxdepth 4 || true
+              exit 1
+            fi
+            echo "Packaging unsigned IPA from: $APP_DIR"
+            mkdir -p Payload
+            cp -R "$APP_DIR" Payload/
+            zip -r -q dist-ios/mr-capsules-ios-unsigned.ipa Payload
+            rm -rf Payload
           fi
-          echo "Using Xcode project: $XCODEPROJ"
-          SCHEME=$(xcodebuild -list -json -project "$XCODEPROJ" | jq -r '.project.schemes[]' | grep -i '_iOS$' | head -n1)
-          if [ -z "$SCHEME" ]; then
-            SCHEME=$(xcodebuild -list -json -project "$XCODEPROJ" | jq -r '.project.schemes[0]')
-          fi
-          echo "Using scheme: $SCHEME"
-
-          xcodebuild \
-            -project "$XCODEPROJ" \
-            -scheme "$SCHEME" \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination "generic/platform=iOS" \
-            -derivedDataPath build/ios \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO \
-            build
-
-          APP_DIR=$(find build/ios/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n1)
-          if [ -z "$APP_DIR" ]; then
-            echo "::error::Built .app not found"
-            exit 1
-          fi
-
-          mkdir -p dist-ios Payload
-          cp -R "$APP_DIR" Payload/
-          zip -r -q dist-ios/mr-capsules-ios-unsigned.ipa Payload
-          rm -rf Payload
           ls -lh dist-ios/
 
       - name: Upload iOS artifact
