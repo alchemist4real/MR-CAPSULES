@@ -18,7 +18,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      security-events: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -41,15 +40,15 @@ jobs:
         shell: bash
         run: |
           mkdir -p medusa-reports
-          medusa scan . --format sarif -o medusa-reports --force || true
-          SARIF_FILE="$(find medusa-reports -maxdepth 3 -name '*.sarif' -type f | head -n 1)"
-          if [ -n "$SARIF_FILE" ]; then
-            cp "$SARIF_FILE" medusa.sarif
-            echo "Found SARIF report: $SARIF_FILE"
-          else
-            echo "No SARIF file found in medusa-reports; listing output:"
-            ls -la medusa-reports || true
+          medusa scan . --format all -o medusa-reports --force || true
+          echo "### Medusa AI Security Scanner" >> "$GITHUB_STEP_SUMMARY"
+          ls -lh medusa-reports >> "$GITHUB_STEP_SUMMARY"
+          MD_FILE="$(find medusa-reports -maxdepth 3 -name '*.md' -type f | head -n 1)"
+          if [ -n "$MD_FILE" ]; then
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            head -n 80 "$MD_FILE" >> "$GITHUB_STEP_SUMMARY"
           fi
+          test -n "$(ls -A medusa-reports)"
 
       - name: Upload Medusa report artifact
         if: always()
@@ -58,11 +57,3 @@ jobs:
           name: medusa-report
           path: medusa-reports
           retention-days: 14
-          if-no-files-found: ignore
-
-      - name: Upload Medusa SARIF to GitHub Code Scanning
-        if: always() && hashFiles('medusa.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v4
-        with:
-          sarif_file: medusa.sarif
-          category: medusa
