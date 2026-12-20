@@ -2,6 +2,7 @@
 // OAuth 2.0 Token Endpoint (RFC 6749 / RFC 7636 PKCE S256) with Refresh Token Rotation
 
 import crypto from 'crypto';
+import { isOriginAllowed } from '../lib/mcp/cors.js';
 
 function base64url(buffer) {
   return buffer.toString('base64')
@@ -69,8 +70,13 @@ export default async function handler(req, res) {
   }
 
   // RFC 6749 Section 5.1: MUST include Cache-Control: no-store and Pragma: no-cache
-  const requestOrigin = req.headers.origin || '*';
-  res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+  const requestOrigin = req.headers.origin || '';
+  if (requestOrigin && isOriginAllowed(requestOrigin)) {
+    res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+    res.setHeader('Vary', 'Origin');
+  } else {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-api-key, api-key');
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
