@@ -447,20 +447,73 @@
     void subscribeToPush();
   }
 
-  async function showContentNotification(moduleCount) {
+  async function showContentNotification(bodyText, tag = 'mrc-content-update') {
     if (!isAlertsEnabled()) return;
     try {
       const reg = await navigator.serviceWorker.ready;
       if (!reg || typeof reg.showNotification !== 'function') return;
       await reg.showNotification('Content updated', {
-        body: moduleCount > 0 ? `${moduleCount} modules ready in Mr. Capsules.` : 'New or updated modules are ready.',
+        body: bodyText || 'New or updated modules are ready.',
         icon: '/assets/icons/icon-192.png',
         badge: '/assets/icons/icon-192.png',
-        tag: 'mrc-content-update',
+        tag,
         renotify: true,
         data: { url: '/app' }
       });
     } catch (e) {}
+  }
+
+  // ── Supabase Realtime listener (<1s live updates across Web, PWA, APK, Tauri) ──
+  let lastRealtimeKey = '';
+  let realtimeSubscribed = false;
+
+  function handleRealtimeContentUpdate(msg) {
+    const p = (msg && msg.payload) || msg || {};
+    const key = String(p.sha || p.ts || p.body || '');
+    if (key && key === lastRealtimeKey) return;
+    if (key) lastRealtimeKey = key;
+
+    const text = typeof p.body === 'string' && p.body.trim()
+      ? p.body.trim()
+      : 'New or updated modules are ready.';
+    const tag = typeof p.tag === 'string' && p.tag.trim()
+      ? p.tag.trim()
+      : (p.sha ? `mrc-content-${String(p.sha).slice(0, 12)}` : 'mrc-content-update');
+
+    safeToast(`Content updated: ${text}`, 4500);
+    if (typeof window.backgroundSync === 'function') {
+      void window.backgroundSync(true, true);
+    }
+    if (isAlertsEnabled()) {
+      void showContentNotification(text, tag);
+    }
+  }
+
+  function connectSupabaseRealtime() {
+    if (realtimeSubscribed) return true;
+    const client = window.supabaseClient;
+    if (!client || typeof client.channel !== 'function') return false;
+    try {
+      realtimeSubscribed = true;
+      client
+        .channel('mrc-content-updates')
+        .on('broadcast', { event: 'content_updated' }, handleRealtimeContentUpdate)
+        .subscribe();
+      return true;
+    } catch (e) {
+      realtimeSubscribed = false;
+      return false;
+    }
+  }
+
+  if (!connectSupabaseRealtime()) {
+    let rtTries = 0;
+    const rtTimer = setInterval(() => {
+      rtTries += 1;
+      if (connectSupabaseRealtime() || rtTries > 30) {
+        clearInterval(rtTimer);
+      }
+    }, 500);
   }
 
   window.addEventListener('mrc:content-etag', (e) => {
@@ -476,7 +529,8 @@
     if (previous !== etag) {
       safeToast('Content updated.', 4000);
       if (document.visibilityState === 'hidden' && isAlertsEnabled()) {
-        void showContentNotification(moduleCount);
+        const body = moduleCount > 0 ? `${moduleCount} modules ready in Mr. Capsules.` : 'New or updated modules are ready.';
+        void showContentNotification(body);
       }
     }
   });
