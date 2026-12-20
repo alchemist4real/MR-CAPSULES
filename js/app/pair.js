@@ -271,13 +271,16 @@
   function getHostViewerState() {
     const viewer = document.getElementById('iframeViewer');
     const titleEl = document.getElementById('iframeTitle');
+    const songEl = document.getElementById('mSong');
+    const chEl = document.getElementById('crtCh');
     const viewing = Boolean(viewer && viewer.classList.contains('active'));
     const barHidden = Boolean(viewer && viewer.classList.contains('bar-hidden'));
     let title = 'MR. CAPSULES';
     if (viewing && titleEl && titleEl.textContent.trim()) {
       title = titleEl.textContent.trim();
-    } else if (Array.isArray(window.filteredModules) && typeof window.currentIndex === 'number' && window.filteredModules[window.currentIndex]) {
-      title = String(window.filteredModules[window.currentIndex].title || window.filteredModules[window.currentIndex].name || 'MR. CAPSULES').toUpperCase();
+    } else if (songEl && songEl.textContent.trim()) {
+      const pos = chEl && chEl.textContent.trim() ? ` · ${chEl.textContent.trim()}` : '';
+      title = `${songEl.textContent.trim()}${pos}`.toUpperCase();
     }
     return { title, viewing, barHidden };
   }
@@ -301,8 +304,8 @@
 
     switch (cmd.action) {
       case 'prev':
-        if (viewing && typeof window.currentViewerIndex === 'number' && window.currentViewerIndex > 0 && typeof window.diveIn === 'function') {
-          window.diveIn(window.currentViewerIndex - 1);
+        if (viewing && window.MrcRemoteHost && typeof window.MrcRemoteHost.prevModule === 'function') {
+          if (!window.MrcRemoteHost.prevModule()) safeToast('First module', 1500);
         } else {
           document.getElementById('btnPrev')?.click();
         }
@@ -331,7 +334,7 @@
         }
         break;
       case 'fullscreen':
-        if (viewing) document.getElementById('btnIframeFull')?.click();
+        if (viewing) document.getElementById('btnIframeFullscreen')?.click();
         else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
         else document.documentElement.requestFullscreen?.().catch(() => {});
         break;
@@ -406,6 +409,12 @@
     });
     activeChannel = ch;
 
+    const hostResume = () => {
+      try {
+        sessionStorage.setItem('mrc_remote_resume', JSON.stringify({ code: activeCode, pin: activePin }));
+      } catch (e) {}
+    };
+
     ch.on('broadcast', { event: 'auth' }, async (msg) => {
       if (Date.now() > expiresAt) return;
       try {
@@ -426,6 +435,7 @@
         statusEl.classList.add('is-connected');
         safeToast('Signed in from phone', 3000);
         if (IS_INDEX) {
+          hostResume();
           setTimeout(() => { window.location.href = '/app'; }, 450);
         } else {
           setTimeout(() => {
@@ -615,7 +625,16 @@
     });
     activeChannel = ch;
     ch.on('broadcast', { event: 'state' }, (msg) => updateRemoteUi(msg.payload));
-    ch.subscribe();
+    let subResolve;
+    const subscribed = new Promise((resolve) => { subResolve = resolve; });
+    ch.subscribe((status) => {
+      if (status === 'SUBSCRIBED') subResolve(true);
+      else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') subResolve(false);
+    });
+    const waitSubscribed = () => Promise.race([
+      subscribed,
+      new Promise((resolve) => setTimeout(() => resolve(true), 4000))
+    ]);
 
     btnLogin.addEventListener('click', async () => {
       btnLogin.disabled = true;
@@ -629,6 +648,7 @@
           btnRemote.disabled = false;
           return;
         }
+        await waitSubscribed();
         const key = await importAesKey(info.keyB64);
         const enc = await encryptJson(key, {
           pin: info.pin,
@@ -639,6 +659,9 @@
         mode = 'remote';
         modal.remove();
         openRemoteController();
+        setTimeout(() => {
+          ch.send({ type: 'broadcast', event: 'request_state', payload: {} }).catch(() => {});
+        }, 2200);
       } catch (e) {
         statusEl.textContent = 'PAIR FAILED · TRY AGAIN';
         btnLogin.disabled = false;
@@ -649,6 +672,8 @@
     btnRemote.addEventListener('click', async () => {
       btnLogin.disabled = true;
       btnRemote.disabled = true;
+      statusEl.textContent = 'CONNECTING…';
+      await waitSubscribed();
       await ch.send({ type: 'broadcast', event: 'hello_remote', payload: { pin: info.pin } });
       mode = 'remote';
       modal.remove();
@@ -677,10 +702,49 @@
     }
   });
 
+  // Resume paired remote seamlessly after QR Scan-to-Login redirects from / to /app
+  async function maybeResumeHostRemote() {
+    if (IS_INDEX) return;
+    let saved = null;
+    try {
+      const raw = sessionStorage.getItem('mrc_remote_resume');
+      if (raw) {
+        sessionStorage.removeItem('mrc_remote_resume');
+        saved = JSON.parse(raw);
+      }
+    } catch (e) {}
+    if (!saved || !saved.code || !saved.pin) return;
+    const client = await waitForSupabase(10000);
+    if (!client) return;
+    mode = 'host';
+    activeCode = saved.code;
+    activePin = saved.pin;
+    document.body.dataset.mrcRemoteActive = '1';
+    const ch = client.channel(`mrc-pair-${activeCode}`, {
+      config: { broadcast: { self: false } }
+    });
+    activeChannel = ch;
+    ch.on('broadcast', { event: 'cmd' }, (msg) => execRemoteCommand(msg.payload));
+    ch.on('broadcast', { event: 'request_state' }, () => broadcastHostState());
+    ch.on('broadcast', { event: 'disconnect' }, () => {
+      delete document.body.dataset.mrcRemoteActive;
+      safeToast('Phone remote disconnected', 2500);
+      cleanupChannel();
+    });
+    ch.subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        safeToast('Phone remote ready', 2500);
+        setTimeout(broadcastHostState, 200);
+      }
+    });
+  }
+
   window.MrcPair = { start: startHostPairing };
 
   const incoming = parsePairHash();
   if (incoming) {
     void handleIncomingPair(incoming);
+  } else {
+    void maybeResumeHostRemote();
   }
 })();

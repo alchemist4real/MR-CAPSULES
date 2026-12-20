@@ -378,6 +378,19 @@ function updateNextFileButton() {
   }
 }
 
+window.MrcRemoteHost = {
+  prevModule() {
+    if (typeof currentViewerIndex === 'number' && currentViewerIndex > 0 && typeof diveIn === 'function') {
+      diveIn(currentViewerIndex - 1);
+      return true;
+    }
+    return false;
+  },
+  isViewing() {
+    return Boolean(iframeViewer && iframeViewer.classList.contains('active'));
+  }
+};
+
 function closeViewer() {
   flushCloudModstore(true);
   if (activeModuleAbortController) activeModuleAbortController.abort();
