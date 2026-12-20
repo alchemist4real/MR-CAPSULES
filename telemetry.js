@@ -12,9 +12,26 @@
 (function(window) {
   'use strict';
 
+  function _randomSessionToken() {
+    var c = window.crypto || window.msCrypto;
+    if (c && typeof c.randomUUID === 'function') {
+      return c.randomUUID().replace(/-/g, '').slice(0, 12);
+    }
+    if (c && typeof c.getRandomValues === 'function') {
+      var bytes = new Uint8Array(6);
+      c.getRandomValues(bytes);
+      var hex = '';
+      for (var i = 0; i < bytes.length; i++) {
+        hex += ('0' + bytes[i].toString(16)).slice(-2);
+      }
+      return hex;
+    }
+    return String(Date.now());
+  }
+
   var _queue = [];
   var _pending = null; // { controller, result, count } for the scheduled beacon
-  var _sessionId = 'sess_' + Math.random().toString(36).substring(2, 10) + '_' + Date.now();
+  var _sessionId = 'sess_' + _randomSessionToken() + '_' + Date.now();
   var _endpoint = '/api/telemetry';
   var _inited = false;
   var BATCH_MS = 4000; // debounce window for batching

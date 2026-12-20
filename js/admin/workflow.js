@@ -1315,10 +1315,10 @@ function parseCBTHtml(path, html) {
                 const editEl = document.getElementById(`q_edit_${pq.idx}`);
                 if (!editEl) return;
                 const newHtml = editEl.value;
-                const temp = document.createElement('div');
-                temp.innerHTML = newHtml;
-                if(temp.firstElementChild) {
-                    pq.node.replaceWith(temp.firstElementChild);
+                const parsedFragment = new DOMParser().parseFromString(newHtml, 'text/html');
+                const replacement = parsedFragment.body && parsedFragment.body.firstElementChild;
+                if (replacement) {
+                    pq.node.replaceWith(doc.importNode(replacement, true));
                 }
             });
 

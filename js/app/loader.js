@@ -8,9 +8,14 @@
   // seven slices between the two faces make the slab read as solid at any angle
   const SLICES = [-0.42, -0.28, -0.14, 0, 0.14, 0.28, 0.42];
 
+  function cleanClass(extraClass) {
+    return String(extraClass || '').replace(/[^a-zA-Z0-9 _-]/g, '').trim();
+  }
+
   function markup(extraClass) {
+    const cls = cleanClass(extraClass);
     const slices = SLICES.map(k => `<i style="--z:calc(var(--mxl-t) * ${k})"></i>`).join('');
-    return `<div class="mxl${extraClass ? ' ' + extraClass : ''}" aria-hidden="true"><div class="mxl-scene"><div class="mxl-box">` +
+    return `<div class="mxl${cls ? ' ' + cls : ''}" aria-hidden="true"><div class="mxl-scene"><div class="mxl-box">` +
       '<span class="mxl-glass b"></span><span class="mxl-glass l"></span><span class="mxl-glass r"></span>' +
       '<span class="mxl-glass t"></span><span class="mxl-glass u"></span>' +
       `<div class="mxl-logo"><img class="back" src="/logo.svg" alt="">${slices}<img class="front" src="/logo.svg" alt=""></div>` +
@@ -18,10 +23,19 @@
       '</div></div></div>';
   }
 
+  function buildElement(extraClass) {
+    const wrap = document.createElement('div');
+    wrap.innerHTML = markup('');
+    const node = wrap.firstElementChild;
+    const cls = cleanClass(extraClass);
+    if (cls) cls.split(/\s+/).forEach(c => { if (c) node.classList.add(c); });
+    return node;
+  }
+
   // Fill every empty [data-mxl] placeholder already in the page.
   function hydrate(root) {
     (root || document).querySelectorAll('[data-mxl]:empty').forEach(el => {
-      el.outerHTML = markup(el.getAttribute('data-mxl'));
+      el.replaceWith(buildElement(el.getAttribute('data-mxl')));
     });
   }
 

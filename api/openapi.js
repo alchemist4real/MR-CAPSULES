@@ -3,22 +3,7 @@
 // Exposes MR-CAPSULES and DoctorTablet MCP tools as standard REST Action endpoints
 
 import { getMcpToolsList } from './mcp.js';
-
-function isAllowedOrigin(origin) {
-  if (!origin) return true;
-  const lower = origin.toLowerCase();
-  return (
-    lower.endsWith('claude.ai') ||
-    lower.endsWith('anthropic.com') ||
-    lower.endsWith('openai.com') ||
-    lower.endsWith('chatgpt.com') ||
-    lower.endsWith('oaistatic.com') ||
-    lower.endsWith('oaiusercontent.com') ||
-    lower.endsWith('vercel.app') ||
-    lower.includes('localhost') ||
-    lower.includes('127.0.0.1')
-  );
-}
+import { isOriginAllowed as isAllowedOrigin } from '../lib/mcp/cors.js';
 
 const CATEGORY_PRESETS = {
   doctortablet: [
@@ -148,7 +133,7 @@ function jsonToYaml(obj, indent = 0) {
       return `${pad}|\n${lines}\n`;
     }
     if (obj.includes(': ') || obj.includes('#') || obj.startsWith('@') || obj.startsWith('`') || obj === '') {
-      return `${pad}"${obj.replace(/"/g, '\\"')}"\n`;
+      return `${pad}${JSON.stringify(obj)}\n`;
     }
     return `${pad}${obj}\n`;
   }

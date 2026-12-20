@@ -233,12 +233,27 @@
   // Short dates for the key and session rows: "26 Nov 2026"
   function shortDate(v) { return v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
   function ago(v) { return v ? (window.timeAgo ? window.timeAgo(v) : shortDate(v)) : 'never'; }
-  function jsArg(v) { return sanitize(String(v == null ? '' : v)).replace(/'/g, "\\'"); }
+  function escAttr(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
 
   async function loadOAuthTokens() {
     var oauthListEl = document.getElementById('oauthTokensList');
     var statOauthSessions = document.getElementById('statOauthSessions');
     if (!oauthListEl) return;
+    if (!oauthListEl.dataset.actionsBound) {
+      oauthListEl.dataset.actionsBound = '1';
+      oauthListEl.addEventListener('click', function(e) {
+        var btn = e.target.closest('button[data-action="revoke-oauth"]');
+        if (!btn) return;
+        window._revokeOAuthToken(btn.dataset.tokenId || '', btn.dataset.userEmail || '', btn.dataset.clientName || '');
+      });
+    }
     oauthListEl.innerHTML = '<div class="adm-empty">LOADING…</div>';
     try {
       var result = await mcpCall('oauth_tokens_list', {});
@@ -258,7 +273,7 @@
             '<div class="adm-log-meta">' + meta.join(' · ') + '</div>' +
             (t.token_prefix ? '<code class="adm-code">' + sanitize(t.token_prefix) + '…</code>' : '') +
           '</div>' +
-          '<button class="btn-unified sm danger" onclick="window._revokeOAuthToken(\'' + jsArg(t.token_id || t.id) + '\', \'' + jsArg(t.user_email) + '\', \'' + name + '\')">Disconnect</button>' +
+          '<button class="btn-unified sm danger" data-action="revoke-oauth" data-token-id="' + escAttr(t.token_id || t.id) + '" data-user-email="' + escAttr(t.user_email) + '" data-client-name="' + escAttr(name) + '">Disconnect</button>' +
         '</div>';
       }).join('');
     } catch (err) {
@@ -284,6 +299,15 @@
     var statActiveKeys = document.getElementById('statActiveKeys');
     var quotaBadge = document.getElementById('apiKeysQuotaBadge');
     if (!listEl) return;
+    if (!listEl.dataset.actionsBound) {
+      listEl.dataset.actionsBound = '1';
+      listEl.addEventListener('click', function(e) {
+        var copyBtn = e.target.closest('button[data-action="copy-prefix"]');
+        if (copyBtn) { window._copyKeyPrefix(copyBtn.dataset.prefix || ''); return; }
+        var revokeBtn = e.target.closest('button[data-action="revoke-key"]');
+        if (revokeBtn) { window._revokeApiKey(revokeBtn.dataset.keyId || '', revokeBtn.dataset.keyName || ''); }
+      });
+    }
     listEl.innerHTML = '<div class="adm-empty">LOADING…</div>';
     loadOAuthTokens();
     try {
@@ -305,9 +329,9 @@
           '<div class="adm-key-main">' +
             '<div class="adm-key-title"><b>' + sanitize(k.name) + '</b><span class="adm-pill ' + (isExpired ? 'adm-pill-alert">EXPIRED' : 'adm-pill-solid">ACTIVE') + '</span></div>' +
             '<div class="adm-log-meta">' + meta.join(' · ') + '</div>' +
-            '<button type="button" class="adm-code" title="Copy key prefix" onclick="window._copyKeyPrefix(\'' + jsArg(k.key_prefix) + '\')">' + sanitize(k.key_prefix) + '…</button>' +
+            '<button type="button" class="adm-code" title="Copy key prefix" data-action="copy-prefix" data-prefix="' + escAttr(k.key_prefix) + '">' + sanitize(k.key_prefix) + '…</button>' +
           '</div>' +
-          '<button class="btn-unified sm danger" onclick="window._revokeApiKey(\'' + jsArg(k.id) + '\', \'' + jsArg(k.name) + '\')">Revoke</button>' +
+          '<button class="btn-unified sm danger" data-action="revoke-key" data-key-id="' + escAttr(k.id) + '" data-key-name="' + escAttr(k.name) + '">Revoke</button>' +
         '</div>';
       }).join('');
     } catch (err) {

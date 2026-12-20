@@ -68,11 +68,17 @@
             window.applyUserFilters();
           }
         } else {
-          userBrowser.innerHTML = `<div style="padding:48px; color:var(--danger); text-align:center;">Couldn't load people: ${data.error}</div>`;
+          const errBox = document.createElement('div');
+          errBox.style.cssText = 'padding:48px; color:var(--danger); text-align:center;';
+          errBox.textContent = "Couldn't load people: " + (data.error || 'unknown error');
+          userBrowser.replaceChildren(errBox);
         }
       } catch (e) {
         clearTimeout(userTimeoutId);
-        userBrowser.innerHTML = `<div style="padding:48px; color:var(--danger); text-align:center;">Couldn't load people: ${e.name === 'AbortError' ? 'timed out (30 s)' : e.message}</div>`;
+        const errBox = document.createElement('div');
+        errBox.style.cssText = 'padding:48px; color:var(--danger); text-align:center;';
+        errBox.textContent = "Couldn't load people: " + (e && e.name === 'AbortError' ? 'timed out (30 s)' : (e && e.message ? e.message : String(e)));
+        userBrowser.replaceChildren(errBox);
       }
     }
 

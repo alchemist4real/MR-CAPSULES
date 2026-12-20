@@ -3,7 +3,12 @@
 
 (function () {
   const $ = (id) => document.getElementById(id);
-  const esc = (v) => (typeof sanitize === 'function' ? sanitize(v == null ? '' : String(v)) : String(v == null ? '' : v));
+  const esc = (v) => String(v == null ? '' : v)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
   let blocked = [];
 
   // device id -> "nadia · iPhone 13" from the users already loaded
