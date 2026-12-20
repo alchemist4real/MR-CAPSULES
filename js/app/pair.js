@@ -554,6 +554,70 @@
     activeChannel.send({ type: 'broadcast', event: 'cmd', payload }).catch(() => {});
   }
 
+  function parseRgb(col) {
+    if (!col || typeof col !== 'string') return null;
+    const s = col.trim();
+    let m = s.match(/^rgb\((\d{1,3}),\s*(\d{1,3}),\s*(\d{1,3})\)$/i);
+    if (m) return [Math.min(255, +m[1]), Math.min(255, +m[2]), Math.min(255, +m[3])];
+    m = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (m) {
+      const h = m[1].length === 3 ? m[1].split('').map((x) => x + x).join('') : m[1];
+      return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+    }
+    return null;
+  }
+
+  function luminance(rgb) {
+    const ch = rgb.map((v) => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  }
+
+  function mixRgb(a, b, t) {
+    return [
+      Math.round(a[0] + (b[0] - a[0]) * t),
+      Math.round(a[1] + (b[1] - a[1]) * t),
+      Math.round(a[2] + (b[2] - a[2]) * t)
+    ];
+  }
+
+  function rgbCss(rgb) {
+    return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+  }
+
+  function applyRemoteTheme(theme, viewing) {
+    const ov = document.getElementById('remoteController');
+    if (!ov) return;
+    const vars = ['--rm-bg', '--rm-surface', '--rm-fg', '--rm-accent', '--rm-on-accent'];
+    if (!viewing || !theme) {
+      vars.forEach((v) => ov.style.removeProperty(v));
+      return;
+    }
+    const bg = parseRgb(theme.bg);
+    if (!bg) {
+      vars.forEach((v) => ov.style.removeProperty(v));
+      return;
+    }
+    const bgLum = luminance(bg);
+    const isDark = bgLum < 0.42;
+    const fgRaw = parseRgb(theme.fg);
+    const fg = fgRaw && Math.abs(luminance(fgRaw) - bgLum) > 0.28
+      ? fgRaw
+      : (isDark ? [242, 245, 249] : [18, 24, 34]);
+    const surface = isDark ? mixRgb(bg, [255, 255, 255], 0.08) : mixRgb(bg, [0, 0, 0], 0.06);
+    const accRaw = parseRgb(theme.accent);
+    const accent = accRaw && Math.abs(luminance(accRaw) - bgLum) > 0.14 ? accRaw : fg;
+    const onAccent = luminance(accent) > 0.48 ? [15, 23, 32] : [255, 255, 255];
+
+    ov.style.setProperty('--rm-bg', rgbCss(bg));
+    ov.style.setProperty('--rm-surface', rgbCss(surface));
+    ov.style.setProperty('--rm-fg', rgbCss(fg));
+    ov.style.setProperty('--rm-accent', rgbCss(accent));
+    ov.style.setProperty('--rm-on-accent', rgbCss(onAccent));
+  }
+
   function renderAdaptiveControls(controls) {
     const host = document.getElementById('remoteAdaptiveArea');
     const browsePad = document.getElementById('remoteBrowsePad');
@@ -561,6 +625,7 @@
     if (!host) return;
 
     const viewing = Boolean(remoteState.viewing);
+    applyRemoteTheme(controls && controls.theme, viewing);
     if (browsePad) browsePad.hidden = viewing;
     if (viewBar) viewBar.hidden = !viewing;
     host.hidden = !viewing;

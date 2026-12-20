@@ -1057,7 +1057,19 @@ function injectModuleStorageShim(html, seed, cloudMeta) {
     'if(actions.length<6)actions.push({id:reg(el),label:txt.slice(0,18),active:isActive(el)});continue;}' +
     'if((tag==="button"||el.getAttribute("role")==="button")&&generic.length<8){generic.push({id:reg(el),label:txt.slice(0,18),active:isActive(el)});}' +
     '}' +
-    'var out={tabs:tabs,choices:choices,actions:actions,inputs:inputs,qPrev:qPrev,qNext:qNext,generic:(choices.length||actions.length||tabs.length||qPrev||qNext||inputs.length)?[]:generic};' +
+    'function parseCol(c){if(!c)return null;c=String(c).trim();var m=c.match(/^rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)/i);if(m){if(m[4]!==undefined&&parseFloat(m[4])<0.2)return null;return "rgb("+m[1]+","+m[2]+","+m[3]+")";}if(/^#[0-9a-f]{3,8}$/i.test(c))return c;return null;}' +
+    'function sampleTheme(){' +
+    'var rootStyle=getComputedStyle(document.documentElement),bodyStyle=document.body?getComputedStyle(document.body):rootStyle;' +
+    'var bg=parseCol(bodyStyle.backgroundColor)||parseCol(rootStyle.backgroundColor);' +
+    'var fg=parseCol(bodyStyle.color)||parseCol(rootStyle.color);' +
+    'var accent=null;' +
+    'var vars=["--primary","--accent","--brand","--theme-color","--c3","--main-color"];' +
+    'for(var vi=0;vi<vars.length;vi++){var vv=parseCol(rootStyle.getPropertyValue(vars[vi]));if(vv){accent=vv;break;}}' +
+    'if(!accent){var mt=document.querySelector("meta[name=theme-color]");if(mt)accent=parseCol(mt.getAttribute("content"));}' +
+    'if(!accent){var ab=document.querySelector(".tab.active,.tab-btn.active,[aria-selected=true],button.primary,.btn-primary,header,nav");if(ab){var ac=parseCol(getComputedStyle(ab).backgroundColor);if(ac&&ac!==bg)accent=ac;}}' +
+    'return {bg:bg||"",fg:fg||"",accent:accent||""};' +
+    '}' +
+    'var out={tabs:tabs,choices:choices,actions:actions,inputs:inputs,qPrev:qPrev,qNext:qNext,theme:sampleTheme(),generic:(choices.length||actions.length||tabs.length||qPrev||qNext||inputs.length)?[]:generic};' +
     'var sig=JSON.stringify(out);if(sig!==lastSig){lastSig=sig;try{parent.postMessage({__mrcRemoteControls:1,controls:out},"*");}catch(e){}}' +
     '}' +
     'function sched(){if(scanTimer)clearTimeout(scanTimer);scanTimer=setTimeout(scan,180);}' +
