@@ -529,7 +529,7 @@
           '<button type="button" class="mx-x" id="btnApproveClose" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>' +
         '</div>' +
         '<p class="mx-sub">Match this code with the screen you scanned.</p>' +
-        '<div class="pair-pin-big">' + `${info.pin.slice(0, 3)} ${info.pin.slice(3)}` + '</div>' +
+        '<div class="pair-pin-big" id="pairApprovePin"></div>' +
         '<div class="pair-status" id="pairApproveStatus">READY TO CONNECT</div>' +
         '<div class="mx-stack">' +
           '<button type="button" class="auth-btn" id="btnApproveLoginRemote">SIGN IN &amp; CONTROL</button>' +
@@ -537,6 +537,7 @@
           '<button type="button" class="mx-link" id="btnApproveCancel">CANCEL</button>' +
         '</div>' +
       '</div>';
+    modal.querySelector('#pairApprovePin').textContent = `${info.pin.slice(0, 3)} ${info.pin.slice(3)}`;
     document.body.appendChild(modal);
     return modal;
   }

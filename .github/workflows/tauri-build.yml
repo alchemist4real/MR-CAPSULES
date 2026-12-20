@@ -343,13 +343,13 @@ jobs:
           EOF
             python3 - <<'PY'
           from pathlib import Path
+          import re
           p = Path("src-tauri/gen/android/app/build.gradle.kts")
           src = p.read_text(encoding="utf-8")
           if "keystorePropertiesFile" not in src:
-              header = (
-                  "import java.util.Properties\n"
-                  "import java.io.FileInputStream\n\n"
-                  "val keystorePropertiesFile = rootProject.file(\"keystore.properties\")\n"
+              imports = "import java.util.Properties\nimport java.io.FileInputStream\n"
+              props_block = (
+                  "\nval keystorePropertiesFile = rootProject.file(\"keystore.properties\")\n"
                   "val keystoreProperties = Properties()\n"
                   "if (keystorePropertiesFile.exists()) {\n"
                   "    keystoreProperties.load(FileInputStream(keystorePropertiesFile))\n"
@@ -367,7 +367,11 @@ jobs:
                   "        }\n"
                   "    }\n"
               )
-              src = header + src
+              src = imports + src
+              if "plugins {" in src:
+                  src = src.replace("plugins {", props_block + "plugins {", 1)
+              else:
+                  src = src.replace("android {", props_block + "android {", 1)
               src = src.replace("android {", "android {" + signing, 1)
               src = src.replace(
                   'getByName("release") {',
