@@ -225,6 +225,22 @@
     });
   }
 
+  // Instant tactile feedback for native same-origin downloads (/download/*)
+  document.addEventListener('click', (e) => {
+    const link = e.target.closest('a[data-native-download]');
+    if (!link) return;
+    const label = link.getAttribute('data-native-download') || 'app';
+    safeToast(`Downloading ${label}…`, 3200);
+    const textNode = link.querySelector('span') || link;
+    if (!link.dataset.origLabel) link.dataset.origLabel = textNode.textContent;
+    textNode.textContent = 'STARTED';
+    link.setAttribute('aria-busy', 'true');
+    setTimeout(() => {
+      if (link.dataset.origLabel) textNode.textContent = link.dataset.origLabel;
+      link.removeAttribute('aria-busy');
+    }, 1800);
+  });
+
   function closePwaGuide() {
     if (pwaGuideOverlay) pwaGuideOverlay.classList.remove('active');
   }
@@ -330,7 +346,6 @@
     if (btnReleaseApk) {
       btnReleaseApk.addEventListener('click', () => {
         persistReleaseChoice(false);
-        safeToast('Downloading Android APK…', 3500);
       });
     }
     if (btnCloseRelease) btnCloseRelease.addEventListener('click', () => closeReleaseModal(false));

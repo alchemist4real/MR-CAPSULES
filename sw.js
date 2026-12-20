@@ -41,7 +41,7 @@ const CONTENT_TIMEOUT_MS = 6000;
 const COVER_LIMIT = 80;
 
 const STATIC_RE = /\.(css|js|mjs|svg|png|jpg|jpeg|gif|webp|avif|ico|woff|woff2|ttf)$/i;
-const PASS_PREFIXES = ['/api/', '/authorize', '/token', '/register', '/.well-known/'];
+const PASS_PREFIXES = ['/api/', '/download/', '/authorize', '/token', '/register', '/.well-known/'];
 const CDN_HOSTS = new Set(['cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'raw.githubusercontent.com']);
 const SUPABASE_RE = /(^|\.)supabase\.co$/i;
 const NEVER_STORE_PAGES = new Set(['/admin', '/admin.html']);

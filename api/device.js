@@ -3,6 +3,7 @@
 import crypto from 'crypto';
 import modstoreHandler from '../lib/modstore.js';
 import pushHandler from '../lib/push.js';
+import downloadHandler from '../lib/download.js';
 
 function parseCookie(cookieStr, key) {
   if (!cookieStr) return null;
@@ -148,6 +149,9 @@ export default async function handler(req, res) {
   }
   if (req.query?.action === 'push' || _urlObj.pathname.startsWith('/api/push')) {
     return pushHandler(req, res);
+  }
+  if (req.query?.action === 'download' || _urlObj.pathname.startsWith('/download/')) {
+    return downloadHandler(req, res);
   }
 
   res.setHeader('Access-Control-Allow-Origin', '*');

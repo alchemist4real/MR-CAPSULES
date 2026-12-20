@@ -1342,12 +1342,14 @@ Update the explanation of question 13 in that file."</pre>
     var prevSvg = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>';
     var nextSvg = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>';
     function makePagerLink(id, isNext) {
+      var safeId = String(id || '').replace(/[^A-Za-z0-9_-]/g, '');
+      if (!safeId) return document.createElement('span');
       var a = document.createElement('a');
       a.className = isNext ? 'dx-btn dx-btn-primary' : 'dx-btn';
-      a.setAttribute('href', '#' + id);
-      a.setAttribute('data-target', id);
+      a.setAttribute('href', '#' + encodeURIComponent(safeId));
+      a.setAttribute('data-target', safeId);
       var span = document.createElement('span');
-      span.textContent = title(id);
+      span.textContent = title(safeId);
       if (isNext) {
         a.appendChild(span);
         a.insertAdjacentHTML('beforeend', nextSvg);
