@@ -146,6 +146,42 @@ function messagePage(title, heading, text, detail = '') {
               <a class="auth-btn" href="/">BACK TO MR. CAPSULES</a>`);
 }
 
+// Our own game signs players in here. One exact address, and only over https.
+const GAME_CLIENT_ID = 'january-game';
+const GAME_REDIRECT_URI = 'https://jagajanuari.vercel.app/api/mrc';
+export function isGameRedirect(uri) {
+  return uri === GAME_REDIRECT_URI;
+}
+
+// Who does this access token belong to? Only an id and a display name, never the email.
+// With ?revoke=1 the token stops working in the same request: a client that only needs
+// the identity should not keep a key to the whole account.
+export async function handleUserinfo(req, res, supabaseUrl, serviceKey) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method !== 'GET') return res.status(405).json({ error: 'invalid_request' });
+  const token = /^Bearer (mrc_at_[0-9a-f]{64})$/.exec(req.headers.authorization || '')?.[1];
+  if (!token) return res.status(401).json({ error: 'invalid_token' });
+  if (!serviceKey) return res.status(500).json({ error: 'server_error' });
+  const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
+  try {
+    const row = `${supabaseUrl}/rest/v1/oauth_tokens?access_token=eq.${token}`;
+    const found = await fetch(`${row}&revoked=eq.false&select=user_id,expires_at`, { headers });
+    if (!found.ok) return res.status(502).json({ error: 'server_error' });
+    const record = (await found.json())[0];
+    if (!record || new Date(record.expires_at) < new Date()) return res.status(401).json({ error: 'invalid_token' });
+    if (new URL(req.url, 'https://x').searchParams.get('revoke') === '1') {
+      const done = await fetch(row, { method: 'PATCH', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ revoked: true }) });
+      if (!done.ok) return res.status(502).json({ error: 'server_error' });
+    }
+    const userRes = await fetch(`${supabaseUrl}/auth/v1/admin/users/${encodeURIComponent(record.user_id)}`, { headers });
+    if (!userRes.ok) return res.status(401).json({ error: 'invalid_token' });
+    const meta = (await userRes.json()).user_metadata || {};
+    return res.status(200).json({ sub: record.user_id, name: String(meta.username || meta.full_name || 'Student').slice(0, 48) });
+  } catch (e) {
+    return res.status(502).json({ error: 'server_error' });
+  }
+}
+
 export default async function handler(req, res) {
   const host = req.headers['x-forwarded-host'] || req.headers.host || 'mr-capsules.vercel.app';
   const SUPABASE_URL = 'https://hdhvrlkizorscvehttzd.supabase.co';
@@ -186,6 +222,10 @@ export default async function handler(req, res) {
   }
 
   const url = new URL(req.url, `https://${host}`);
+
+  if (url.searchParams.get('action') === 'userinfo' || url.pathname === '/api/userinfo') {
+    return handleUserinfo(req, res, SUPABASE_URL, SB_SERVICE_KEY);
+  }
 
   // RFC 7591 Dynamic Client Registration Endpoint
   if (req.url && (req.url.includes('/register') || url.searchParams.get('action') === 'register' || (req.method === 'POST' && req.body && req.body.client_name))) {
@@ -274,7 +314,8 @@ export default async function handler(req, res) {
         host === 'google.com' ||
         host.endsWith('.google.com') ||
         host === 'gemini.google.com' ||
-        host === 'mr-capsules.vercel.app'
+        host === 'mr-capsules.vercel.app' ||
+        isGameRedirect(trimmed)
       ) {
         return true;
       }
@@ -285,7 +326,8 @@ export default async function handler(req, res) {
     }
   }
 
-  if (!isAllowedRedirectUri(redirectUri)) {
+  // The game's client id and its address only go together.
+  if (!isAllowedRedirectUri(redirectUri) || isGameRedirect(redirectUri) !== (clientId === GAME_CLIENT_ID)) {
     return res.status(400).send(messagePage('Sign-in error | Mr. Capsules', 'NOT ALLOWED',
       "This app's return address isn't on the allowed list.", escHtml(redirectUri)));
   }
@@ -401,7 +443,7 @@ export default async function handler(req, res) {
       const uEmail = (authenticatedUser.email || email).toLowerCase().trim();
       const isGuest = uEmail.startsWith('guest_') || /^guest_\d+_\d+@/i.test(uEmail) || authenticatedUser.user_metadata?.is_guest === true;
       if (isGuest) {
-        errorMessage = "Guest accounts can't connect AI apps. Sign in with your own account.";
+        errorMessage = "Guest accounts can't connect apps. Sign in with your own account.";
         authenticatedUser = null;
       }
     }
@@ -498,7 +540,8 @@ export default async function handler(req, res) {
   const isChatGPT = !isGemini && !isAntigravity && (matchesDomain(rHost, 'openai.com') || matchesDomain(rHost, 'chatgpt.com') || clientId.includes('chatgpt') || clientId.includes('openai'));
   const isClaude = !isGemini && !isAntigravity && !isChatGPT && (clientId.includes('claude') || matchesDomain(rHost, 'claude.ai'));
   const app = isGemini ? AI_APPS.gemini : isAntigravity ? AI_APPS.antigravity : isChatGPT ? AI_APPS.chatgpt : isClaude ? AI_APPS.claude : null;
-  const clientDisplayName = app ? app.name : 'your AI app';
+  const isGame = clientId === GAME_CLIENT_ID;
+  const clientDisplayName = isGame ? 'Jaga Januari' : app ? app.name : 'your AI app';
   const appTile = app
     ? `<span class="oa-tile" role="img" aria-label="${escHtml(app.name)}" style="background:${app.tile};${isChatGPT ? 'color:#000;' : ''}">${app.svg}</span>`
     : `<span class="oa-tile" role="img" aria-label="AI app" style="background:var(--c1);color:var(--c3);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 7V4M9 12h.01M15 12h.01M9 16h6"/></svg></span>`;
@@ -511,7 +554,7 @@ export default async function handler(req, res) {
                 <span class="oa-link" aria-hidden="true"><i></i><b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg></b><i></i></span>
                 <img class="oa-mark" src="/logo.svg" alt="Mr. Capsules">
               </div>
-              <p class="oa-sub">Give <strong>${escHtml(clientDisplayName)}</strong> access to your modules, tasks and DoctorTablet vault.</p>
+              <p class="oa-sub">${isGame ? `Sign in to <strong>${escHtml(clientDisplayName)}</strong>. The game only sees your username.` : `Give <strong>${escHtml(clientDisplayName)}</strong> access to your modules, tasks and DoctorTablet vault.`}</p>
 
               ${errorMessage ? `<p class="oa-err" role="alert">${escHtml(errorMessage)}</p>` : ''}
 
