@@ -22,7 +22,7 @@ retrieved with `npx.cmd -y modern-web-guidance@latest retrieve "<id>"`.
 ## Hard constraints
 
 - Same visual design: no colour, layout, font or copy changes, except what accessibility or MWG fallbacks require and that nobody can see.
-- `api/` already holds the Vercel Hobby maximum of 12 functions. Never add a file there; extend an existing handler and add a route.
+- `api/` holds 10 functions; the Vercel Hobby maximum is 12. Avoid adding files there; extend an existing handler and add a route.
 - The Supabase project is shared. Never touch `gitrouter_*`, `pmc_bbi_responses` or `archive_messages`.
 - The repo is public: no secrets, keys or exploit details in tracked files.
 - Content repo `MR-CAPSULES-CONTENT` is read over the GitHub API only, never cloned.

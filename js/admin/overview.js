@@ -1,5 +1,5 @@
 // Overview: one way to describe an activity event, the Overview cards
-// (recent activity, top contributors, task and content counts, people).
+// (recent activity, top contributors, content counts, people).
 
 (function () {
   const esc = (v) => (typeof sanitize === 'function' ? sanitize(v == null ? '' : String(v)) : String(v == null ? '' : v));
@@ -76,22 +76,6 @@
     window.renderRankList(document.getElementById('dashTopContributorSnippet'), list, 5);
   };
 
-  const TASK_STATES = [
-    ['open', 'Open'], ['in_progress', 'Doing'], ['developed', 'Built'], ['in_review', 'Review'], ['done', 'Done'], ['rejected', 'Sent back'],
-  ];
-  window.renderOverviewTasks = function () {
-    const el = document.getElementById('dashTaskSummary');
-    if (!el) return;
-    const tasks = window.allTasks;
-    if (!Array.isArray(tasks)) return;
-    const counts = {};
-    tasks.forEach(t => { counts[t.status] = (counts[t.status] || 0) + 1; });
-    const mine = tasks.filter(t => t.assigned_to && window.currentAdminEmail && t.assigned_to.toLowerCase() === window.currentAdminEmail.toLowerCase()).length;
-    el.innerHTML = TASK_STATES.filter(([k]) => counts[k] || k !== 'rejected').map(([k, label]) =>
-      '<div class="adm-stat"><b>' + (counts[k] || 0) + '</b><span>' + label + '</span></div>').join('') +
-      '<div class="adm-stat adm-stat-accent"><b>' + tasks.length + '</b><span>All' + (mine ? ' · ' + mine + ' yours' : '') + '</span></div>';
-  };
-
   window.renderOverviewContent = function () {
     const el = document.getElementById('dashContentSummary');
     if (!el) return;
@@ -126,13 +110,6 @@
   };
 
   window.refreshOverview = async function () {
-    if (typeof apiCall === 'function') {
-      const res = await apiCall('tasks', { action: 'list_tasks' });
-      if (res && res.success) {
-        window.allTasks = res.tasks || [];
-        window.renderOverviewTasks();
-      }
-    }
     window.renderOverviewActivity();
     window.renderOverviewContent();
     window.renderOverviewPeople();
@@ -140,18 +117,7 @@
 
   window.addEventListener('admin:users', (e) => window.renderOverviewPeople(e.detail && e.detail.users));
   window.addEventListener('admin:tree', window.renderOverviewContent);
-  window.addEventListener('admin:tasks', window.renderOverviewTasks);
   window.addEventListener('admin:logs', window.renderOverviewActivity);
-  // Tasks only load on the Tasks tab, so the Overview asks for them once after sign-in.
-  window.addEventListener('adminReady', () => {
-    setTimeout(() => {
-      if (!Array.isArray(window.allTasks) && typeof apiCall === 'function') {
-        apiCall('tasks', { action: 'list_tasks' }).then(res => {
-          if (res && res.success && !Array.isArray(window.allTasks)) { window.allTasks = res.tasks || []; window.renderOverviewTasks(); }
-        }).catch(() => {});
-      }
-    }, 400);
-  });
   // Relative times go stale: redraw the feed every minute.
   setInterval(() => { if (document.getElementById('viewDashboard')?.classList.contains('active')) window.renderOverviewActivity(); }, 60000);
 })();

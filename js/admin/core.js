@@ -103,7 +103,7 @@ function yieldToMain() {
     const ADMIN_WRITE_ACTIONS = ['upload', 'upload_init', 'upload_chunk', 'upload_commit', 'create_file', 'create_folder', 'delete', 'delete_files', 'rename_file', 'rename_folder'];
     const ADMIN_CHUNK_BYTES = 2 * 1024 * 1024;
 
-    // Expose to window for cross-script access (admin-workflow.js)
+    // Expose to window for cross-script access
     Object.defineProperty(window, 'currentPath', { get() { return currentPath; }, set(v) { currentPath = v; } });
     Object.defineProperty(window, 'currentTree', { get() { return currentTree; }, set(v) { currentTree = v; } });
     Object.defineProperty(window, 'sessionToken', { get() { return sessionToken; }, set(v) { sessionToken = v; } });

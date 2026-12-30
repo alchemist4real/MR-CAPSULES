@@ -19,10 +19,7 @@
           } else if (targetId === 'viewFiles') {
             if (typeof window.loadTree === 'function' && (!window.currentTree || window.currentTree.length === 0)) window.loadTree();
           } else if (targetId === 'viewUsers') {
-            if (typeof window.loadDivisions === 'function' && !window.divisionData) window.loadDivisions();
             if (typeof window.loadUsers === 'function') window.loadUsers();
-          } else if (targetId === 'viewTasks') {
-            if (typeof window.loadTasks === 'function') window.loadTasks();
           } else if (targetId === 'viewSettings') {
             if (typeof window.loadSettingsView === 'function') window.loadSettingsView();
           } else if (targetId === 'viewDocs') {
@@ -58,10 +55,7 @@
           'files': 'viewFiles',
           'viewfiles': 'viewFiles',
           'users': 'viewUsers',
-          'team': 'viewUsers',
           'viewusers': 'viewUsers',
-          'tasks': 'viewTasks',
-          'viewtasks': 'viewTasks',
           'overview': 'viewDashboard',
           'content': 'viewFiles',
           'people': 'viewUsers',

@@ -97,7 +97,7 @@
 
   function openHeaderMenu(container) {
     const view = container.closest('.view-section, .view-section-row');
-    const title = view ? (view.querySelector('.toolbar-header, .toolbar-title, .task-board-title') || {}).textContent : '';
+    const title = view ? (view.querySelector('.toolbar-header, .toolbar-title') || {}).textContent : '';
     const items = [...container.querySelectorAll(':scope > .btn-unified:not(.primary):not(.adm-keep):not(.adm-more)')]
       .filter(shown)
       .map(btn => ({ label: labelOf(btn), icon: (btn.querySelector('svg') || {}).outerHTML, tone: btn.classList.contains('danger') ? 'alert' : '', run: () => btn.click() }));
@@ -127,7 +127,6 @@
     if (t.includes('ban')) return icon('<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>');
     if (t.includes('pwd') || t.includes('password')) return icon('<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3M17 6l3 3"/>');
     if (t.includes('timeline')) return icon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>');
-    if (t.includes('remove div') || t.includes('team')) return icon('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 11h-6"/>');
     if (t.includes('delete')) return icon('<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>');
     return ICONS.dot;
   }

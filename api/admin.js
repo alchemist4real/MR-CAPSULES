@@ -47,11 +47,10 @@ export default async function handler(req, res) {
     } catch(e) {}
   };
 
-  // 2. Resolve admin / division access (shared with the MCP gateway; plain fetch, no email fallback here).
+  // 2. Resolve admin access (shared with the MCP gateway; plain fetch here).
   // Set SUPERADMIN_EMAIL in the deployment environment; no personal default lives in code.
   const superAdminEmail = process.env.SUPERADMIN_EMAIL || '';
-  const { isSuperAdmin, isAdmin, hasDivision } = await resolveRoles(userData.id, email, supabaseUrl, serviceKey, superAdminEmail, { retry: false, divisionEmailFallback: false });
-  const canAccessDashboard = isAdmin || hasDivision;
+  const { isSuperAdmin, isAdmin } = await resolveRoles(userData.id, email, supabaseUrl, serviceKey, superAdminEmail, { retry: false });
 
   const host = req.headers['x-forwarded-host'] || req.headers.host || 'mr-capsules.vercel.app';
   const urlObj = new URL(req.url, `https://${host}`);
@@ -61,26 +60,13 @@ export default async function handler(req, res) {
   const rawPath = body.path || body.folder || body.filepath || body.filename || '';
   const { contentBase64, sha } = body;
 
+  // Everything here, reads and writes, is for admins.
+  if (!isAdmin) {
+    return res.status(403).json({ success: false, error: 'Admins only.', code: 'forbidden' });
+  }
+
   if (action === 'check') {
-    return res.status(200).json({ success: true, isSuperAdmin, isAdmin, hasDivision, email: email });
-  }
-
-  if (!canAccessDashboard) {
-    return res.status(403).json({ error: 'Forbidden. Not an admin or team member.' });
-  }
-
-  // Destructive operations check
-  if (['delete', 'delete_files', 'rename_file', 'rename_folder', 'update_config', 'update_mount_config', 'sync_mount', 'reset_user_password', 'add_admin', 'remove_admin', 'ban_user', 'cleanup_guests', 'batch_create_users', 'batch_award_points'].includes(action)) {
-    if (!isAdmin) {
-      return res.status(403).json({ error: 'Forbidden. Admin privileges required.' });
-    }
-  }
-
-  // Content modification check: allowed for admins and division members
-  if (['upload', 'create_file', 'make_file', 'create_folder', 'make_folder', 'upload_init', 'upload_chunk', 'upload_commit'].includes(action)) {
-    if (!isAdmin && !hasDivision) {
-      return res.status(403).json({ success: false, error: 'Forbidden. Admin or division membership required.', code: 'forbidden' });
-    }
+    return res.status(200).json({ success: true, isSuperAdmin, isAdmin, email: email });
   }
 
   let cleanPath = (rawPath || '').trim().replace(/\\/g, '/').replace(/^\/+/, '');
@@ -868,12 +854,6 @@ export default async function handler(req, res) {
       let devicesData = [];
       if (devicesRes.ok) devicesData = await devicesRes.json();
       
-      const divRes = await fetch(`${supabaseUrl}/rest/v1/division_members?select=*`, {
-        headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}` }
-      });
-      let divData = [];
-      if (divRes.ok) divData = await divRes.json();
-
       const usersWithRoles = (data.users || []).map(u => {
         const roleRecord = rolesData.find(r => r.identifier === u.email || r.identifier === (u.user_metadata || {}).username);
         const userDevices = devicesData.filter(d => d.user_id === u.id).map(d => ({
@@ -891,13 +871,11 @@ export default async function handler(req, res) {
           is_safari: d.is_safari || false,
           fingerprint: d.fingerprint || null
         }));
-        const divRecord = divData.find(d => d.user_id === u.id);
         
         // Ensure user_metadata exists
         const user_metadata = u.user_metadata || {};
         user_metadata.devices = userDevices;
-        user_metadata.division = divRecord ? divRecord.division_id : null;
-        user_metadata.whatsapp = divRecord ? divRecord.whatsapp : null;
+        delete user_metadata.division;
 
         // The owner is set by SUPERADMIN_EMAIL, not by a role row: report them as such so the
         // dashboard shows OWNER and offers no admin/ban/delete actions on them.
@@ -921,8 +899,7 @@ export default async function handler(req, res) {
           (u.email && u.email.toLowerCase().includes(search)) ||
           (u.user_metadata?.full_name && u.user_metadata.full_name.toLowerCase().includes(search)) ||
           (u.user_metadata?.username && u.user_metadata.username.toLowerCase().includes(search)) ||
-          (u.user_metadata?.whatsapp && u.user_metadata.whatsapp.toLowerCase().includes(search)) ||
-          (u.user_metadata?.division && u.user_metadata.division.toLowerCase().includes(search))
+          (u.user_metadata?.whatsapp && u.user_metadata.whatsapp.toLowerCase().includes(search))
         );
       }
 
@@ -1073,7 +1050,7 @@ export default async function handler(req, res) {
       const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
       if (!sbKey) return res.status(500).json({ error: 'SUPABASE_SERVICE_ROLE_KEY not configured' });
 
-      const { users: rawUsers, default_password = '', default_division = null, stop_on_error = false } = req.body;
+      const { users: rawUsers, default_password = '', stop_on_error = false } = req.body;
       if (!Array.isArray(rawUsers) || rawUsers.length === 0) return res.status(400).json({ error: 'Missing or empty users array' });
 
       const existingRes = await fetch(`${supabaseUrl}/auth/v1/admin/users?per_page=1000`, {
@@ -1093,7 +1070,6 @@ export default async function handler(req, res) {
         const fullName = (u.full_name || u.name || '').trim();
         const username = (u.username || (userEmail ? userEmail.split('@')[0] : '')).trim();
         const whatsapp = (u.whatsapp || '').trim();
-        const division = (u.division_id || u.division || default_division || '').toLowerCase().trim();
         const grantAdmin = u.is_admin === true;
 
         if (!userEmail || !userEmail.includes('@')) {
@@ -1136,16 +1112,6 @@ export default async function handler(req, res) {
           const createdUser = await createRes.json();
           existingEmailSet.add(userEmail);
 
-          let assignedDiv = null;
-          if (['management', 'development', 'review'].includes(division)) {
-            await fetch(`${supabaseUrl}/rest/v1/division_members`, {
-              method: 'POST',
-              headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}`, 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates' },
-              body: JSON.stringify({ user_id: createdUser.id, division_id: division, whatsapp })
-            });
-            assignedDiv = division;
-          }
-
           let adminAssigned = false;
           if (grantAdmin && isSuperAdmin) {
             await fetch(`${supabaseUrl}/rest/v1/user_roles`, {
@@ -1156,7 +1122,7 @@ export default async function handler(req, res) {
             adminAssigned = true;
           }
 
-          created.push({ id: createdUser.id, email: userEmail, username, division: assignedDiv || 'none', is_admin: adminAssigned });
+          created.push({ id: createdUser.id, email: userEmail, username, is_admin: adminAssigned });
         } catch (err) {
           failed.push({ index: idx, email: userEmail, error: err.message });
           if (stop_on_error) break;
@@ -1168,17 +1134,17 @@ export default async function handler(req, res) {
     }
 
     if (action === 'batch_award_points') {
-      if (!isAdmin && !isSuperAdmin && !hasDivision) return res.status(403).json({ error: 'Team access required' });
+      if (!isAdmin && !isSuperAdmin) return res.status(403).json({ error: 'Admin access required' });
       const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
       if (!sbKey) return res.status(500).json({ error: 'SUPABASE_SERVICE_ROLE_KEY not configured' });
 
       const points = Number(req.body.points);
       if (isNaN(points) || points === 0) return res.status(400).json({ error: 'Valid numeric points required' });
 
+      // Old callers may still send this filter; ignoring it would award every user.
+      if (req.body.division_id) return res.status(400).json({ error: 'division_id is no longer supported. Pass users.' });
       const contribType = req.body.type || 'batch_award';
-      const taskId = req.body.task_id || null;
       const excludeBanned = req.body.exclude_banned !== false;
-      const divisionId = req.body.division_id ? String(req.body.division_id).toLowerCase().trim() : null;
 
       let targetUserIds = [];
 
@@ -1214,15 +1180,6 @@ export default async function handler(req, res) {
           filteredUsers = filteredUsers.filter(u => !(u.banned_until || (u.app_metadata && u.app_metadata.banned)));
         }
 
-        if (divisionId) {
-          const divRes = await fetch(`${supabaseUrl}/rest/v1/division_members?division_id=eq.${encodeURIComponent(divisionId)}&select=user_id`, {
-            headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}` }
-          });
-          const divRows = divRes.ok ? await divRes.json() : [];
-          const memberSet = new Set((divRows || []).map(d => d.user_id));
-          filteredUsers = filteredUsers.filter(u => memberSet.has(u.id));
-        }
-
         targetUserIds = filteredUsers.map(u => ({ userId: u.id, points }));
       }
 
@@ -1230,11 +1187,7 @@ export default async function handler(req, res) {
         return res.status(200).json({ success: true, message: 'No users matched', total_users_awarded: 0, total_points_awarded: 0 });
       }
 
-      const records = targetUserIds.map(t => {
-        const row = { user_id: t.userId, points: t.points, type: contribType };
-        if (taskId) row.task_id = taskId;
-        return row;
-      });
+      const records = targetUserIds.map(t => ({ user_id: t.userId, points: t.points, type: contribType }));
 
       const CHUNK_SIZE = 100;
       let insertedCount = 0;
@@ -1396,21 +1349,13 @@ export default async function handler(req, res) {
 
         // 2. Bulk-delete related rows: one request per table instead of N per guest
         const bulkResults = await Promise.all([
-          'division_members', 'user_stats', 'user_devices', 'division_requests',
-          'contributions', 'oauth_tokens', 'oauth_codes'
+          'user_stats', 'user_devices', 'contributions', 'oauth_tokens', 'oauth_codes'
         ].map(t =>
           fetch(`${supabaseUrl}/rest/v1/${t}?user_id=${idFilter}`, { method: 'DELETE', headers: restHeaders })
             .then(r => r.ok ? null : `${t}: ${r.status}`)
             .catch(e => `${t}: ${e.message}`)
         ));
         bulkResults.forEach(e => { if (e) errors.push({ table: e }); });
-
-        const patchRes = await fetch(`${supabaseUrl}/rest/v1/content_tasks?assigned_to=${idFilter}`, {
-          method: 'PATCH',
-          headers: restHeaders,
-          body: JSON.stringify({ assigned_to: null })
-        }).catch(e => null);
-        if (patchRes && !patchRes.ok) errors.push({ table: `content_tasks: ${patchRes.status}` });
 
         const identifiers = [];
         guestUsers.forEach(g => {
@@ -1448,49 +1393,6 @@ export default async function handler(req, res) {
         failed: guestUsers.length - deleted,
         errors: errors.length > 0 ? errors.slice(0, 20) : undefined
       });
-    }
-
-    if (action === 'report_issue') {
-      const sbKey = serviceKey;
-      const { task_id, issue_type, question_index, description } = req.body;
-      const resData = await fetch(`${supabaseUrl}/rest/v1/review_issues`, {
-        method: 'POST',
-        headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          task_id,
-          reviewer_id: userData.id,
-          issue_type,
-          question_index,
-          description,
-          status: 'open'
-        })
-      });
-      if (!resData.ok) throw new Error(await resData.text());
-      return res.status(200).json({ success: true });
-    }
-
-    if (action === 'get_issues') {
-      const sbKey = serviceKey;
-      const task_id = req.body?.task_id || new URL(req.url, `https://${host}`).searchParams.get('task_id');
-      if (!task_id) return res.status(400).json({ error: 'Missing task_id' });
-      const resData = await fetch(`${supabaseUrl}/rest/v1/review_issues?task_id=eq.${encodeURIComponent(task_id)}&order=created_at.desc`, {
-        headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}` }
-      });
-      const data = await resData.json();
-      return res.status(200).json({ success: true, issues: data });
-    }
-
-    if (action === 'resolve_issue') {
-      const sbKey = serviceKey;
-      const { issue_id } = req.body;
-      if (!issue_id) return res.status(400).json({ error: 'Missing issue_id' });
-      const resData = await fetch(`${supabaseUrl}/rest/v1/review_issues?id=eq.${encodeURIComponent(issue_id)}`, {
-        method: 'PATCH',
-        headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'fixed', resolved_at: new Date().toISOString() })
-      });
-      if (!resData.ok) throw new Error(await resData.text());
-      return res.status(200).json({ success: true });
     }
 
     return res.status(400).json({ error: 'Unknown action' });

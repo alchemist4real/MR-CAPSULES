@@ -376,11 +376,10 @@ try {
       
       const st = document.getElementById('stage');
       const usernameModal = document.getElementById('usernameSetupModal');
-      const divisionModal = document.getElementById('divisionSetupModal');
       const interactionModal = document.getElementById('interactionModeModal');
-      
+
       // Defer if onboarding modal DOM nodes have not finished loading
-      if (!usernameModal || !divisionModal || !interactionModal) {
+      if (!usernameModal || !interactionModal) {
         if (document.readyState === 'loading') {
           document.addEventListener('DOMContentLoaded', () => window.checkOnboarding(session), { once: true });
           return;
@@ -389,7 +388,6 @@ try {
       
       // Close all onboarding modals first
       if (usernameModal) usernameModal.classList.remove('active');
-      if (divisionModal) divisionModal.classList.remove('active');
       if (interactionModal) interactionModal.classList.remove('active');
       
       // Guest users skip all onboarding
@@ -402,32 +400,6 @@ try {
         if (usernameModal) usernameModal.classList.add('active');
         if (st) { st.style.opacity = '0'; st.style.pointerEvents = 'none'; }
         return;
-      }
-      
-      if (!meta.division_selected) {
-        // Check if this is a legacy user who already has a division in DB
-        try {
-          const res = await fetch('/api/divisions', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-            body: JSON.stringify({ action: 'get_my_division' })
-          });
-          const data = await res.json();
-          if (res.ok && data.division) {
-            // Legacy user already has a division — auto-sync metadata
-            await supabase.auth.updateUser({ data: { division_selected: true } });
-            // Continue to next check (tour) instead of showing division modal
-          } else {
-            if (divisionModal) divisionModal.classList.add('active');
-            if (st) { st.style.opacity = '0'; st.style.pointerEvents = 'none'; }
-            return;
-          }
-        } catch(e) {
-          // On error, show division modal to be safe
-          if (divisionModal) divisionModal.classList.add('active');
-          if (st) { st.style.opacity = '0'; st.style.pointerEvents = 'none'; }
-          return;
-        }
       }
       
       if (!meta.tour_completed) {
@@ -639,49 +611,6 @@ try {
           }
         });
       }
-
-      const btnSubmitSetupDivision = document.getElementById('btnSubmitSetupDivision');
-      const setupDivisionSelect = document.getElementById('setupDivisionSelect');
-      const setupWhatsappInput = document.getElementById('setupWhatsappInput');
-      const setupDivisionMsg = document.getElementById('setupDivisionMsg');
-
-      if (btnSubmitSetupDivision) {
-        btnSubmitSetupDivision.addEventListener('click', async () => {
-          const division_id = setupDivisionSelect.value;
-          const whatsapp = setupWhatsappInput.value.trim();
-          if (!division_id) {
-            setupDivisionMsg.style.color = 'var(--danger)';
-            setupDivisionMsg.textContent = 'PICK A TEAM.';
-            return;
-          }
-          btnSubmitSetupDivision.textContent = 'SAVING…';
-          
-          try {
-            const { data: { session } } = await supabase.auth.getSession();
-            const res = await fetch('/api/divisions', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-              body: JSON.stringify({ action: 'join_division', division_id, whatsapp })
-            });
-            
-            const resData = await res.json();
-            if (!res.ok) throw new Error(resData.error || "COULDN'T JOIN THE TEAM.");
-            
-            // Mark division as selected in user metadata
-            const { error } = await supabase.auth.updateUser({ data: { division_selected: true } });
-            if (error) throw error;
-            
-            document.getElementById('divisionSetupModal').classList.remove('active');
-            // Force session refresh to get updated metadata
-            const { data: refreshed } = await supabase.auth.refreshSession();
-            if(refreshed.session) await checkOnboarding(refreshed.session);
-          } catch(e) {
-            btnSubmitSetupDivision.textContent = 'CONTINUE';
-            setupDivisionMsg.style.color = 'var(--danger)';
-            setupDivisionMsg.textContent = authErr(e.message);
-          }
-        });
-      }
     });
 
     // Icon keys in the settings card show their state instead of changing text.
@@ -849,7 +778,6 @@ try {
           options: {
             data: {
               username: 'Guest_' + randomId,
-              division_selected: true,
               tour_completed: true,
               is_guest: true
             }
@@ -879,14 +807,12 @@ try {
           await supabase.auth.updateUser({
             data: {
               username: 'Guest_' + randomId,
-              division_selected: true,
               tour_completed: true,
               is_guest: true
             }
           });
         }
         
-        // Guests are read-only: they are not placed in any division.
         window.location.reload();
       });
     }

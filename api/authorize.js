@@ -554,7 +554,7 @@ export default async function handler(req, res) {
                 <span class="oa-link" aria-hidden="true"><i></i><b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg></b><i></i></span>
                 <img class="oa-mark" src="/logo.svg" alt="Mr. Capsules">
               </div>
-              <p class="oa-sub">${isGame ? `Sign in to <strong>${escHtml(clientDisplayName)}</strong>. The game only sees your username.` : `Give <strong>${escHtml(clientDisplayName)}</strong> access to your modules, tasks and DoctorTablet vault.`}</p>
+              <p class="oa-sub">${isGame ? `Sign in to <strong>${escHtml(clientDisplayName)}</strong>. The game only sees your username.` : `Give <strong>${escHtml(clientDisplayName)}</strong> access to your modules and DoctorTablet vault.`}</p>
 
               ${errorMessage ? `<p class="oa-err" role="alert">${escHtml(errorMessage)}</p>` : ''}
 

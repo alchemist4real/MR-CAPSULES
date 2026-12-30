@@ -33,8 +33,8 @@ Three things make up the platform:
 | Surface | What it is |
 | :--- | :--- |
 | **Study app** (`/app`) | A coverflow catalog of every module, sorted by semester and block, with progress saved on the device. |
-| **Admin portal** (`/admin`) | A file manager for the content repository, a live HTML editor, a Kanban task board, user and division management, API keys and activity logs. |
-| **MCP gateway** (`/api/mcp`) | A Model Context Protocol server, so AI assistants (Claude, ChatGPT, custom agents) can search, write and review content on the team's behalf. |
+| **Admin portal** (`/admin`) | A file manager for the content repository, a live HTML editor, user management, points, API keys and activity logs. |
+| **MCP gateway** (`/api/mcp`) | A Model Context Protocol server, so AI assistants (Claude, ChatGPT, custom agents) can search, read and write content on your behalf. |
 
 > Everything is plain HTML, CSS and JavaScript. There is no framework and no bundler; pages load fast because they ship almost nothing.
 
@@ -53,7 +53,7 @@ Three things make up the platform:
 - [Design system](#-design-system)
 - [Local development](#-local-development)
 - [Deployment](#-deployment)
-- [Divisions & contribution workflow](#-divisions--contribution-workflow)
+- [Roles & points](#-roles--points)
 - [License & disclaimer](#-license--disclaimer)
 
 ---
@@ -77,14 +77,13 @@ Three things make up the platform:
 | **Dashboard** | Uptime, member counts, a live activity stream, the contributor leaderboard and couple/synergy packages. |
 | **Files** | Browse the content repository as a tree or grid, upload (large files in chunks), rename, move, delete files and folders, and edit HTML in CodeMirror with a live preview. Writes go straight to GitHub. |
 | **Mounts** | Choose which GitHub repository and branch the portal reads and writes (primary and fallback). |
-| **Users** | Roles (admin, contributor, banned), device lists, device blocking and password resets. |
-| **Tasks** | A five-column Kanban board — `Open` → `In Progress` → `Developed` → `In Review` → `Done` — with type filters, notes and an audit log per task. |
+| **Users** | Roles (admin, member, banned), device lists, device blocking and password resets. |
 | **API keys** | Create and revoke `mrc_…` keys for agents and scripts. |
 | **Docs** | The documentation site, embedded. |
 
 ### Documentation — `docs.html`
 
-A tabbed handbook: getting started, using the app, accounts and access, the admin portal, one tab per division (Management, Development, Review & QA) and the MCP and API guide. AI agents can edit it through the `docs_*` tools.
+A tabbed handbook: getting started, using the app, accounts and access, the admin portal, making modules, and the MCP and API guide. AI agents can edit it through the `docs_*` tools.
 
 ---
 
@@ -118,10 +117,10 @@ All releases live on GitHub:
 
 ```mermaid
 flowchart LR
-    S["Student"] -->|"/app"| V["Vercel<br/>static pages + 12 functions"]
-    A["Admin / contributor"] -->|"/admin"| V
+    S["Student"] -->|"/app"| V["Vercel<br/>static pages + 10 functions"]
+    A["Admin"] -->|"/admin"| V
     AI["AI assistant<br/>Claude · ChatGPT · agents"] -->|"MCP / OpenAPI<br/>OAuth PKCE or API key"| V
-    V -->|"auth, users, tasks, logs"| SB[("Supabase<br/>Postgres + Auth + Realtime")]
+    V -->|"auth, users, points, logs"| SB[("Supabase<br/>Postgres + Auth + Realtime")]
     V -->|"Git Data API<br/>read & commit"| GH[("GitHub<br/>MR-CAPSULES-CONTENT")]
     V -.->|"/content/*, /cover/*"| GH
 ```
@@ -179,7 +178,7 @@ MR-CAPSULES/
 ├── sw.js                 Service worker
 ├── data.js               Committed catalog snapshot (fallback)
 │
-├── api/                  Vercel functions — exactly 12, see below
+├── api/                  Vercel functions — 10 files, see below
 ├── lib/                  Shared server code (not deployed as functions)
 │   ├── github.js         GitHub REST / Git Data helpers
 │   ├── supabase.js       Supabase client and auth helpers
@@ -203,7 +202,7 @@ MR-CAPSULES/
 └── vercel.json           Routes, headers, region
 ```
 
-> **Rule:** `api/` is capped at **12 files** by Vercel's Hobby plan. Never add a function — extend an existing one with an `action` parameter and a route, or put shared code in `lib/`.
+> **Rule:** `api/` holds **10 files** today and is capped at **12** by Vercel's Hobby plan. Avoid adding a function — extend an existing one with an `action` parameter and a route, or put shared code in `lib/`.
 
 ---
 
@@ -215,8 +214,6 @@ All functions run on Node.js in the `sin1` region. Most accept an `action` query
 | :--- | :--- | :--- |
 | `api/content.js` | `/api/content` | Module catalog built from the content repo tree (ETag-cached). |
 | `api/admin.js` | `/api/admin`, `/api/review-tools`, `/api/guest-cleanup` | File operations on the content repo, users, roles, devices, logs. |
-| `api/tasks.js` | `/api/tasks` | Kanban: list, create, claim, submit, review, approve, reject, notes, logs. |
-| `api/divisions.js` | `/api/divisions` | Division membership and WhatsApp links. |
 | `api/contributions.js` | `/api/contributions` | Points, leaderboard, couple/synergy packages. |
 | `api/device.js` | `/api/device/*`, `/api/telemetry`, `/api/modstore`, `/api/push/*` | Device registration, Safari ITP handling, telemetry ingest, cloud save sync, and VAPID Web Push. |
 | `api/env.js` | `/api/env`, `/api/config`, `/api/uptime` | Public client config and personal uptime. |
@@ -248,7 +245,7 @@ Any one of:
 
 | Technique | Effect |
 | :--- | :--- |
-| **Role-filtered tool list** | `tools/list` shows only tools the caller may use. A regular member sees about 28 tools instead of 90+. |
+| **Role-filtered tool list** | `tools/list` shows only tools the caller may use. A regular member sees about 23 tools instead of 64. |
 | **Lite profile** — `/api/mcp?profile=lite` | Lists just six tools: `search_tools`, `describe_tool`, `call_tool` and three core read tools. The agent looks up other tools on demand, so the full catalog never enters its context. |
 | **Server instructions** | `initialize` returns a short usage guide, so tool descriptions can stay one or two sentences. |
 | **Annotations** | Every tool carries `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`, so clients can auto-approve safe reads. |
@@ -261,8 +258,6 @@ Any one of:
 | :--- | :--- |
 | `content_commit` | Upload, rename and delete many files or folders in **one atomic Git commit**. Every op is validated before anything is written; pass `expected_head` to fail safely if someone else committed first. |
 | `content_get_many` | Read up to 20 modules at once, with a per-file `max_chars` cap. |
-| `tasks_create_batch` | Create up to 50 tasks in one call. |
-| `tasks_review_batch` | Start review, approve or reject up to 50 tasks, with a result per task. |
 
 ### Custom tools
 
@@ -297,8 +292,7 @@ Safety rules:
 | :--- | :--- |
 | Content | `content_search`, `content_get`, `content_list`, `content_tree`, `content_upload`, `content_rename`, `content_delete`, `cover_*` |
 | Uploads | `upload_init`, `upload_chunk`, `upload_commit`, `upload_status`, `upload_cancel` |
-| Tasks & review | `tasks_*`, `review_*` |
-| People | `users_*`, `divisions_*`, `contributions_*`, `account_manager` |
+| People | `users_*`, `contributions_*`, `account_manager` |
 | Docs | `docs_get`, `docs_add_section`, `docs_update_section` |
 | DoctorTablet | `doctortablet_*` — a personal medical-notes vault |
 | System | `system_health`, `activity_logs`, `config_*`, `apikeys_*`, `oauth_tokens_*`, `codebase_*`, `mcp_*_tool` |
@@ -319,7 +313,6 @@ claude mcp add --transport http mr-capsules https://mr-capsules.vercel.app/api/m
 | :--- | :--- |
 | Essentials (fits the 30-action limit) | `https://mr-capsules.vercel.app/api/openapi.json` |
 | Content & files | `https://mr-capsules.vercel.app/api/openapi.json?category=content` |
-| Tasks & Kanban | `https://mr-capsules.vercel.app/api/openapi.json?category=tasks` |
 | DoctorTablet | `https://mr-capsules.vercel.app/api/openapi.json?category=doctortablet` |
 
 Authentication: either **API key (Bearer)** with your `mrc_…` key, or **OAuth** with authorization URL `/authorize`, token URL `/token`, scope `mcp`. Privacy policy URL: `https://mr-capsules.vercel.app/privacy`.
@@ -402,19 +395,18 @@ Put these in `.env.local` (never commit it). Only the names are listed here.
 
 ---
 
-## ◉ Divisions & contribution workflow
+## ◉ Roles & points
 
-```mermaid
-flowchart LR
-    M["Management<br/>plans & assigns"] --> D["Development<br/>builds the module"] --> R["Review & QA<br/>checks every answer"] --> X(("Done"))
-    R -. "rejected with notes" .-> D
-```
+| Role | What they do |
+| :--- | :--- |
+| **Superadmin** | Everything, plus promoting admins and editing the codebase. |
+| **Admin** | Runs the portal: content, people, devices, settings and points. |
+| **Member** | Studies in the app. No portal access. |
+| **Guest** | Previews a few modules for a short time. |
 
-1. **Management** creates tasks on the Kanban board, assigns them, and manages members and announcements.
-2. **Development** builds the modules with AI-assisted “vibe coding” (prompting Claude or another assistant, then polishing the HTML in the admin editor) and moves the task to *Developed*.
-3. **Review & QA** opens the live preview, checks each answer, and approves (→ *Done*) or rejects with notes.
+Admins build modules with AI-assisted “vibe coding” (prompting Claude or another assistant), check every answer, and publish them from the portal or over MCP.
 
-Contributors earn points for uploads and for tasks that reach *Done*; they appear on the dashboard leaderboard. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide.
+Points are awarded by admins and appear on the leaderboard. A member needs at least one award in the last **30 days** to keep using the app; after that, access pauses until an admin awards more. A linked couple shares its points and its access. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide.
 
 ---
 

@@ -423,10 +423,6 @@
             <span>Edit code</span>
           </button>`;
         }
-        html += `<button class="btn-unified primary" id="ctxCreateTask">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-          <span>New task</span>
-        </button>`;
         html += `<button class="btn-unified" id="ctxDownload">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
           <span>Download</span>
@@ -532,20 +528,6 @@
           statusText.textContent = `Renaming file to ${cleanName}…`;
           const renameRes = await renameWithOverwrite('rename_file', { path: item.path, newPath: newPath, repo: item._repo });
           await finishWrite('Rename', renameRes);
-        };
-      }
-      if (document.getElementById('ctxCreateTask')) {
-        document.getElementById('ctxCreateTask').onclick = () => {
-          ModalManager.close(modal);
-          window._prefilledTaskPath = item.path;
-          const tasksTab = document.querySelector('.tab[data-target="viewTasks"]');
-          if (tasksTab) tasksTab.click();
-          if (typeof createNewTaskPrompt === 'function') {
-             createNewTaskPrompt();
-          } else {
-             const btnCreate = document.getElementById('btnCreateTask');
-             if (btnCreate) btnCreate.click();
-          }
         };
       }
       if (document.getElementById('ctxDelete')) {

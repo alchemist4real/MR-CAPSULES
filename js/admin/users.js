@@ -2,11 +2,7 @@
 
     // Users Logic
     window.loadUsers = loadUsers;
-    async function loadUsers(divIdFilter = null, forceRefresh = false) {
-      if (divIdFilter !== null) {
-        window.currentDivisionId = divIdFilter;
-      }
-
+    async function loadUsers(forceRefresh = false) {
       // Fast-path: Instant in-memory filter if cache already exists and not forcing a fresh fetch
       if (!forceRefresh && Array.isArray(window.allUsersCache) && window.allUsersCache.length > 0) {
         if (window.applyUserFilters) {
@@ -243,16 +239,6 @@
         };
       }
 
-      const btnRemoveDiv = cardOrRow.querySelector('.btn-remove-div');
-      if (btnRemoveDiv) {
-        btnRemoveDiv.onclick = async (e) => {
-          const targetEmail = e.target.getAttribute('data-email');
-          if (window.removeMember) {
-            window.removeMember(targetEmail, window.currentDivisionId);
-          }
-        };
-      }
-
       const devBtns = cardOrRow.querySelectorAll('.btn-block-dev');
       devBtns.forEach(btn => {
         btn.onclick = async (e) => {
@@ -373,7 +359,7 @@
       if (users.length === 0) {
         const emptyHtml = '<div style="grid-column: 1 / -1; padding: 48px 24px; color: var(--text-muted); text-align: center; font-family: var(--font-primary); font-size: 15px;">NOBODY HERE YET</div>';
         if (userBrowser) userBrowser.innerHTML = emptyHtml;
-        if (userTableBody) userTableBody.innerHTML = `<tr><td colspan="7" style="padding: 36px; text-align: center; color: var(--text-muted); font-family: var(--font-primary);">NOBODY HERE YET</td></tr>`;
+        if (userTableBody) userTableBody.innerHTML = `<tr><td colspan="6" style="padding: 36px; text-align: center; color: var(--text-muted); font-family: var(--font-primary);">NOBODY HERE YET</td></tr>`;
         return;
       }
 
@@ -387,7 +373,6 @@
         const isBanned = appMeta.banned === true || meta.banned === true;
         const isOwner = u.role === 'superadmin';
         const isAdmin = u.role === 'admin' || isOwner;
-        const division = meta.division || '';
         const isGuest = isUserGuest(u);
         const isCoupleUser = window.couplePackageConfig && window.couplePackageConfig.enabled && isCoupleMember(u, window.couplePackageConfig);
 
@@ -405,7 +390,6 @@
         else if (isGuest) badgesHtml += '<span class="badge badge-guest">GUEST</span>';
         else badgesHtml += '<span class="badge badge-member">MEMBER</span>';
         if (isCoupleUser) badgesHtml += '<span class="badge badge-couple"><svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>COUPLE</span>';
-        if (division) badgesHtml += `<span class="badge badge-division">${sanitize(division.toUpperCase())}</span>`;
         if (isBanned) badgesHtml += '<span class="badge badge-banned">BANNED</span>';
 
         let deviceRowsHtml = '';
@@ -465,9 +449,6 @@
           // the owner can't be demoted, banned or deleted from here
           actionsHtml += `<button class="btn-card btn-user-timeline" data-id="${sanitize(u.id)}" data-email="${sanitize(email)}" data-username="${sanitize(username)}">Timeline</button>`;
         } else if (window.isSuperAdmin) {
-          if (window.currentDivisionId && window.currentDivisionId !== 'all') {
-            actionsHtml += `<button class="btn-card danger btn-remove-div" data-email="${sanitize(email)}">Remove from team</button>`;
-          }
           if (isAdmin) {
             actionsHtml += `<button class="btn-card btn-revoke" data-target="${sanitize(email)}">Revoke Admin</button>`;
           } else {
@@ -480,7 +461,7 @@
         }
 
         const isOnline = window.onlineUserEmails ? window.onlineUserEmails.has(email.toLowerCase()) : false;
-        const searchKeywords = `${username.toLowerCase()} ${email.toLowerCase()} ${(division || '').toLowerCase()}`;
+        const searchKeywords = `${username.toLowerCase()} ${email.toLowerCase()}`;
 
         // Render Card for Grid View
         if (userBrowser) {
@@ -490,7 +471,6 @@
           card.setAttribute('data-admin', isAdmin ? 'true' : 'false');
           card.setAttribute('data-online', isOnline ? 'true' : 'false');
           card.setAttribute('data-guest', isGuest ? 'true' : 'false');
-          card.setAttribute('data-division', (division || '').toLowerCase());
           card.setAttribute('data-email', email.toLowerCase());
           card.setAttribute('data-search', searchKeywords);
 
@@ -537,7 +517,6 @@
           tr.setAttribute('data-admin', isAdmin ? 'true' : 'false');
           tr.setAttribute('data-online', isOnline ? 'true' : 'false');
           tr.setAttribute('data-guest', isGuest ? 'true' : 'false');
-          tr.setAttribute('data-division', (division || '').toLowerCase());
           tr.setAttribute('data-email', email.toLowerCase());
           tr.setAttribute('data-search', searchKeywords);
 
@@ -551,7 +530,6 @@
               </div>
             </td>
             <td><span class="user-email-text" style="font-size:13px;">${sanitize(email || '-')}</span></td>
-            <td><span class="badge badge-division">${sanitize(division ? division.toUpperCase() : 'NONE')}</span></td>
             <td>${isAdmin ? '<span class="badge badge-admin">ADMIN</span>' : (isGuest ? '<span class="badge badge-guest">GUEST</span>' : '<span class="badge badge-member">MEMBER</span>')}${isCoupleUser ? ' <span class="badge badge-couple"><svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>COUPLE</span>' : ''}</td>
             <td><span style="font-family:var(--font-secondary); font-size:12.5px;">${devices.length} Dev</span></td>
             <td><span style="font-family:var(--font-secondary); font-size:12px; color:var(--text-muted);">${joinedDate}</span></td>
@@ -580,6 +558,17 @@
         }
       };
       renderUserChunk();
+    }
+
+    const btnRefreshPeople = document.getElementById('btnRefreshOrganization');
+    if (btnRefreshPeople) {
+      btnRefreshPeople.onclick = async () => {
+        await withButtonLoading(btnRefreshPeople, async () => {
+          await loadUsers(true);
+          if (window.loadCouplePackageStatus) await window.loadCouplePackageStatus();
+          showToast('People refreshed', 'success');
+        }, 'REFRESHING…');
+      };
     }
 
     const btnRefreshDash = document.getElementById('btnRefreshDashboard');
@@ -636,7 +625,6 @@
     window.applyUserFilters = function() {
         const searchInput = document.getElementById('searchUsersInput');
         const val = searchInput ? searchInput.value.toLowerCase().trim() : '';
-        const currentDiv = (window.currentDivisionId || 'all').toLowerCase();
         const currentFilter = window.currentFilter || 'all';
 
         const cards = document.querySelectorAll('#userBrowser .user-card');
@@ -644,31 +632,14 @@
         
         let visibleCount = 0;
 
-        // Pre-compute division member emails set if a specific division is selected
-        let divMemberEmails = null;
-        if (currentDiv !== 'all' && window.divisionData) {
-            const divObj = window.divisionData.find(d => (d.id || '').toLowerCase() === currentDiv);
-            if (divObj && Array.isArray(divObj.members)) {
-                divMemberEmails = new Set(divObj.members.map(m => (typeof m === 'string' ? m : m.email || '').toLowerCase()));
-            }
-        }
-
         function checkMatch(el) {
-            // 1. Division / Category filter
-            if (currentDiv !== 'all') {
-                const elDiv = (el.getAttribute('data-division') || '').toLowerCase();
-                const elEmail = (el.getAttribute('data-email') || '').toLowerCase();
-                const matchesDiv = (elDiv === currentDiv) || (divMemberEmails && divMemberEmails.has(elEmail));
-                if (!matchesDiv) return false;
-            }
-
-            // 2. Status filter
+            // 1. Status filter
             if (currentFilter === 'banned' && el.getAttribute('data-banned') !== 'true') return false;
             if (currentFilter === 'admin' && el.getAttribute('data-admin') !== 'true') return false;
             if (currentFilter === 'online' && el.getAttribute('data-online') !== 'true') return false;
             if (currentFilter === 'guest' && el.getAttribute('data-guest') !== 'true') return false;
 
-            // 3. Search query
+            // 2. Search query
             if (val) {
                 const searchData = el.getAttribute('data-search') || '';
                 if (!searchData.includes(val)) {

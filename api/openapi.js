@@ -37,28 +37,6 @@ const CATEGORY_PRESETS = {
     'cover_upload',
     'cover_delete'
   ],
-  tasks: [
-    'system_health',
-    'tasks_list',
-    'tasks_create',
-    'tasks_claim',
-    'tasks_submit',
-    'tasks_approve',
-    'tasks_reject',
-    'tasks_logs',
-    'tasks_unclaim',
-    'tasks_start_review',
-    'tasks_add_note',
-    'tasks_reset_phase',
-    'tasks_re_review',
-    'tasks_retrack',
-    'tasks_resubmit',
-    'tasks_delete',
-    'review_issues',
-    'review_report',
-    'review_resolve',
-    'review_delete_issue'
-  ],
   admin: [
     'system_health',
     'account_manager',
@@ -72,13 +50,6 @@ const CATEGORY_PRESETS = {
     'users_delete',
     'users_remove_device',
     'users_block_device',
-    'divisions_list',
-    'divisions_my',
-    'divisions_add_member',
-    'divisions_remove_member',
-    'divisions_join',
-    'divisions_update_whatsapp',
-    'divisions_get_members',
     'config_get',
     'config_update',
     'contributions_award_batch',
@@ -106,18 +77,9 @@ const CATEGORY_PRESETS = {
     'content_get',
     'content_tree',
     'content_upload',
-    'tasks_list',
-    'tasks_create',
-    'tasks_claim',
-    'tasks_submit',
-    'tasks_approve',
-    'tasks_reject',
-    'tasks_logs',
-    'tasks_add_note',
     'contributions_leaderboard',
     'contributions_my',
     'contributions_award_batch',
-    'divisions_list',
     'docs_get'
   ]
 };
@@ -232,8 +194,8 @@ export default async function handler(req, res) {
       schema_version: 'v1',
       name_for_human: 'mr capsules',
       name_for_model: 'mr_capsules',
-      description_for_human: 'MR-CAPSULES medical education platform, DoctorTablet clinical note vault, and Kanban tasks.',
-      description_for_model: 'Plugin for accessing MR-CAPSULES medical materials, DoctorTablet clinical reasoning notes, and Kanban tasks.',
+      description_for_human: 'MR-CAPSULES medical education platform and DoctorTablet clinical note vault.',
+      description_for_model: 'Plugin for accessing MR-CAPSULES medical materials and DoctorTablet clinical reasoning notes.',
       auth: {
         type: 'oauth',
         client_url: `${baseUrl}/authorize`,
@@ -400,7 +362,7 @@ export default async function handler(req, res) {
               properties: {
                 tool: {
                   type: 'string',
-                  description: 'Name of the tool to invoke (e.g. doctortablet_save_note, content_list, tasks_create)'
+                  description: 'Name of the tool to invoke (e.g. doctortablet_save_note, content_list, content_search)'
                 },
                 parameters: {
                   type: 'object',
@@ -442,7 +404,7 @@ export default async function handler(req, res) {
     info: {
       title: 'MR-CAPSULES & DoctorTablet API Gateway',
       version: '1.2.0',
-      description: `OpenAPI specification for MR-CAPSULES medical education platform and DoctorTablet clinical knowledge vault.\n\nConnected AI assistants (ChatGPT Custom GPTs, Claude Web MCP, Agentic Frameworks) can search and edit content, manage Kanban tasks, execute atomic git commits, and synthesize high-density clinical notes.\n\nActive preset: **${category}** (${Object.keys(paths).length} operations).`,
+      description: `OpenAPI specification for MR-CAPSULES medical education platform and DoctorTablet clinical knowledge vault.\n\nConnected AI assistants (ChatGPT Custom GPTs, Claude Web MCP, Agentic Frameworks) can search and edit content, execute atomic git commits, and synthesize high-density clinical notes.\n\nActive preset: **${category}** (${Object.keys(paths).length} operations).`,
       contact: {
         name: 'MR-CAPSULES Platform Support',
         url: `${baseUrl}/docs`,

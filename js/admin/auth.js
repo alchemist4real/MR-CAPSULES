@@ -109,11 +109,6 @@
       if (mobileNameEl) mobileNameEl.textContent = username;
       const mobileEmailEl = document.getElementById('mobileUserEmailDisplay');
       if (mobileEmailEl) mobileEmailEl.textContent = email;
-      const mobileWaInput = document.getElementById('mobileWaInput');
-      if (mobileWaInput && session.user.user_metadata?.whatsapp) {
-        mobileWaInput.value = session.user.user_metadata.whatsapp;
-      }
-
       window.openUserProfileModal = function() {
         const modal = document.getElementById('mobileUserModal');
         if (modal) {
@@ -137,26 +132,6 @@
         };
       }
 
-      const btnSaveWaMobile = document.getElementById('btnSaveWaMobile');
-      if (btnSaveWaMobile) {
-        btnSaveWaMobile.onclick = async () => {
-          const waInput = document.getElementById('mobileWaInput');
-          const wa = waInput ? waInput.value.trim() : '';
-          const saveFn = async () => {
-            if (typeof apiCall === 'function') {
-              const wRes = await apiCall('divisions', { action: 'update_whatsapp', whatsapp: wa });
-              if (wRes && wRes.success) showToast('WhatsApp saved', 'success');
-              else showToast("Couldn't save: " + (wRes?.error || 'unknown error'), 'error');
-            }
-          };
-          if (typeof withButtonLoading === 'function') {
-            await withButtonLoading(btnSaveWaMobile, saveFn, 'SAVING…');
-          } else {
-            await saveFn();
-          }
-        };
-      }
-      
       try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 30000);
@@ -176,7 +151,6 @@
           
           window.isSuperAdmin = !!data.isSuperAdmin;
           window.isAdmin = !!(data.isAdmin || data.isSuperAdmin);
-          window.currentAdminEmail = data.email || '';
           verifiedUserId = (session.user && session.user.id) || null;
           if (badgeEl) badgeEl.dataset.role = window.isSuperAdmin ? 'superadmin' : (window.isAdmin ? 'admin' : 'user');
 
@@ -186,16 +160,11 @@
             if (window.isSuperAdmin) bHtml += '<span class="badge badge-admin">SUPERADMIN</span>';
             else if (window.isAdmin) bHtml += '<span class="badge badge-admin">ADMIN</span>';
             else bHtml += '<span class="badge badge-member">MEMBER</span>';
-            if (session.user.user_metadata?.division) {
-              bHtml += `<span class="badge badge-division">${sanitize(session.user.user_metadata.division.toUpperCase())}</span>`;
-            }
             mobileBadgesEl.innerHTML = bHtml;
           }
 
           // Initialize all views data
           loadUsers();
-          if (typeof loadDivisions !== 'undefined') loadDivisions(); else if (window.loadDivisions) window.loadDivisions();
-          if (typeof loadTasks !== 'undefined') loadTasks(); else if (window.loadTasks) window.loadTasks();
           if (window.loadContributions) window.loadContributions();
           if (window.loadCouplePackageStatus) window.loadCouplePackageStatus();
           fetchHybridLogs();

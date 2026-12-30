@@ -4,31 +4,31 @@ Thank you for your interest in contributing to **MR-CAPSULES**! We are a non-pro
 
 ---
 
-## 👥 Division Roles & Workflows
+## 👥 Roles & Workflow
 
-Contributors operate across three specialized divisions:
+**Admins** run the portal and publish the content. **Members** study in the app; to help with modules, open a pull request or ask an admin.
 
-### 1. 🎛️ Division Management (Pengurus)
-- Assigns tasks on the **Kanban Board** (`Open` &rarr; `Done`).
-- Manages contributor access, roles, and device permissions.
-- Broadcasts platform announcements.
+### 1. Build
+- Craft CBT choice-based practice pools and HTML summaries.
+- Use **Vibe Coding** (AI Prompt Engineering via Claude / Antigravity) to generate clean HTML without writing code manually.
 
-### 2. 💻 Division Development (Pembuat Konten)
-- Crafts CBT choice-based practice pools and HTML summaries.
-- Uses **Vibe Coding** (AI Prompt Engineering via Claude / Antigravity) to generate clean HTML without writing code manually.
-- Moves completed tasks to **Developed (Wait for Review)**.
+### 2. Check
+- Inspect the live preview in the built-in HTML CodeMirror editor.
+- Validate key answers against references and textbook sources.
 
-### 3. 🔍 Division Review & QA (Koreksi)
-- Inspects live previews in the built-in HTML CodeMirror editor.
-- Validates key answers against references and textbook sources.
-- Moves verified tasks to **Done**.
+### 3. Publish
+- An admin uploads the module in the **Content** tab or via MCP.
+
+### Points
+- Admins award points; they show on the leaderboard.
+- Access to the app pauses after 30 days without new points, until an admin awards more.
 
 ---
 
 ## 🤖 AI Assistant Integration via MCP
 
 If you use AI Assistants (Claude Web, Claude Desktop, Antigravity):
-1. Navigate to **Admin Panel** &rarr; **API Keys**.
+1. Navigate to **Admin Panel** &rarr; **API Keys** (admins only; members can connect through OAuth sign-in).
 2. Click **+ Generate Key** (`mrc_...`).
 3. Connect your AI agent via MCP endpoint: `https://mr-capsules.vercel.app/api/mcp`.
 
