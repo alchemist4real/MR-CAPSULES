@@ -410,6 +410,7 @@ try {
       
       // All onboarding complete
       if (st) { st.style.opacity = '1'; st.style.pointerEvents = 'auto'; }
+      window.mrcSync.start(session, true);
     };
     const checkOnboarding = window.checkOnboarding;
 
@@ -461,6 +462,7 @@ try {
         syncDeviceId(session);
         setupGuestRestrictions(session);
         authOverlay.classList.add('hidden');
+        window.mrcSync.start(session);
         // the page loader waits for this before it fades out (js/app/loader.js)
         window.__mxSession = true;
         window.dispatchEvent(new Event('mx:session'));
@@ -531,17 +533,11 @@ try {
           startTracking();
         }
         authOverlay.classList.add('hidden');
+        if (session && session.user) window.mrcSync.start(session);
         if (!window.__mxSession) { window.__mxSession = true; window.dispatchEvent(new Event('mx:session')); }
         await checkOnboarding(session);
       } else if (event === 'SIGNED_OUT') {
-        try {
-          const rm = [];
-          for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i);
-            if (k && k.startsWith('mrc_modstore:')) rm.push(k);
-          }
-          rm.forEach(k => localStorage.removeItem(k));
-        } catch (e) {}
+        try { window.mrcSync.signedOut(); } catch (e) {}
         window.location.href = '/?logout=true';
       } else if (event === 'PASSWORD_RECOVERY') {
         const modal = document.getElementById('resetPasswordModal');
@@ -1056,6 +1052,7 @@ try {
             }, { onConflict: 'log_id' });
          }
       } catch(e) {}
+      try { await window.mrcSync.finish(5000); } catch(e) {}
       supabase.auth.signOut();
     });
 

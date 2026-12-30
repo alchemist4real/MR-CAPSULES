@@ -63,7 +63,7 @@ Three things make up the platform:
 ### Study app — `app.html`
 
 - **Coverflow catalog.** Every module appears as a card with its cover art, grouped by semester and block. Far-away cards are hidden from rendering, so the carousel stays smooth with hundreds of modules.
-- **Module viewer.** Modules open in place with a **collapsible top bar** (draggable reveal pill, swipe/tap/keyboard friendly, notch-safe). Answers, scores and position are saved per module in `localStorage` (`mrc_modstore:<path>`), synced to the cloud via `/api/modstore`, and survive renames and moves through a path-history map.
+- **Module viewer.** Modules open in place with a **collapsible top bar** (draggable reveal pill, swipe/tap/keyboard friendly, notch-safe). Answers, scores and position are saved per module in `localStorage` (`mrc_modstore:<path>`), synced to the user's account via `/api/modstore` once they agree (newest change per key wins; off and delete are in Settings), and survive renames and moves through a path-history map.
 - **Guest pass.** Visitors can preview a limited set of modules without an account.
 - **Mr. / Mrs. persona.** One toggle switches the app's persona and accent; the choice is remembered on the device.
 - **Guided tour.** First-time users get a step-by-step walkthrough of the catalog and the viewer.
